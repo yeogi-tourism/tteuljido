@@ -1,0 +1,145 @@
+---
+name: fastapi-backend-build
+description: "FastAPI(Python) 백엔드 구조, 한국관광공사 공공API(TourAPI/데이터랩) 연동, LLM 프로바이더 추상화 클라이언트 패턴을 제공. apps/api/ 개발, 공공API 연동, LLM 호출 레이어, 기획서/홍보카피 생성 엔드포인트 작업 시 반드시 사용."
+---
+
+# FastAPI Backend Build
+
+트립 빌더 백엔드(`apps/api/`)를 만들 때 따르는 구조와 패턴. backend-developer 에이전트가 사용한다.
+
+## 프로젝트 구조
+
+팀원1(선제형/데이터·RAG축)·팀원2(요청형/생성형AI·문서화축) 병행 개발을 전제로, **도메인별 최상위 폴더 분리**를 쓴다 — 담당자별 폴더 소유가 명확해야 동시 수정 충돌이 줄어든다. 상세 근거는 `docs/backend-structure.md` 참고.
+
+```
+apps/api/
+├── app/
+│   ├── main.py                    # FastAPI 앱, 라우터 include, CORS
+│   ├── config.py                  # pydantic-settings 환경변수
+│   │
+│   ├── trends/                    # 팀원1 — 대시보드/비교지역 (TTJ017,018)
+│   │   ├── router.py
+│   │   ├── service.py
+│   │   └── schema.py
+│   │
+│   ├── opportunities/             # 팀원1 — 기회시그널/기회카드/알림 (TTJ019~025)
+│   │   ├── router.py
+│   │   ├── service.py
+│   │   └── schema.py
+│   │
+│   ├── proposals/                 # 팀원2 — 자연어파싱/조건구조화/3안생성/코스편집 (TTJ034~049)
+│   │   ├── router.py
+│   │   ├── service.py
+│   │   └── schema.py
+│   │
+│   ├── documents/                 # 팀원2 — 기획서/보고서/홍보카피/PDF (TTJ050~057)
+│   │   ├── router.py
+│   │   ├── service.py
+│   │   └── schema.py
+│   │
+│   ├── rag/                       # 팀원1 구축 / 팀원2 소비 — 별도 엔드포인트 없음, 내부 모듈
+│   │   ├── chunking.py            # TTJ026
+│   │   ├── embedding.py           # TTJ027
+│   │   ├── search.py              # 메타필터+하이브리드검색 (TTJ028,029)
+│   │   ├── rerank.py              # TTJ030
+│   │   ├── evidence.py            # 근거패키지 조립 + 장소존재검증 (TTJ031,032) — 팀원2가 여기 인터페이스만 알면 됨
+│   │   └── schema.py
+│   │
+│   └── shared/                    # 진짜 여러 도메인이 같이 쓰는 것만 — 도메인 로직 금지
+│       ├── tour_api.py            # 공공API 클라이언트 (전 도메인 공용)
+│       ├── llm/
+│       │   ├── base.py            # LLMClient 추상 인터페이스
+│       │   ├── factory.py         # 환경변수 기반 프로바이더 선택
+│       │   ├── anthropic_provider.py
+│       │   └── openai_provider.py
+│       ├── evidence_schema.py     # 공통 Evidence 객체 (docs/api-contract.md 0장)
+│       └── exceptions.py
+│
+├── .env.example
+├── .python-version
+└── requirements.txt
+```
+
+왜 도메인별로 나누는가: 각 도메인 폴더(`router.py`/`service.py`/`schema.py` 3분할)는 얇게 유지하고, 외부 API 호출(`shared/tour_api.py`, `shared/llm/`)과 근거 검증(`rag/evidence.py`)을 공용 모듈로 분리해야 공공API 스펙이 바뀌거나 LLM 프로바이더를 교체할 때 도메인 코드를 건드리지 않아도 된다. `repository.py`/`model.py`는 아직 DB가 확정되지 않았으므로 만들지 않는다 — DB 결정 후 `shared/db.py` + 필요한 도메인에 `model.py` 추가.
+
+## 공공API(TourAPI/데이터랩) 연동 원칙
+
+- `shared/tour_api.py`에 얇은 클라이언트 클래스 하나로 모든 공공API 호출을 모은다. 라우터·서비스에서 직접 `httpx.get(...)` 호출 금지
+- 사용할 3개 데이터: 지역별 방문자수, 관광지 집중률 예측(30일), 국문 관광정보(관광지·축제·음식점·숙박)
+- 공공API 응답은 XML/JSON 혼재, 필드명이 한글 로마자 표기(`areaCd`, `signguCd` 등)로 일관성이 낮다 — 반드시 도메인 `service.py`에서 프론트 친화적 camelCase 스키마로 정규화한 뒤 라우터가 반환
+- 공공API 키가 아직 발급 전이면, `shared/tour_api.py`에 실제 호출 함수와 동일한 시그니처의 mock 함수를 만들어 두고 `TOUR_API_MOCK=true` 환경변수로 스위치. 실제 키 연동 시 스위치만 끄면 되게 한다
+- 타임아웃(예: 5초)과 재시도(1회)를 반드시 설정 — 외부 API 장애가 전체 요청을 막지 않게 한다
+
+## LLM 프로바이더 추상화 패턴
+
+LLM API를 아직 정하지 않았으므로(Claude API 유력, 미확정), 도메인 코드가 특정 프로바이더 SDK를 직접 import하지 않도록 인터페이스로 격리한다.
+
+```python
+# app/shared/llm/base.py
+from abc import ABC, abstractmethod
+
+class LLMClient(ABC):
+    @abstractmethod
+    async def generate(self, system_prompt: str, user_prompt: str, *, max_tokens: int = 2000) -> str:
+        """system/user 프롬프트를 받아 생성된 텍스트를 반환한다."""
+        ...
+```
+
+```python
+# app/shared/llm/factory.py
+from app.config import settings
+from .anthropic_provider import AnthropicProvider
+from .openai_provider import OpenAIProvider
+
+def get_llm_client() -> "LLMClient":
+    if settings.llm_provider == "anthropic":
+        return AnthropicProvider(api_key=settings.anthropic_api_key)
+    if settings.llm_provider == "openai":
+        return OpenAIProvider(api_key=settings.openai_api_key)
+    raise ValueError(f"unsupported LLM_PROVIDER: {settings.llm_provider}")
+```
+
+- 도메인 `service.py`는 `get_llm_client()`만 사용하고, `AnthropicProvider`나 `OpenAIProvider`를 직접 import하지 않는다
+- `.env.example`에 `LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY=`, `OPENAI_API_KEY=` 를 모두 등록해 나중에 값만 채우면 되게 한다
+- 프로바이더 구현체가 아직 없으면 `AnthropicProvider`만 먼저 구현하고 `OpenAIProvider`는 `NotImplementedError` stub으로 남겨도 된다 — 인터페이스만 지켜지면 나중에 교체 가능
+- Claude API 상세 파라미터(모델명, 캐싱, 스트리밍)가 필요하면 `claude-api` 스킬을 참고
+
+## RAG / 근거 패키지 (`app/rag/`)
+
+- `rag/`는 팀원1이 구축하고 팀원2(`proposals/service.py`, `documents/service.py`)가 소비하는 내부 모듈이다 — 별도 공개 엔드포인트를 만들지 않는다 (외부 노출 시 프롬프트 인젝션 표면이 늘어남, TTJ060)
+- 팀원2는 `rag/evidence.py`가 제공하는 함수 시그니처만 알면 되고, `chunking.py`/`embedding.py`/`search.py`/`rerank.py` 내부 구현을 몰라도 되게 경계를 지킨다
+- 모든 도메인(`opportunities/`, `proposals/`, `documents/`)이 반환하는 추천 결과는 `shared/evidence_schema.py`의 공통 Evidence 구조를 그대로 써서, LLM 단독 생성 장소가 섞이지 않게 한다 (TTJ032, TTJ058)
+
+## 엔드포인트 설계 원칙 (기획안 UX Flow 기준)
+
+| 도메인 폴더 | 담당 | 대표 엔드포인트 | 역할 |
+|-----------|------|-----------------|------|
+| `trends/` | 팀원1 | `GET /api/trends` | 지역 현황 대시보드, 비교 지역 |
+| `opportunities/` | 팀원1 | `GET /api/opportunities` | 기회 카드 목록/필터, 읽음 처리 |
+| `proposals/` | 팀원2 | `POST /api/proposals` | 조건(타깃/지역/기간/콘셉트) 입력 → 데이터 근거 붙은 상품 후보 3개 |
+| `documents/` | 팀원2 | `GET /api/proposals/{id}/document` | 기획서/보고서 반환, `POST /api/proposals/{id}/promo` 홍보 카피 생성 |
+
+전체 엔드포인트 목록·요청/응답 shape은 `docs/api-contract.md`에 정의되어 있다 — 새 엔드포인트 추가 시 반드시 그 문서와 동일한 도메인 폴더에 넣는다.
+
+- `POST /api/proposals`처럼 LLM 생성이 걸리는 엔드포인트는 응답이 수 초 걸릴 수 있음을 프론트에 명시적으로 알린다 (계약 문서에 "동기 응답이지만 3~10초 소요" 같이 기재)
+- 모든 응답에 데이터 출처(공공API 필드 기반 근거)를 함께 포함시켜, 프론트가 "왜 이 지역을 추천했는지" 보여줄 수 있게 한다
+
+## API 계약 문서화
+
+엔드포인트를 완성할 때마다 `_workspace/{phase}_backend_api-contract.md`에 아래 형식으로 추가한다:
+
+```markdown
+### POST /api/proposals
+요청:
+{ "conditions": { "regionCode": "32", "period": { "nights": 2, "days": 3 }, "theme": ["웰니스"] } }
+
+응답:
+{
+  "proposalId": "prop-001",
+  "candidates": [
+    { "id": "c1", "title": "...", "evidenceCompleteness": 0.9, "course": [...] }
+  ]
+}
+```
+
+frontend-developer가 이 문서를 그대로 TypeScript 타입(`types/{도메인}.ts`)으로 옮길 수 있어야 한다. `docs/api-contract.md`(개발 착수 전 합의안)와 어긋나면 이 실물 문서가 우선.
