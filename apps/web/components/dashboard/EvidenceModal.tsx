@@ -1,0 +1,91 @@
+"use client";
+
+import { Modal } from "@/components/ui/Modal";
+import { UnverifiedTag } from "@/components/ui/EvidenceBadge";
+import type { Evidence } from "@/types/evidence";
+
+/**
+ * M1. 근거 상세 — 전 화면의 근거 뱃지 클릭 시 공통 호출 (TTJ033).
+ * 미확인 조건은 체크 안 된 상태로 명시한다. 확정 표현 금지 (TTJ014, 048).
+ */
+export function EvidenceModal({
+  evidence,
+  subject,
+  onClose,
+}: {
+  evidence: Evidence | null;
+  subject?: string;
+  onClose: () => void;
+}) {
+  return (
+    <Modal
+      open={evidence !== null}
+      title={`${subject ?? "지표"} · 근거`}
+      onClose={onClose}
+    >
+      {evidence && (
+        <dl className="flex flex-col gap-3 text-sm">
+          {evidence.reason && <Row label="추천 이유">{evidence.reason}</Row>}
+          {evidence.role && <Row label="장소 역할">{evidence.role}</Row>}
+          <Row label="사용 API">{evidence.sourceApi}</Row>
+          <Row label="조회일">
+            <span className="tabular" data-numeric>
+              {evidence.fetchedAt.slice(0, 10).replace(/-/g, ".")}{" "}
+              {evidence.fetchedAt.slice(11, 16)}
+            </span>
+          </Row>
+          {evidence.themeFit && (
+            <Row label="테마 조건">
+              <span className="flex flex-wrap gap-1.5">
+                {evidence.themeFit.map((t) => (
+                  <span
+                    key={t.theme}
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
+                      t.ok === true
+                        ? "bg-success-bg text-success"
+                        : "bg-unverified-bg text-unverified"
+                    }`}
+                  >
+                    {t.ok === true ? "☑" : "☐"} {t.theme}
+                    {t.ok === null && " (미확인)"}
+                  </span>
+                ))}
+              </span>
+            </Row>
+          )}
+          <Row label="확인 필요">
+            {evidence.note ? (
+              <span className="flex flex-wrap items-center gap-2">
+                <UnverifiedTag />
+                <span className="text-fg-muted">{evidence.note}</span>
+              </span>
+            ) : (
+              <span className="text-fg-muted">
+                이 지표에 별도 미확인 항목 없음
+              </span>
+            )}
+          </Row>
+          <p className="rounded-md bg-unverified-bg px-3 py-2 text-xs leading-relaxed text-fg-muted">
+            운영시간·요금·예약·이동시간은 공공데이터로 확정할 수 없어 항상
+            &ldquo;확인 필요&rdquo;로 표시됩니다.
+          </p>
+        </dl>
+      )}
+    </Modal>
+  );
+}
+
+function Row({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="grid grid-cols-[72px_1fr] items-start gap-3">
+      <dt className="text-xs font-medium text-fg-subtle">{label}</dt>
+      <dd className="text-fg">{children}</dd>
+    </div>
+  );
+}

@@ -1,0 +1,122 @@
+import type { Evidence } from "./evidence";
+
+/** POST /api/proposals/parse 로 뽑아낸 조건 (S4) */
+export interface Conditions {
+  areaCode: string;
+  sigunguCode: string;
+  regionLabel: string;
+  nights: number;
+  days: number;
+  themes: string[];
+  /** 대상(고객층). 파싱 실패 시 빈 문자열로 두고 unresolved 에 넣는다 */
+  audience: string;
+  mustPlaces: string[];
+  excludePlaces: string[];
+  flags: Record<string, boolean>;
+}
+
+export interface ParseResponse {
+  conditions: Conditions;
+  /** 임의 확정값을 채우지 않은 필드. 노란 테두리 + "확인 못 했어요" (TTJ035) */
+  unresolvedFields: string[];
+}
+
+/** S5 후보 — 비교 축 5개는 TTJ041 명시 항목 그대로. 임의 축 추가 금지 */
+export interface Candidate {
+  id: string;
+  label: string;
+  concept: string;
+  placeCount: number;
+  staysIncluded: boolean;
+  dispersion: "낮음" | "중간" | "높음";
+  /** 분산 정도를 0~100 으로도 준다. 라벨만으로는 후보 간 차이가 안 보인다 */
+  dispersionScore: number;
+  dataCoverage: number;
+  /** 데이터 기준으로 시스템이 미는 안. 3안 중 하나에만 붙는다 */
+  recommended?: boolean;
+  preview: CourseItem[];
+}
+
+export interface CourseItem {
+  id: string;
+  day: number;
+  slot: "오전" | "오후" | "저녁";
+  placeName: string;
+  evidence: Evidence;
+  /** 확정할 수 없는 항목 (운영시간·요금·예약·이동시간) */
+  unverified: string[];
+}
+
+export interface ValidationWarning {
+  id: string;
+  message: string;
+  /**
+   * 이 경고가 가리키는 장소. 그 장소가 일정에서 빠지면 경고가 해소된다.
+   * 장소와 무관한 경고(숙박 미포함 등)는 비워 두고, 사용자가 확인해야만 넘어간다.
+   */
+  placeName?: string;
+  /** 대체 후보 개수. 0 이면 [보기] 숨김 */
+  alternatives: number;
+}
+
+export interface ProposalDetail {
+  id: string;
+  /** 사람이 읽는 관리번호. 목록의 docNo 와 같은 값 */
+  docNo: string;
+  title: string;
+  status: "draft" | "selected" | "editing" | "confirmed";
+  conditions: Conditions;
+  candidates: Candidate[];
+  selectedCandidateId: string | null;
+  course: CourseItem[];
+  validation: { themeOk: boolean; warnings: ValidationWarning[] };
+}
+
+/** S7 문서 — 기획서 기능 5·6 (관광상품 기획서 / 공무원용 보고자료) */
+export type DocumentType = "full" | "summary" | "report";
+
+export interface DocumentSection {
+  heading: string;
+  bullets: { text: string; sub?: string[] }[];
+}
+
+export interface DocumentResponse {
+  type: DocumentType;
+  sections: DocumentSection[];
+  unverified: string[];
+}
+
+/** S7 홍보 — 채널은 응답 순서대로 동적 렌더링 (프론트 하드코딩 금지) */
+export interface PromoChannel {
+  key: string;
+  label: string;
+  body: string;
+  charCount: number;
+  charLimit: number;
+  hashtags?: string[];
+}
+
+export interface PromoResponse {
+  intro: string;
+  channels: PromoChannel[];
+  cardNews: { title: string; body: string }[];
+  photos: { name: string; source: string; verified: boolean }[];
+  /**
+   * 공식 다국어 관광정보 기반 홍보 페이지 (기획서 기능 7).
+   * 없는 언어는 감추지 않고 "미제공"으로 표시한다 (TTJ056).
+   */
+  languages: { code: string; label: string; available: boolean; intro?: string }[];
+}
+
+/** 관광객용 일정표 (기획서 기능 5 "상품 구성", 기능 7 "일정표") */
+export interface ItineraryDay {
+  day: number;
+  date?: string;
+  items: {
+    slot: string;
+    placeName: string;
+    kind: "관광지" | "음식" | "숙박";
+    note?: string;
+    unverified: string[];
+  }[];
+}

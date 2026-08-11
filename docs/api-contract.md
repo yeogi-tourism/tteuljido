@@ -80,8 +80,9 @@
 
 응답: `{ "regions": [ { ...위와 동일 구조, "normalizedScore": 0..1 } ] }`
 
-### GET `/api/opportunities?regionCode=&theme=&format=&minScore=`
+### GET `/api/opportunities?regionCode=&theme=&format=&minScore=&unreadOnly=`
 기회 카드 목록/필터. TTJ019~023.
+`unreadOnly=true`면 미읽음 카드만 — 홈(S1) 알림 영역이 이걸 쓴다. 별도 알림 엔드포인트를 만들지 않는 이유: 알림 = 미읽음 기회 카드이므로 리소스가 같다 (TTJ025).
 
 응답:
 ```json
@@ -109,6 +110,19 @@
 "이 아이디어로 상품 만들기" — 기회 카드 근거를 요청형 생성 입력값으로 변환. TTJ024.
 
 응답: `POST /api/proposals`에 그대로 넣을 수 있는 사전 채움 조건 객체 (2장 `conditions` 스키마와 동일 shape)
+
+### GET `/api/places?q=&regionCode=&sigunguCode=&category=&limit=20`
+장소 검색 — 필수/제외 장소 지정(S4), 코스에 장소 추가(S6)에 사용. TTJ046.
+
+응답:
+```json
+{ "places": [{ "contentId": "12345", "name": "남이섬", "category": "관광지",
+               "regionName": "춘천시", "evidence": { "sourceApi": "국문 관광정보", "fetchedAt": "..." } }] }
+```
+
+> **RAG 비공개 원칙과의 관계 (5장 참고).** 이 엔드포인트는 **명칭·지역·유형 기반 단순 조회만** 한다 —
+> 벡터 검색·리랭킹·LLM을 태우지 않는다. 사용자 입력이 프롬프트에 닿지 않으므로 인젝션 표면이 늘지 않는다(TTJ060).
+> RAG 검색은 여전히 `proposals` 생성 파이프라인 내부에서만 호출된다.
 
 ---
 
@@ -169,18 +183,44 @@
 }
 ```
 
+### GET `/api/proposals?status=&limit=20&offset=0`
+최근 기획 목록 — 홈(S1) "최근 기획" 표. TTJ003.
+
+응답:
+```json
+{
+  "items": [
+    { "id": "prop-001", "regionName": "춘천시", "theme": ["웰니스"],
+      "status": "editing", "owner": "팀원2", "createdAt": "...", "updatedAt": "..." }
+  ],
+  "total": 12
+}
+```
+- `status`: `draft` | `selected` | `editing` | `confirmed` (`docs/data-model.md` 4장 상태 전이)
+- 목록 선택 시 `GET /api/proposals/{id}`로 마지막 저장 버전을 불러온다 (TTJ003 완료 조건)
+
 ### GET `/api/proposals/{id}`
 저장된 기획 초안 조회 (마지막 저장 버전). TTJ003, TTJ004.
 
 ### PATCH `/api/proposals/{id}`
-후보 선택, 추가 요청("우천 대체 코스 추가" 등) 반영. TTJ041, TTJ042.
+후보 선택, 추가 요청("우천 대체 코스 추가" 등) 반영, **상품 확정**. TTJ041, TTJ042, TTJ047.
 
-요청: `{ "selectedCandidateId": "c1", "additionalRequest": "우천 대체 코스 추가" }`
+요청: `{ "selectedCandidateId": "c1", "additionalRequest": "우천 대체 코스 추가", "status": "confirmed" }`
+(세 필드 모두 선택 — 보낸 것만 반영)
 
 응답: 변경 전후 diff 포함
 ```json
 { "proposal": { "...갱신된 구조..." }, "diff": { "added": [...], "removed": [...] } }
 ```
+
+**확정(`status: "confirmed"`) 처리 규칙 — 서버 검증 필수 (TTJ047):**
+확정 전이는 `validation.themeOk === true` **이고** 모든 경고가 확인 처리된 경우에만 허용.
+위반 시 `400`:
+```json
+{ "error": { "code": "VALIDATION_FAILED", "message": "확인하지 않은 경고가 있습니다.", "field": "status",
+             "unacknowledgedWarnings": ["반려동물 조건 미충족: 소양강스카이워크"] } }
+```
+프론트의 버튼 비활성만으로 막지 않는다 — 요청이 직접 와도 서버가 거부한다.
 
 ### PATCH `/api/proposals/{id}/course`
 장소 순서 변경/교체/추가/제외. TTJ044~047.
@@ -196,6 +236,25 @@
 ```
 - 조건 위반 시 `validation.themeOk: false` + 대체 후보 제시, 사용자가 확인 전 최종 확정 불가(TTJ047)
 
+### GET `/api/proposals/{id}/course/{itemId}/alternatives`
+교체 후보 조회 — S6 [교체] 버튼. TTJ045.
+`PATCH /course`는 교체를 **실행**만 하므로, 무엇으로 바꿀지 고르는 수단이 따로 필요하다.
+
+응답:
+```json
+{
+  "alternatives": [
+    { "contentId": "67890", "name": "제이드가든", "category": "관광지",
+      "rerankScore": 0.81,
+      "evidence": { "sourceApi": "국문 관광정보", "fetchedAt": "..." },
+      "operationNote": "운영시간·요금 확인 필요" }
+  ]
+}
+```
+- 선정 규칙: 동일 `category` + 동일 지역 + `rerankScore` 상위 5개, 현재 코스에 이미 있는 장소 제외
+  (`docs/functional-spec.md` F-E1)
+- 교체 후보에도 근거·확인사항 필수 표시 (TTJ045 완료 조건)
+
 ### GET `/api/proposals/{id}/history`
 수정 이력. TTJ049.
 
@@ -204,7 +263,7 @@
 ## 3. 결과물 생성 (팀원 2)
 
 ### GET `/api/proposals/{id}/document?type=full|summary|report`
-- `full`: 기획서 초안 (TTJ050)
+- `full`: **운영 기획서** 초안 (TTJ050) — 목차 7종은 `functional-spec.md` F-G1
 - `summary`: 상급자 1페이지 요약 (TTJ051)
 - `report`: 개조식 행정보고서 (TTJ052)
 
@@ -214,14 +273,34 @@
 ### POST `/api/proposals/{id}/promo`
 채널별 홍보 카피 + 카드뉴스 문구. TTJ053, TTJ054.
 
+요청(선택): `{ "channels": ["instagram", "blog"] }` — 미지정 시 설정된 전체 채널 생성.
+
 응답:
 ```json
 {
   "intro": "쉬운 소개문...",
+  "channels": [
+    {
+      "channel": "instagram",
+      "label": "인스타그램 캡션",
+      "copy": "...",
+      "hashtags": ["#곡성걷기", "#무장애여행"],
+      "charCount": 138,
+      "charLimit": 150
+    },
+    { "channel": "blog",  "label": "블로그 포스팅", "copy": "...", "charCount": 742, "charLimit": 800 },
+    { "channel": "press", "label": "보도자료",     "copy": "...", "charCount": 903, "charLimit": 1000 },
+    { "channel": "sms",   "label": "문자·알림톡",  "copy": "...", "charCount": 42,  "charLimit": 45 }
+  ],
   "cardNews": [{ "order": 1, "title": "표지", "body": "..." }],
   "photoCandidates": [{ "contentId": "...", "url": "...", "source": "관광사진", "location": "남이섬" }]
 }
 ```
+
+- `channel` 값 집합은 설정(`PROMO_CHANNELS`)에서 관리 — 채널 추가가 코드 변경 없이 가능해야 함 (심사기준: 발전성, 요구사항 4.4)
+- `hashtags`는 `instagram` 채널에만 존재. 다른 채널은 필드 자체가 없음
+- `intro`(관광객용 소개문)는 채널 무관 공통 원문 — 채널 카피는 이걸 매체별로 재작성한 것
+- **범위 경계:** 채널별 카피 *생성*까지만. 각 채널로의 배포·예약발행·노출 성과 추적은 과제8 영역이므로 만들지 않음
 
 ---
 
@@ -238,8 +317,31 @@
 
 ---
 
-## 5. 아직 미정 (구현 중 확정)
+## 5. 원칙 / 미정
 
-- `/api/proposals` 응답 시간이 10초를 넘는 경우 폴링/SSE 전환 여부 → 1단계 구현 후 실측 후 결정
-- RAG 검색 자체는 내부 서비스 레이어(`services/rag/`)로만 존재, 별도 공개 엔드포인트 없음 — proposals 생성 파이프라인 내부에서만 호출 (외부 노출 시 프롬프트 인젝션 표면 늘어남, TTJ060)
-- 인증/권한 체계는 MVP 범위 제외 (`docs/requirements.md` 4.1) — 엔드포인트에 인증 헤더 없음
+### 유지되는 원칙
+
+- **RAG 검색은 공개 엔드포인트 없음.** 청킹·임베딩·하이브리드 검색·리랭킹은 내부 모듈(`app/rag/`)로만 존재하고, `proposals` 생성 파이프라인 안에서만 호출된다 — 외부 노출 시 프롬프트 인젝션 표면이 늘어남 (TTJ060).
+  단, `GET /api/places`(1장)는 예외가 아니다: 명칭·지역·유형 기반 단순 조회일 뿐 벡터검색·LLM을 태우지 않는다.
+- **인증/권한 체계는 MVP 범위 제외** (`docs/requirements.md` 4.1) — 엔드포인트에 인증 헤더 없음. `owner`는 문자열 필드로만 다룬다.
+
+### 아직 미정
+
+- **생성 진행 상태 표시 방식** (TTJ066 완료 조건 "긴 생성 작업은 진행 상태를 제공한다")
+  `POST /api/proposals`가 동기 응답이라 중간 단계를 보낼 경로가 없다.
+  - **MVP 임시 동작:** 단일 로딩 화면 + "약 10초 소요" 예상 시간 안내. 단계별 진행률은 표시하지 않는다 (없는 정보를 꾸며내지 않음)
+  - 전환 판단: 1단계 구현 후 실측. 10초를 상시 초과하면 SSE 스트리밍 도입 검토 → 도입 시 `202` + 이벤트 스트림으로 변경
+  - 이 항목은 아래 응답시간 항목과 같은 뿌리다
+
+### 2026-08-09 추가된 엔드포인트
+
+`docs/screen-design.md` 작성 중 화면은 있는데 대응 엔드포인트가 없던 6건을 반영:
+
+| 항목 | 처리 |
+|---|---|
+| 최근 기획 목록 | `GET /api/proposals` 신설 (2장) |
+| 알림 목록 | `GET /api/opportunities`에 `unreadOnly` 파라미터 추가 — 별도 엔드포인트 안 만듦 |
+| 장소 검색 | `GET /api/places` 신설 (1장) — RAG 미노출 원칙 유지하는 얇은 조회 |
+| 교체 후보 조회 | `GET /api/proposals/{id}/course/{itemId}/alternatives` 신설 (2장) |
+| 확정 액션 | `PATCH /api/proposals/{id}`에 `status` 필드 추가 — 별도 엔드포인트 안 만듦 |
+| 생성 진행률 | 미정 유지, MVP 임시 동작만 확정 (위 참고) |

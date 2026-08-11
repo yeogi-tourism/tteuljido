@@ -1,0 +1,212 @@
+"use client";
+
+import { Suspense, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  ArrowLeftIcon,
+  SealCheckIcon,
+  SparkleIcon,
+  WarningIcon,
+} from "@phosphor-icons/react/dist/ssr";
+import { opportunityToProposal } from "@/lib/api/opportunities";
+import { createProposal, parseRequest } from "@/lib/api/proposals";
+import { useAsync } from "@/lib/useAsync";
+import { ApiError, API_ERROR_MESSAGE } from "@/lib/fetchJson";
+import { Button } from "@/components/ui/Button";
+import { ErrorState } from "@/components/ui/States";
+import { ConditionForm } from "@/components/proposals/ConditionForm";
+import type { Conditions, ParseResponse } from "@/types/proposalDetail";
+
+const MAX = 500;
+const EXAMPLE = "곡성에서 당일치기 무장애 걷기 코스";
+
+/**
+ * S4. 조건 입력 — 자연어 → 구조화 조건 → 확인·수정 → 생성.
+ * 상단 자연어 입력(TTJ034) → 파싱 후 하단 폼 노출(TTJ035, 036).
+ */
+export default function NewProposalPage() {
+  return (
+    <Suspense fallback={null}>
+      <NewProposal />
+    </Suspense>
+  );
+}
+
+function NewProposal() {
+  const router = useRouter();
+  const fromCard = useSearchParams().get("from");
+  const [text, setText] = useState("");
+  const [parsing, setParsing] = useState(false);
+  const [parsed, setParsed] = useState<ParseResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  // 기회 카드 경유 진입이면 조건을 미리 받아둔다 (TTJ024).
+  // 부모 state 를 렌더 중에 건드리지 않도록 setState 대신 파생값으로 합친다.
+  const card = useAsync(() =>
+    fromCard
+      ? opportunityToProposal(fromCard)
+      : Promise.resolve(null),
+  );
+  const prefill: ParseResponse | null =
+    card.status === "ready" && card.data
+      ? { conditions: card.data.conditions, unresolvedFields: ["audience"] }
+      : null;
+  const conditions = parsed ?? prefill;
+
+  const tooLong = text.length > MAX;
+  const empty = text.trim().length === 0;
+  const inputError = empty
+    ? "여행 조건을 입력해 주세요"
+    : tooLong
+      ? `요청이 너무 깁니다(최대 ${MAX}자)`
+      : null;
+
+  async function analyze() {
+    setParsing(true);
+    setError(null);
+    try {
+      setParsed(await parseRequest(text));
+    } catch (e) {
+      setError(
+        e instanceof ApiError ? e.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR,
+      );
+    } finally {
+      setParsing(false);
+    }
+  }
+
+  async function create(conditions: Conditions) {
+    setCreating(true);
+    setError(null);
+    try {
+      const { id } = await createProposal(conditions);
+      router.push(`/proposals/${id}`);
+    } catch (e) {
+      setError(
+        e instanceof ApiError ? e.message : API_ERROR_MESSAGE.LLM_GENERATION_FAILED,
+      );
+      setCreating(false);
+    }
+  }
+
+  if (creating) return <GeneratingScreen />;
+
+  return (
+    <div className="mx-auto flex max-w-[900px] flex-col gap-6 px-4 py-6 md:px-6">
+      <Link
+        href="/home"
+        className="inline-flex h-9 w-fit items-center gap-1 rounded-md px-2 text-sm text-fg-muted hover:bg-unverified-bg hover:text-fg"
+      >
+        <ArrowLeftIcon size={16} aria-hidden />홈
+      </Link>
+
+      <h1 className="text-xl font-bold tracking-tight text-fg">
+        어떤 상품을 만들까요?
+      </h1>
+
+      <section className="flex flex-col gap-2">
+        <label htmlFor="request" className="text-sm font-medium text-fg">
+          여행 조건
+        </label>
+        <textarea
+          id="request"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={3}
+          placeholder="강원도에서 2박3일 반려동물 동반 웰니스 여행"
+          aria-describedby="request-help"
+          className="w-full rounded-lg border border-line-strong bg-surface p-3 text-md leading-relaxed text-fg outline-none placeholder:text-fg-subtle focus:border-primary"
+        />
+        <div
+          id="request-help"
+          className="flex flex-wrap items-center justify-between gap-2 text-xs"
+        >
+          <span className="text-fg-subtle">
+            예시:{" "}
+            <button
+              type="button"
+              onClick={() => setText(EXAMPLE)}
+              className="cursor-pointer text-primary underline underline-offset-2"
+            >
+              &ldquo;{EXAMPLE}&rdquo;
+            </button>
+          </span>
+          <span
+            className={`tabular ${tooLong ? "text-danger" : "text-fg-subtle"}`}
+            data-numeric
+          >
+            {text.length}/{MAX}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <Button
+            variant="primary"
+            onClick={analyze}
+            disabled={Boolean(inputError)}
+            loading={parsing}
+          >
+            <SparkleIcon size={16} weight="fill" aria-hidden />
+            조건 분석
+          </Button>
+          {inputError && !empty && (
+            <span className="text-xs text-danger">{inputError}</span>
+          )}
+        </div>
+      </section>
+
+      {card.status === "ready" && card.data && (
+        <p className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary-subtle px-3 py-2.5 text-sm text-primary">
+          <SealCheckIcon size={16} weight="fill" aria-hidden />
+          <span className="font-medium">
+            {card.data.regionName} {card.data.theme} 기회 카드에서 시작
+          </span>
+          <span className="text-fg-muted">
+            근거 {card.data.evidenceCount}건이 최종 상품까지 유지됩니다.
+          </span>
+        </p>
+      )}
+
+      {error && <ErrorState message={error} onRetry={analyze} />}
+
+      {conditions && (
+        <>
+          {conditions.unresolvedFields.length > 0 && (
+            <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-bg px-3 py-2.5 text-sm text-warning-text">
+              <WarningIcon size={16} weight="fill" aria-hidden className="mt-0.5" />
+              확인하지 못한 항목이 있습니다. 임의로 채우지 않았으니 직접 입력해
+              주세요.
+            </p>
+          )}
+          <ConditionForm
+            key={conditions.conditions.regionLabel}
+            initial={conditions.conditions}
+            unresolved={conditions.unresolvedFields}
+            onSubmit={create}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** 생성 3~10초 — 진행 표시 필수 (TTJ066) */
+function GeneratingScreen() {
+  return (
+    <div className="mx-auto flex max-w-[900px] flex-col gap-4 px-4 py-16 md:px-6">
+      <h1 className="text-lg font-semibold text-fg">
+        관광정보를 검색하고 상품 3안을 만들고 있어요
+      </h1>
+      <ul className="flex flex-col gap-2 text-sm text-fg-muted" aria-live="polite">
+        <li>▸ 관광지 검색 완료 (12곳)</li>
+        <li>▸ 일정 구성 중…</li>
+      </ul>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-unverified-bg">
+        <div className="h-full w-1/3 animate-pulse rounded-full bg-primary" />
+      </div>
+      <p className="text-xs text-fg-subtle">약 10초</p>
+    </div>
+  );
+}

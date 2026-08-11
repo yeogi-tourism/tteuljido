@@ -1,0 +1,87 @@
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+@import "tailwindcss";
+@import "../design-system/tokens.css";
+
+/**
+ * 디자인 토큰(--tj-*) → Tailwind 유틸(--color-* 등) 매핑.
+ * 값(hex/px)은 절대 여기 쓰지 않는다. design-system/tokens.css 가 유일한 출처.
+ * 접두사가 다른 이유: Tailwind v4 테마 네임스페이스가 --color-* 라서
+ * 토큰을 같은 이름으로 두면 var() 자기참조로 깨진다.
+ */
+@theme inline {
+  --color-primary: var(--tj-primary);
+  --color-primary-hover: var(--tj-primary-hover);
+  --color-primary-subtle: var(--tj-primary-subtle);
+  --color-on-primary: var(--tj-on-primary);
+  --color-secondary: var(--tj-secondary);
+
+  --color-background: var(--tj-background);
+  --color-surface: var(--tj-surface);
+  --color-surface-raised: var(--tj-surface-raised);
+  --color-fg: var(--tj-foreground);
+  --color-fg-muted: var(--tj-foreground-muted);
+  --color-fg-subtle: var(--tj-foreground-subtle);
+  --color-line: var(--tj-border);
+  --color-line-strong: var(--tj-border-strong);
+  --color-ring: var(--tj-ring);
+
+  --color-success: var(--tj-success);
+  --color-success-bg: var(--tj-success-bg);
+  --color-warning: var(--tj-warning);
+  --color-warning-text: var(--tj-warning-text);
+  --color-warning-bg: var(--tj-warning-bg);
+  --color-danger: var(--tj-danger);
+  --color-danger-bg: var(--tj-danger-bg);
+  --color-info: var(--tj-info);
+  --color-info-bg: var(--tj-info-bg);
+
+  --color-evidence: var(--tj-evidence);
+  --color-evidence-bg: var(--tj-evidence-bg);
+  --color-unverified: var(--tj-unverified);
+  --color-unverified-bg: var(--tj-unverified-bg);
+  --color-asof: var(--tj-asof);
+
+  --color-sky-100: var(--tj-sky-100);
+  --color-sky-200: var(--tj-sky-200);
+  --color-aqua-100: var(--tj-aqua-100);
+  --color-aqua-200: var(--tj-aqua-200);
+  --color-aqua-300: var(--tj-aqua-300);
+  --color-aqua-400: var(--tj-aqua-400);
+  --color-sand-100: var(--tj-sand-100);
+  --color-sand-200: var(--tj-sand-200);
+  --color-sand-ink: var(--tj-sand-ink);
+
+  --color-chart-1: var(--tj-chart-1);
+  --color-chart-2: var(--tj-chart-2);
+  --color-chart-3: var(--tj-chart-3);
+  --color-chart-4: var(--tj-chart-4);
+  --color-chart-5: var(--tj-chart-5);
+  --color-chart-6: var(--tj-chart-6);
+
+  --font-sans: var(--tj-font-sans);
+  --font-mono: var(--tj-font-mono);
+
+  --radius-sm: var(--tj-radius-sm);
+  --radius-md: var(--tj-radius-md);
+  --radius-lg: var(--tj-radius-lg);
+
+  --shadow-sm: var(--tj-shadow-sm);
+  --shadow-md: var(--tj-shadow-md);
+  --shadow-lg: var(--tj-shadow-lg);
+
+  --spacing-1: var(--tj-space-1);
+  --spacing-2: var(--tj-space-2);
+  --spacing-3: var(--tj-space-3);
+  --spacing-4: var(--tj-space-4);
+  --spacing-5: var(--tj-space-5);
+  --spacing-6: var(--tj-space-6);
+  --spacing-7: var(--tj-space-7);
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    border-color: var(--tj-border);
+  }
+}

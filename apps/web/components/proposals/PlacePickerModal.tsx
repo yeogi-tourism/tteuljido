@@ -1,0 +1,131 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr";
+import { getAlternatives, searchPlaces, type Place } from "@/lib/api/places";
+import { Modal } from "@/components/ui/Modal";
+import { UnverifiedTag } from "@/components/ui/EvidenceBadge";
+import { EmptyState, Skeleton } from "@/components/ui/States";
+
+/**
+ * 장소 교체·추가 공용 피커.
+ *
+ * mode="alternatives" 는 같은 유형 후보만 보여준다 (TTJ045).
+ * 후보 목록에도 출처와 "확인 필요"를 그대로 표시한다 — 여기서 빠지면
+ * 사용자가 근거 없는 장소를 스스로 집어넣게 된다.
+ */
+export function PlacePickerModal({
+  open,
+  title,
+  mode = "search",
+  category,
+  excludeName,
+  onPick,
+  onClose,
+}: {
+  open: boolean;
+  title: string;
+  mode?: "search" | "alternatives";
+  category?: string;
+  /** 교체 대상 자신은 후보에서 뺀다 */
+  excludeName?: string;
+  onPick: (place: Place) => void;
+  onClose: () => void;
+}) {
+  const [q, setQ] = useState("");
+  const [places, setPlaces] = useState<Place[] | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+
+    // 상태 변경은 전부 async 콜백 안에서 한다 — effect 본문 동기 setState 는
+    // React 19 린트가 막는다 (lib/useAsync.ts 와 같은 이유).
+    const timer = setTimeout(() => {
+      const load =
+        mode === "alternatives"
+          ? getAlternatives(category ?? "관광지", excludeName)
+          : searchPlaces(q);
+
+      load.then((res) => {
+        if (alive) setPlaces(res.places);
+      });
+    }, 200);
+
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [open, q, mode, category, excludeName]);
+
+  return (
+    <Modal open={open} title={title} onClose={onClose}>
+      <div className="flex flex-col gap-3">
+        {mode === "search" && (
+          <div className="relative">
+            <MagnifyingGlassIcon
+              size={16}
+              aria-hidden
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle"
+            />
+            <label className="sr-only" htmlFor="place-search">
+              장소 검색
+            </label>
+            <input
+              id="place-search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="장소명 또는 유형으로 검색"
+              className="h-11 w-full rounded-md border border-line-strong bg-surface pl-9 pr-3 text-sm text-fg outline-none placeholder:text-fg-subtle focus:border-primary"
+            />
+          </div>
+        )}
+
+        {places === null && (
+          <div className="flex flex-col gap-1.5">
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+          </div>
+        )}
+
+        {places?.length === 0 && (
+          <EmptyState
+            title="조건에 맞는 장소가 없습니다"
+            hint="검색어를 바꾸거나 다른 유형으로 찾아보세요."
+          />
+        )}
+
+        {places && places.length > 0 && (
+          <ul className="flex max-h-80 flex-col gap-1.5 overflow-y-auto">
+            {places.map((p) => (
+              <li key={p.contentId}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onPick(p);
+                    onClose();
+                  }}
+                  className="flex w-full cursor-pointer flex-col gap-1 rounded-lg border border-line bg-surface px-3 py-2.5 text-left transition-colors duration-200 ease-out hover:border-primary hover:bg-primary-subtle"
+                >
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium text-fg">{p.name}</span>
+                    <span className="rounded-full bg-unverified-bg px-2 py-0.5 text-xs text-fg-muted">
+                      {p.category}
+                    </span>
+                    {p.unverified.map((u) => (
+                      <UnverifiedTag key={u}>{`${u} 확인 필요`}</UnverifiedTag>
+                    ))}
+                  </span>
+                  <span className="text-xs text-fg-subtle">
+                    출처 {p.evidence.sourceApi} · 조회{" "}
+                    {p.evidence.fetchedAt.slice(0, 10).replace(/-/g, ".")}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Modal>
+  );
+}
