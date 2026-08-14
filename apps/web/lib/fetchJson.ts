@@ -10,7 +10,10 @@ export type ApiErrorCode =
   | "VALIDATION_FAILED"
   | "UPSTREAM_API_ERROR"
   | "LLM_GENERATION_FAILED"
-  | "NOT_FOUND";
+  | "NOT_FOUND"
+  | "UNAUTHENTICATED"
+  | "FORBIDDEN"
+  | "PASSWORD_CHANGE_REQUIRED";
 
 export interface ApiErrorBody {
   error: { code: ApiErrorCode | string; message: string; field?: string };
@@ -24,7 +27,19 @@ export const API_ERROR_MESSAGE: Record<ApiErrorCode, string> = {
   LLM_GENERATION_FAILED:
     "생성에 실패했습니다. 조건을 조금 바꿔 다시 시도해 주세요.",
   NOT_FOUND: "찾을 수 없는 기획입니다.",
+  UNAUTHENTICATED: "로그인이 필요합니다.",
+  FORBIDDEN: "권한이 없습니다.",
+  PASSWORD_CHANGE_REQUIRED: "비밀번호를 먼저 변경해 주세요.",
 };
+
+/** 본문 없는 응답(401 등)에도 코드가 붙게 한다 */
+function codeFromStatus(status: number): ApiErrorCode {
+  if (status === 401) return "UNAUTHENTICATED";
+  if (status === 403) return "FORBIDDEN";
+  if (status === 404) return "NOT_FOUND";
+  if (status === 400) return "VALIDATION_FAILED";
+  return "UPSTREAM_API_ERROR";
+}
 
 export class ApiError extends Error {
   readonly code: string;
@@ -32,10 +47,11 @@ export class ApiError extends Error {
   readonly status: number;
 
   constructor(status: number, body?: ApiErrorBody) {
-    const code = body?.error?.code ?? "UPSTREAM_API_ERROR";
+    const code = body?.error?.code ?? codeFromStatus(status);
     super(
-      API_ERROR_MESSAGE[code as ApiErrorCode] ??
-        body?.error?.message ??
+      // 서버가 준 구체적 문구가 있으면 그쪽이 낫다. 없을 때만 공통 문구로 떨어진다
+      body?.error?.message ??
+        API_ERROR_MESSAGE[code as ApiErrorCode] ??
         API_ERROR_MESSAGE.UPSTREAM_API_ERROR,
     );
     this.name = "ApiError";
