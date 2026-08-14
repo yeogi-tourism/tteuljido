@@ -1,7 +1,7 @@
 # 로컬 개발·demo 배포 공용.
-# 호스트 파이썬 버전과 무관하게 돌리기 위해 컨테이너 안에서 실행한다
-# (.python-version 은 3.11 인데 개발 머신은 다를 수 있다).
-FROM python:3.11-slim
+# 버전은 .python-version 과 반드시 같게 유지한다 — 둘이 어긋나면
+# IDE 가 보는 문법과 실제로 도는 문법이 달라진다.
+FROM python:3.14-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1

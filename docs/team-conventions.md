@@ -96,14 +96,27 @@ cp apps/web/.env.local.example apps/web/.env.local
 | DB 접속 | `docker compose exec db psql -U tteuljido -d tteuljido` |
 | 계정 시드 다시 | `docker compose exec api python -m app.seeds` (여러 번 실행해도 안전) |
 
-**백엔드를 컨테이너에서 돌리는 이유** — `.python-version` 은 3.11인데 각자 머신의 파이썬
-버전이 다르고, Postgres 는 **pgvector 확장이 필요해서**(RAG, P6) 어차피 도커 이미지를 쓴다.
-`docker compose up` 하나면 파이썬 설치·버전 맞추기·DB 설치가 전부 사라진다.
+### 파이썬 버전 — 3.14 하나로 고정
+
+`.python-version` · `Dockerfile` · 실제 실행이 **전부 3.14**다. 셋 중 하나만 바꾸면
+IDE 가 보는 문법과 실제로 도는 문법이 달라지므로 **항상 같이 바꾼다.**
+
+"각자 로컬 버전에 맞춘다"는 팀에서는 성립하지 않는다 — 사람마다 머신이 다르다.
+버전을 하나 정해 전원이 거기 맞추는 것이 유일하게 작동하는 방식이다.
+
+> **파이썬을 올릴 때는 의존성도 같이 확인한다.** 3.11 → 3.14 로 올릴 때
+> `psycopg` 는 휠이 없어 설치가 실패했고, `sqlalchemy` 는 설치는 됐지만 **기동 시 죽었다**
+> (타입 처리 변경). 설치 성공이 동작 보장이 아니다 — 올린 뒤 반드시 띄워 보고 로그인까지 해 볼 것.
+
+**백엔드를 컨테이너에서 돌리는 이유** — 버전을 강제하지 않아도 컨테이너가 3.14를 보장하고,
+Postgres 는 **pgvector 확장이 필요해서**(RAG, P6) 어차피 도커 이미지를 쓴다.
+`docker compose up` 하나면 파이썬 설치·버전 맞추기·DB 설치가 전부 사라지고,
 배포도 같은 compose 구성이라 "내 컴퓨터에선 되는데"가 줄어든다.
 
-> **호스트에서 파이썬으로 돌려도 된다.** 강제가 아니다. 다만 파이썬 3.11 을 직접 깔아야 하고,
-> DB 는 `docker compose up -d db` 로 띄운 뒤 `DATABASE_URL` 의 호스트를 `db` 대신
-> `localhost` 로 바꿔야 한다. **프론트는 원래 호스트에서 돌린다** — HMR 때문에 컨테이너에 넣지 않는다.
+> **호스트에서 파이썬으로 돌려도 된다.** 강제가 아니다. 파이썬 3.14 를 직접 깔고
+> (`.python-version` 이 있어 pyenv 는 자동으로 맞춘다), DB 는 `docker compose up -d db` 로 띄운 뒤
+> `DATABASE_URL` 의 호스트를 `db` 대신 `localhost` 로 바꾼다.
+> **프론트는 원래 호스트에서 돌린다** — HMR 때문에 컨테이너에 넣지 않는다.
 
 ### 그 외
 
