@@ -10,6 +10,15 @@ apps/api/
 ├── app/
 │   ├── main.py                    # FastAPI 앱, 라우터 include, CORS
 │   ├── config.py                  # pydantic-settings 환경변수
+│   ├── seeds.py                   # 회사·관리자 계정 시드 (TTJ067) — 회사 생성 API 없음
+│   │
+│   ├── auth/                      # 팀원1 — 계정·권한 (TTJ067~071)
+│   │   ├── models.py              # ORGANIZATION, APP_USER, APP_SESSION, LOGIN_ATTEMPT
+│   │   ├── security.py            # 비밀번호 해시·세션 토큰·임시 비밀번호
+│   │   ├── service.py             # 로그인·격리·직원 관리 로직
+│   │   ├── deps.py                # CurrentUser / CurrentAdmin — **팀원2가 쓰는 유일한 접점**
+│   │   ├── router.py              # /api/auth/*, /api/org/*
+│   │   └── schema.py
 │   │
 │   ├── trends/                    # 팀원1 — 대시보드/비교지역 (TTJ017,018)
 │   │   ├── router.py
@@ -58,7 +67,8 @@ apps/api/
 
 - **도메인 최상위 분리 = 담당자별 폴더 소유.** 팀원1은 `trends/`, `opportunities/`, `rag/`, 팀원2는 `proposals/`, `documents/`만 건드림. "두 명이 따로 개발"이라는 팀 구조에 맞춰 git 충돌을 코드 레벨에서 줄이는 게 목적.
 - **`rag/`는 독립 모듈.** 팀원1이 만들고 팀원2가 쓰지만 어느 한쪽 소유로 보기엔 비중이 큼(TTJ026~033, 6개 항목). `evidence.py`가 두 사람 사이 계약 지점 — 팀원2는 이 파일 함수 시그니처만 알면 내부 구현(임베딩·벡터DB)은 몰라도 됨.
-- **`repository.py`/`model.py` 없음.** DB 확정 전이라 지금 만들면 빈 폴더만 생김. 저장소 정해지면 그때 `shared/db.py` + 필요한 도메인에 `model.py` 추가.
+- **`auth/`는 도메인이자 횡단 관심사.** 엔드포인트가 있으니 도메인 폴더로 두되, `deps.py`의 `CurrentUser`·`CurrentAdmin`은 전 도메인이 쓴다. **팀원2는 `deps.py`만 알면 되고 나머지 파일은 안 봐도 된다** — `rag/evidence.py`와 같은 구조다.
+- **`repository.py` 없음.** 도메인별 `models.py`에 SQLAlchemy 모델을 두고 `service.py`가 직접 조회한다. 저장소 계층을 한 겹 더 두면 이 규모에서는 코드만 늘어난다. `shared/db.py`가 세션·엔진을 준다 (2026-08-14 확정).
 - **`shared/`엔 진짜 범용 것만.** 공공API 클라이언트, LLM 추상화, 공통 Evidence 스키마, 예외. 도메인 로직은 못 들어옴 — 여기 도메인 로직이 섞이기 시작하면 잘못된 신호.
 - **폴더명 = `docs/api-contract.md` 섹션명과 1:1.** `/api/trends` ↔ `trends/`, `/api/proposals` ↔ `proposals/` — 문서와 코드가 어긋나지 않게.
 
@@ -66,12 +76,15 @@ apps/api/
 
 ```python
 from fastapi import FastAPI
+from app.auth.router import auth_router, org_router   # /api/auth/*, /api/org/*
 from app.trends.router import router as trends_router
 from app.opportunities.router import router as opportunities_router
 from app.proposals.router import router as proposals_router
 from app.documents.router import router as documents_router
 
 app = FastAPI()
+app.include_router(auth_router, prefix="/api/auth")
+app.include_router(org_router, prefix="/api/org")
 app.include_router(trends_router, prefix="/api/trends", tags=["trends"])
 app.include_router(opportunities_router, prefix="/api/opportunities", tags=["opportunities"])
 app.include_router(proposals_router, prefix="/api/proposals", tags=["proposals"])

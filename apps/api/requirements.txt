@@ -1,0 +1,13 @@
+# 뜰지도 백엔드 (apps/api) — Python 3.11
+# 추가할 때 왜 필요한지 주석으로 남긴다. 정체불명 의존성이 쌓이는 걸 막는다.
+
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic-settings==2.7.1          # 환경변수 → 설정 객체 (TTJ005)
+
+sqlalchemy==2.0.36
+alembic==1.14.0                   # 스키마 마이그레이션
+psycopg[binary]==3.2.3            # PostgreSQL 드라이버 (psycopg2 아님)
+pgvector==0.3.6                   # RAG 벡터 컬럼 (P6). 지금은 확장만 준비
+
+bcrypt==4.2.1                     # 비밀번호 해시 (TTJ070) — 복호화 불가

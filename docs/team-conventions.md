@@ -76,13 +76,43 @@
 
 ## 5. 환경·실행
 
+### 처음 받았을 때 (1회)
+
+```bash
+cp apps/api/.env.example apps/api/.env     # 값 채우기 — SEED_ADMIN_PASSWORD 는 필수
+cp apps/web/.env.local.example apps/web/.env.local
+```
+
+`SEED_ADMIN_PASSWORD` 를 비워두면 시드가 **거부한다.** 코드에 동작하는 기본 비밀번호를
+두지 않기 위해서다 — 그대로 배포되면 알려진 비밀번호로 관리자 계정이 만들어진다.
+
+### 매번
+
+| 항목 | 명령 |
+|---|---|
+| 백엔드 + DB | **`docker compose up -d`** → :8000 (`/api/docs` 에 자동 문서) |
+| 프론트 | `cd apps/web && npm run dev` → :3000 |
+| 로그 보기 | `docker compose logs -f api` |
+| DB 접속 | `docker compose exec db psql -U tteuljido -d tteuljido` |
+| 계정 시드 다시 | `docker compose exec api python -m app.seeds` (여러 번 실행해도 안전) |
+
+**백엔드를 컨테이너에서 돌리는 이유** — `.python-version` 은 3.11인데 각자 머신의 파이썬
+버전이 다르고, Postgres 는 **pgvector 확장이 필요해서**(RAG, P6) 어차피 도커 이미지를 쓴다.
+`docker compose up` 하나면 파이썬 설치·버전 맞추기·DB 설치가 전부 사라진다.
+배포도 같은 compose 구성이라 "내 컴퓨터에선 되는데"가 줄어든다.
+
+> **호스트에서 파이썬으로 돌려도 된다.** 강제가 아니다. 다만 파이썬 3.11 을 직접 깔아야 하고,
+> DB 는 `docker compose up -d db` 로 띄운 뒤 `DATABASE_URL` 의 호스트를 `db` 대신
+> `localhost` 로 바꿔야 한다. **프론트는 원래 호스트에서 돌린다** — HMR 때문에 컨테이너에 넣지 않는다.
+
+### 그 외
+
 | 항목 | 값 |
 |---|---|
-| 프론트 | `cd apps/web && npm run dev` → :3000 |
-| 백엔드 | `cd apps/api && ...` → :8000 |
 | 프론트 → 백 호출 | 브라우저에서 **직접** `/api/*` (Next 서버 경유 없음) |
 | `NEXT_PUBLIC_API_BASE_URL` | 로컬 `http://localhost:8000`, **demo 빌드는 빈 문자열** |
 | API 키 | `.env` 는 커밋 금지. `.env.example` 에 **키 이름만** (TTJ005) |
+| 인증 | 로그인이 필요한 API 는 쿠키로 다닌다. 프론트는 `credentials: "include"` 필수 |
 
 `NEXT_PUBLIC_` 값은 **빌드 시점에 번들에 박힌다.** demo 빌드 전 반드시 unset
 (`deployment-spec.md` 5-2).
@@ -99,7 +129,7 @@
 
 | 항목 | 규칙 |
 |---|---|
-| 인증 구현 | **팀원1만.** `app/shared/auth/`. 팀원2는 라우터에 `current_user` 의존성 한 줄만 붙인다 |
+| 인증 구현 | **팀원1만.** `app/auth/`. 팀원2는 라우터에 `CurrentUser` 의존성 한 줄만 붙인다 (`app/auth/deps.py`) |
 | 새 엔드포인트 | **로그인 필요가 기본값.** 예외를 두려면 상대에게 알리고 `api-contract.md`에 명시 |
 | 데이터 조회 | 회사가 만든 것(`PROPOSAL` 이하)은 **항상 `org_id` 조건**을 건다. 관광데이터(`PLACE`·`REGION` 등)는 공용이라 안 건다 |
 | 타 회사 리소스 | `403`이 아니라 **`404`**. `403`은 "그 ID가 존재한다"를 알려주는 셈이다 |

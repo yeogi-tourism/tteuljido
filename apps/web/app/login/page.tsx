@@ -7,13 +7,11 @@ import {
   ArrowRightIcon,
   ChartLineUpIcon,
   FileTextIcon,
-  PlayCircleIcon,
   SealCheckIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import { Button } from "@/components/ui/Button";
 import { useRegion } from "@/lib/regionContext";
 import { useSession } from "@/lib/sessionContext";
-import { DEMO_LOGINS } from "@/lib/mocks/auth";
 import type { LoginRequest, Session } from "@/types/auth";
 
 /**
@@ -25,8 +23,9 @@ import type { LoginRequest, Session } from "@/types/auth";
  * 로그인 실패 시 무엇이 틀렸는지 구분해 알려주지 않는다 — 회사코드나 아이디가
  * 실재하는지를 알려주는 셈이 되기 때문이다 (functional-spec.md F-A1).
  *
- * 체험 계정 버튼은 값 통과가 아니라 **미리 만들어 둔 진짜 계정으로 로그인**한다.
- * 심사 시연 중 타이핑을 0회로 만드는 것이 목적이다.
+ * **[체험 계정] 버튼은 없다.** 백엔드가 붙으면서 그 버튼은 비밀번호를 프론트 번들에
+ * 박아야 동작하는데, 그 값은 누구나 꺼내볼 수 있다. 심사 시연용 계정은
+ * 서버 시드로 만들고 자격증명은 PT 자료로 전달한다 (requirements.md 5.4).
  */
 const ORG_CODE_KEY = "tj:org-code";
 
@@ -61,22 +60,28 @@ function LoginView() {
   const canSubmit =
     orgCode.trim() !== "" && loginId.trim() !== "" && password !== "";
 
-  async function submit(credentials: LoginRequest, isDemo = false) {
+  async function submit(credentials: LoginRequest) {
     setBusy(true);
     setError(null);
     try {
       const session = await signIn(credentials);
-      afterLogin(session, isDemo);
-    } catch {
-      // 사유를 구분하지 않는다 (F-A1)
-      setError("회사코드, 아이디 또는 비밀번호가 올바르지 않습니다.");
+      afterLogin(session);
+    } catch (e) {
+      // 로그인 실패 사유는 서버도 구분해 주지 않는다 (F-A1).
+      // 다만 서버가 죽어 있는 경우는 사용자가 고칠 수 없는 문제라 따로 알린다
+      const offline = e instanceof TypeError;
+      setError(
+        offline
+          ? "서버에 연결하지 못했습니다. API 서버가 실행 중인지 확인해 주세요."
+          : "회사코드, 아이디 또는 비밀번호가 올바르지 않습니다.",
+      );
       setPassword("");
       setBusy(false);
     }
   }
 
-  function afterLogin(session: Session, isDemo: boolean) {
-    if (remember && !isDemo) {
+  function afterLogin(session: Session) {
+    if (remember) {
       localStorage.setItem(ORG_CODE_KEY, session.org.code);
     }
     // 로그인 직후 화면이 바로 그 회사 관할 지역을 가리키게 한다 (TTJ002)
@@ -160,32 +165,7 @@ function LoginView() {
           </Button>
         </form>
 
-        <div className="mt-6 border-t border-line pt-5">
-          <p className="text-xs font-semibold text-fg-muted">
-            체험 계정으로 둘러보기
-          </p>
-          <div className="mt-2.5 flex flex-col gap-2">
-            {DEMO_LOGINS.map((d) => (
-              <button
-                key={d.key}
-                type="button"
-                disabled={busy}
-                onClick={() => void submit(d.credentials, true)}
-                className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-sm font-medium text-fg transition-colors duration-200 ease-out hover:border-primary hover:bg-primary-subtle disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                <PlayCircleIcon
-                  size={17}
-                  weight="fill"
-                  aria-hidden
-                  className="text-primary"
-                />
-                {d.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <p className="mt-5 rounded-md bg-unverified-bg px-3 py-2.5 text-xs leading-relaxed text-unverified">
+        <p className="mt-6 rounded-md bg-unverified-bg px-3 py-2.5 text-xs leading-relaxed text-unverified">
           계정은 소속 기관의 관리자가 발급합니다. 비밀번호를 잊었다면 기관
           관리자에게 초기화를 요청하세요.
         </p>
