@@ -22,6 +22,11 @@
 
 ```mermaid
 erDiagram
+    ORGANIZATION ||--o{ APP_USER : "소속"
+    ORGANIZATION ||--o{ PROPOSAL : "회사 데이터"
+    APP_USER ||--o{ PROPOSAL : "작성자"
+    APP_USER ||--o{ PROPOSAL_VERSION : "변경자"
+
     REGION ||--o{ REGION_ALIAS : "표기 통합"
     REGION ||--o{ PLACE : "속함"
     REGION ||--o{ METRIC_SNAPSHOT : "측정 대상"
@@ -56,8 +61,53 @@ erDiagram
     PROPOSAL ||--o{ LLM_RUN_LOG : "생성 요청"
 ```
 
-> 관계선이 많아 보이지만 실제 축은 3개다: **지역·장소 마스터(팀원1)** / **기회카드(팀원1)** / **기획·문서(팀원2)**.
-> `EVIDENCE`와 `API_FETCH_LOG`가 두 축을 가로지르는 공용 축.
+> 관계선이 많아 보이지만 실제 축은 4개다: **계정(팀원1)** / **지역·장소 마스터(팀원1)** / **기회카드(팀원1)** / **기획·문서(팀원2)**.
+> `EVIDENCE`와 `API_FETCH_LOG`가 두 축을 가로지르는 공용 축이고, `ORGANIZATION`은 기획·문서 전체를 회사 단위로 가른다.
+
+---
+
+## 1-A. 엔티티 정의 — 계정 *(2026-08-14 신설)*
+
+TTJ067~071. 근거와 제외 항목은 `requirements.md` 5장.
+**테이블명을 `USER`가 아니라 `APP_USER`로 둔다** — `user`는 PostgreSQL 예약어라 매 쿼리에 따옴표가 필요해진다.
+
+### ORGANIZATION — 회사 (계약 단위)
+TTJ067. **운영자가 시드로 등록한다. 생성 API 없음.**
+
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| `id` | PK | |
+| `code` | varchar UQ | **회사코드** (`GOKSEONG`). 로그인 시 대소문자 무시 → **저장·비교 모두 대문자로 정규화** |
+| `name` | varchar | 곡성군청 |
+| `org_type` | enum | `gov` `dmo` `agency` `durae` — 산출물 기본 묶음이 갈린다 (`requirements.md` 4.2) |
+| `area_code` / `sigungu_code` | varchar | 관할 지역. 로그인 직후 지역 셀렉터 초기값 (TTJ002) |
+| `status` | enum | `active` `suspended` |
+| `created_at` | timestamptz | |
+
+### APP_USER — 직원 계정
+TTJ068~070.
+
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| `id` / `org_id` | PK / FK | |
+| `login_id` | varchar | **회사 안에서만 유일** — 유니크는 `(org_id, login_id)` |
+| `password_hash` | varchar | **해시만 저장. 원문·복호화 가능 형태 금지** (TTJ070) |
+| `name` | varchar | 표시명 |
+| `department` | varchar | 관광진흥과 — **회사가 아니라 사람에 붙는다** (같은 군청의 타 부서를 별개 회사로 만들지 않기 위해) |
+| `title` | varchar | 과장·주임 — **표시용 직함. 권한이 아니다** |
+| `role` | enum | `admin` `member` 2개뿐 |
+| `status` | enum | `active` `suspended` |
+| `must_change_password` | bool | 임시 비밀번호 상태. **true면 비밀번호 변경 외 모든 기능이 403** |
+| `last_login_at` | timestamptz null | |
+| `created_at` | timestamptz | |
+
+유니크: `(org_id, login_id)` → 곡성군청 `kim`과 춘천투어 `kim`이 공존한다
+
+> **문서 발신 명의는 저장하지 않고 조합한다.** `ORGANIZATION.name` + `APP_USER.department` + `title` + `name`
+> → "곡성군청 관광진흥과 주임 박○○". 별도 컬럼으로 굳히면 직급이 바뀔 때 과거 문서와 어긋난다.
+
+> **비밀번호 해시는 어떤 조회 API로도 나가지 않는다.** 스키마 정의 단계에서 응답 모델을 분리해 둘 것 —
+> ORM 객체를 그대로 반환하는 실수가 이 필드에서 가장 치명적이다.
 
 ---
 
@@ -211,8 +261,12 @@ TTJ003, TTJ004.
 | `unresolved_fields` | jsonb | 미확인 필드 배열 — 확정값으로 채우지 않음 (TTJ035) |
 | `selected_candidate_id` | FK null | 후보 선택 결과 (TTJ041) |
 | `status` | enum | 아래 4장 상태 전이 |
-| `owner` | varchar | 담당자 (TTJ003 목록 표시) |
+| ~~`owner`~~ → `org_id` | FK | **2026-08-14 개정.** 회사 단위 격리의 기준 (TTJ071). 조회는 항상 `WHERE org_id = 로그인 사용자의 회사` |
+| ~~`owner`~~ → `owner_user_id` | FK | 작성자 (TTJ003 목록 표시). **문자열이 아니라 `APP_USER` 참조** |
 | `created_at` / `updated_at` | | 자동저장·수동저장 모두 갱신 (TTJ004) |
+
+> **`owner`를 문자열에서 참조로 바꾼 이유** — 이름을 자유 입력받으면 표기가 흔들려("이○○"/"이 ○○")
+> 내 기획 목록·변경자 기록이 동작하지 않는다. 지역명에 `REGION_ALIAS`를 둔 것과 같은 문제다 (`requirements.md` 5.1).
 
 ### PROPOSAL_CANDIDATE — 상품 후보 3안
 TTJ037, TTJ041.
@@ -264,7 +318,7 @@ TTJ049.
 | `version_no` | int | |
 | `snapshot` | jsonb | 해당 시점 전체 상태 |
 | `diff` | jsonb | 주요 차이 (`added` / `removed`) |
-| `changed_by` / `changed_at` | | |
+| `changed_by_user_id` FK / `changed_at` | | **`APP_USER` 참조** (2026-08-14 — 문자열이었음) |
 | `restored_from` | int null | **복원도 새 이력으로 기록** (TTJ049 완료 조건) |
 
 ### DOCUMENT — 생성 문서
@@ -350,6 +404,8 @@ TTJ064, TTJ065.
 
 ## 6. 결정 대기
 
+> 항목 번호 1~5는 최초 검토 시점의 순번이다. **①③은 2026-08-09에 확정됐고, 남은 2·4·5는 아래 "남은 결정" 표에 있다.** 번호가 이어지지 않는 이유가 이것이다.
+
 ### 확정 (2026-08-09)
 
 **① 벡터 저장소 = pgvector** (외부 벡터DB 도입 안 함)
@@ -379,8 +435,16 @@ TTJ064, TTJ065.
 | # | 항목 | 선택지 | 영향 |
 |---|---|---|---|
 | 2 | EVIDENCE 다형 참조 | **단일 다형 테이블**(권장) vs owner별 분리 | FK 무결성 vs 조회 코드 중복. MVP는 전자 |
-| 4 | 사용자/권한 테이블 | **없음**(MVP 제외) | `owner`는 문자열 컬럼으로만. 인증 붙일 때 USER 테이블 추가 (요구사항 4.1) |
 | 5 | METRIC_SNAPSHOT 파생지표 | **같은 테이블 metric_type 구분**(권장) vs 별도 테이블 | 원본·파생 조회 패턴이 같아 통합이 단순 |
+
+### 확정 (2026-08-14) — 결정 #4 뒤집힘
+
+**④ 사용자/권한 테이블 = 만든다** (기존: "없음, `owner`는 문자열")
+
+- 기존 결정은 인증을 MVP 범위에서 뺐기 때문이었다. 그 전제가 `requirements.md` 5장에서 바뀌었다
+- 기관·담당자를 자유 텍스트로 받으면 표기가 흔들려 TTJ003(내 기획 목록)·TTJ049(변경자)가 동작하지 않는다 — **지역명에 `REGION_ALIAS`를 둔 것과 같은 문제**
+- 지금 문자열로 두면 인증을 붙일 때 그 필드를 분해하는 마이그레이션 + API 계약 변경이 함께 온다. **백엔드가 0줄인 지금이 가장 싸다**
+- → `ORGANIZATION` + `APP_USER` 신설 (1-A장), `PROPOSAL.owner` → `org_id` + `owner_user_id`
 
 ---
 
@@ -392,7 +456,9 @@ TTJ064, TTJ065.
 | `OPPORTUNITY_CARD` | `(region_id, theme, score DESC)` | 기회 카드 필터·정렬 (S2) |
 | `PLACE_THEME` | `(theme, verified)` | 메타 필터 검색 (TTJ028) |
 | `PLACE` | `content_id` UQ, `(region_id, category)` | 존재 검증·유형별 대체 후보 (TTJ032, 045) |
-| `PROPOSAL` | `(status, updated_at DESC)` | 최근 기획 목록 (S1, TTJ003) |
+| `PROPOSAL` | `(org_id, status, updated_at DESC)` | 최근 기획 목록 (S1, TTJ003). **`org_id`가 선두** — 모든 조회가 회사로 먼저 걸린다 (TTJ071) |
+| `ORGANIZATION` | `code` UQ (대문자 정규화) | 로그인 시 회사 조회 (TTJ068) |
+| `APP_USER` | `(org_id, login_id)` UQ | 로그인 조회. 회사 안에서만 유일 (TTJ068) |
 | `PLACE_CHUNK` | `embedding` HNSW (pgvector) | 벡터 검색 (TTJ029) |
 
 ---

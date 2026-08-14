@@ -75,8 +75,12 @@ app = FastAPI()
 app.include_router(trends_router, prefix="/api/trends", tags=["trends"])
 app.include_router(opportunities_router, prefix="/api/opportunities", tags=["opportunities"])
 app.include_router(proposals_router, prefix="/api/proposals", tags=["proposals"])
-app.include_router(documents_router, prefix="/api/documents", tags=["documents"])
+app.include_router(documents_router, prefix="/api/proposals", tags=["documents"])
 ```
+
+> **`documents_router`의 프리픽스가 `/api/proposals`인 것은 오타가 아니다.** 결과물 생성 엔드포인트는
+> `GET /api/proposals/{id}/document`, `POST /api/proposals/{id}/promo` 형태라 경로상 기획(proposal)에 속한다
+> (`api-contract.md` 3장). **폴더는 담당자별로 나누되 URL은 계약을 따른다** — `/api/documents/*` 라는 경로는 존재하지 않는다.
 
 ## 참고
 
