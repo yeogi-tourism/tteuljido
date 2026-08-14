@@ -107,20 +107,24 @@ function LoginView() {
           }}
           className="mt-6 flex flex-col gap-4"
         >
+          {/*
+            빈 칸에 예시값을 회색으로 넣지 않는다. 사용자가 "이미 채워져 있나?" 로
+            읽는다. 각 칸 위에 라벨이 있으므로 칸 안에 "아이디" 라고 또 쓰는 것도
+            같은 말의 반복이다. 설명이 필요한 것만 칸 아래 도움말로 내린다.
+          */}
           <Field
             id="orgCode"
             label="회사코드"
-            placeholder="GOKSEONG"
             value={orgCode}
             onChange={setOrgCode}
             autoComplete="organization"
-            // 대소문자를 구분하지 않는다는 것을 입력 단계에서 보여준다
+            hint="기관에서 발급받은 코드입니다. 대소문자는 구분하지 않습니다."
+            // 무엇을 입력하는 칸인지 형태로 보여준다
             className="uppercase tracking-wide"
           />
           <Field
             id="loginId"
             label="아이디"
-            placeholder="kim"
             value={loginId}
             onChange={setLoginId}
             autoComplete="username"
@@ -177,22 +181,24 @@ function LoginView() {
 function Field({
   id,
   label,
-  placeholder,
   value,
   onChange,
   type = "text",
   autoComplete,
+  hint,
   className = "",
 }: {
   id: string;
   label: string;
-  placeholder?: string;
   value: string;
   onChange: (v: string) => void;
   type?: string;
   autoComplete?: string;
+  hint?: string;
   className?: string;
 }) {
+  const hintId = hint ? `${id}-hint` : undefined;
+
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-sm font-semibold text-fg">
@@ -203,10 +209,15 @@ function Field({
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
         autoComplete={autoComplete}
-        className={`h-11 rounded-md border border-line-strong bg-surface px-3 text-md text-fg placeholder:text-fg-subtle placeholder:normal-case focus:border-primary focus:outline focus:outline-2 focus:outline-offset-1 focus:outline-primary ${className}`}
+        aria-describedby={hintId}
+        className={`h-11 rounded-md border border-line-strong bg-surface px-3 text-md text-fg focus:border-primary focus:outline focus:outline-2 focus:outline-offset-1 focus:outline-primary ${className}`}
       />
+      {hint && (
+        <p id={hintId} className="text-xs leading-relaxed text-fg-subtle">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }

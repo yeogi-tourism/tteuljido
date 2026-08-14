@@ -306,36 +306,34 @@ function AddMemberForm({
     >
       <h2 className="text-sm font-bold text-fg">직원 추가</h2>
 
+      {/* 빈 칸에 예시값을 회색으로 넣지 않는다 — 채워져 있는 것으로 읽힌다.
+          설명이 필요한 칸만 아래 도움말로 내린다 */}
       <div className="grid gap-3 sm:grid-cols-2">
         <Input
           id="name"
           label="이름"
-          placeholder="박주무"
           value={form.name}
           onChange={(v) => setForm({ ...form, name: v })}
         />
         <Input
           id="loginId"
           label="아이디"
-          placeholder="park"
           value={form.loginId}
           onChange={(v) => setForm({ ...form, loginId: v })}
-          hint="회사 안에서만 겹치지 않으면 됩니다."
+          hint="영문·숫자만. 회사 안에서만 겹치지 않으면 됩니다."
         />
         <Input
           id="department"
           label="부서"
-          placeholder="관광진흥과"
           value={form.department}
           onChange={(v) => setForm({ ...form, department: v })}
         />
         <Input
           id="title"
           label="직함"
-          placeholder="주무관"
           value={form.title}
           onChange={(v) => setForm({ ...form, title: v })}
-          hint="문서 발신 명의에 쓰입니다."
+          hint="문서 발신 명의에 쓰입니다. 예) 과장, 주무관"
         />
       </div>
 
@@ -485,18 +483,18 @@ function IconButton({
 function Input({
   id,
   label,
-  placeholder,
   value,
   onChange,
   hint,
 }: {
   id: string;
   label: string;
-  placeholder: string;
   value: string;
   onChange: (v: string) => void;
   hint?: string;
 }) {
+  const hintId = hint ? `${id}-hint` : undefined;
+
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-sm font-semibold text-fg">
@@ -506,11 +504,15 @@ function Input({
         id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
         autoComplete="off"
-        className="h-11 rounded-md border border-line-strong bg-surface px-3 text-md text-fg placeholder:text-fg-subtle focus:border-primary focus:outline focus:outline-2 focus:outline-offset-1 focus:outline-primary"
+        aria-describedby={hintId}
+        className="h-11 rounded-md border border-line-strong bg-surface px-3 text-md text-fg focus:border-primary focus:outline focus:outline-2 focus:outline-offset-1 focus:outline-primary"
       />
-      {hint && <p className="text-xs text-fg-subtle">{hint}</p>}
+      {hint && (
+        <p id={hintId} className="text-xs leading-relaxed text-fg-subtle">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }
