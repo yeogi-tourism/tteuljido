@@ -1,11 +1,15 @@
 ---
-name: trip-builder-dev
-description: "트립 빌더(과제7: 관광상품 기획 자동화 서비스, Next.js+FastAPI) 개발 팀을 조율하는 오케스트레이터. '트립 빌더 만들어줘', '과제7 웹 개발', '프론트/백엔드 구현해줘', '대시보드/기획서 생성 기능 만들어줘' 등 초기 개발 요청 시 사용. 후속 작업: 기능 추가, 특정 화면/엔드포인트만 수정, 업데이트, 보완, 재실행, 버그 수정, 이전 결과 기반 개선 요청 시에도 반드시 이 스킬을 사용."
+name: tteuljido-dev
+description: "뜰지도(Next.js+FastAPI) 개발 팀을 조율하는 오케스트레이터. '뜰지도 만들어줘', '과제7 웹 개발', '프론트/백엔드 구현해줘', '대시보드/기획서 생성 기능 만들어줘' 등 초기 개발 요청 시 사용. 후속 작업: 기능 추가, 특정 화면/엔드포인트만 수정, 업데이트, 보완, 재실행, 버그 수정, 이전 결과 기반 개선 요청 시에도 반드시 이 스킬을 사용."
 ---
 
-# Trip Builder Dev Orchestrator
+# 뜰지도 개발 오케스트레이터
 
-과제7 "트립 빌더"(관광상품 기획 자동화 서비스) 웹 서비스를 Next.js(프론트) + FastAPI(백엔드) 에이전트 팀으로 개발하는 통합 스킬.
+**뜰지도**(공모전 지정과제 7 "관광상품 기획 자동화 서비스"에 대한 출품작)를
+Next.js(프론트) + FastAPI(백엔드) 에이전트 팀으로 개발하는 통합 스킬.
+
+> 이름 규칙은 `docs/team-conventions.md` 3-1장. 서비스명은 **뜰지도** 하나이며,
+> "트립 빌더"는 주최측 과제명이라 공고문 인용에만 쓴다.
 
 ## 실행 모드: 에이전트 팀
 
@@ -38,7 +42,7 @@ description: "트립 빌더(과제7: 관광상품 기획 자동화 서비스, Ne
 
 ```
 TeamCreate(
-  team_name: "trip-builder-team",
+  team_name: "tteuljido-team",
   members: [
     { name: "backend-developer", agent_type: "backend-developer", model: "opus",
       prompt: "apps/api/에 FastAPI 백엔드 구현. fastapi-backend-build 스킬을 먼저 읽고 시작. docs/requirements.md를 먼저 Read해 요구사항 배경과 담당 FR 범위를 파악." },
@@ -121,7 +125,7 @@ TaskCreate(tasks: [
 ## 테스트 시나리오
 
 ### 정상 흐름
-1. 사용자가 "트립 빌더 개발 시작해줘" 요청
+1. 사용자가 "뜰지도 개발 시작해줘" 요청
 2. Phase 0에서 `_workspace/` 없음 확인 → 초기 실행
 3. Phase 1에서 기획안 요약 저장
 4. Phase 2에서 3명 팀 구성 + 14개 작업 등록

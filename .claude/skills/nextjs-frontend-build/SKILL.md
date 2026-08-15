@@ -5,7 +5,7 @@ description: "Next.js(App Router, TypeScript) 프로젝트 구조, 타입 안전
 
 # Next.js Frontend Build
 
-트립 빌더 프론트엔드(`apps/web/`)를 만들 때 따르는 구조와 패턴. frontend-developer 에이전트가 사용한다. 사용자가 Next.js를 처음 써보므로 표준 App Router 구조를 그대로 따르고 불필요한 추상화를 얹지 않는다.
+뜰지도 프론트엔드(`apps/web/`)를 만들 때 따르는 구조와 패턴. frontend-developer 에이전트가 사용한다. 사용자가 Next.js를 처음 써보므로 표준 App Router 구조를 그대로 따르고 불필요한 추상화를 얹지 않는다.
 
 ## 프로젝트 구조
 

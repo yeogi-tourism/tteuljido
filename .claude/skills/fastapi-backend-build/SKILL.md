@@ -5,7 +5,7 @@ description: "FastAPI(Python) 백엔드 구조, 한국관광공사 공공API(Tou
 
 # FastAPI Backend Build
 
-트립 빌더 백엔드(`apps/api/`)를 만들 때 따르는 구조와 패턴. backend-developer 에이전트가 사용한다.
+뜰지도 백엔드(`apps/api/`)를 만들 때 따르는 구조와 패턴. backend-developer 에이전트가 사용한다.
 
 ## 프로젝트 구조
 
