@@ -13,7 +13,8 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import type { Place } from "@/lib/api/places";
 import { computeCoverage } from "@/lib/evidenceCoverage";
-import { setStatus } from "@/lib/mocks/store";
+import { confirmProposal } from "@/lib/api/proposals";
+import { ApiError, API_ERROR_MESSAGE } from "@/lib/fetchJson";
 import { Button } from "@/components/ui/Button";
 import { EvidenceBadge, UnverifiedTag } from "@/components/ui/EvidenceBadge";
 import { EvidenceCoverageCard } from "@/components/documents/EvidenceCoverageCard";
@@ -58,6 +59,9 @@ export function CourseEditor({
     | null
   >(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  /** 서버가 확정을 거부한 이유. 버튼 옆에 그대로 띄운다 */
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([
     { id: "v1", at: nowLabel(), summary: "후보 선택 직후 초기 일정" },
   ]);
@@ -202,17 +206,33 @@ export function CourseEditor({
         <Button
           variant="primary"
           size="sm"
-          disabled={!canConfirm}
+          disabled={!canConfirm || confirming}
           title={canConfirm ? undefined : "남은 경고를 확인해야 확정할 수 있습니다"}
-          onClick={() => {
+          onClick={async () => {
             // 확정 = 결과물 생성 단계로 넘어가는 것. 마지막 단계다 (기획서 5.1)
-            setStatus(proposalId, "confirmed");
-            router.push(`/promo/${proposalId}?confirmed=1`);
+            // 서버가 경고를 다시 검증하므로(TTJ047), 성공한 뒤에만 이동한다.
+            setConfirming(true);
+            setConfirmError(null);
+            try {
+              await confirmProposal(proposalId);
+              router.push(`/promo/${proposalId}?confirmed=1`);
+            } catch (e) {
+              setConfirmError(
+                e instanceof ApiError ? e.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR,
+              );
+              setConfirming(false);
+            }
           }}
         >
-          확정
+          {confirming ? "확정 중…" : "확정"}
         </Button>
       </div>
+
+      {confirmError && (
+        <p role="alert" className="text-sm text-danger">
+          {confirmError}
+        </p>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
         <section className="flex flex-col gap-4">

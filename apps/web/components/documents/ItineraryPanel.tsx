@@ -1,11 +1,19 @@
+"use client";
+
 import {
   BedIcon,
   ForkKnifeIcon,
   MapPinIcon,
 } from "@phosphor-icons/react/dist/ssr";
-import { mockItinerary } from "@/lib/mocks/proposalDetail";
+import { getItinerary } from "@/lib/api/documents";
+import { useAsync } from "@/lib/useAsync";
 import { UnverifiedTag } from "@/components/ui/EvidenceBadge";
-import type { ItineraryDay } from "@/types/proposalDetail";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingRegion,
+  Skeleton,
+} from "@/components/ui/States";
 
 const KIND_ICON = {
   관광지: MapPinIcon,
@@ -17,10 +25,32 @@ const KIND_ICON = {
  * 관광객용 일정표 (기획서 기능 5 "상품 구성" / 기능 7 "일정표").
  * 관광지·음식·숙박을 아이콘과 라벨로 함께 구분한다 — 아이콘만으로는 종류가 안 읽힌다.
  *
- * 지금은 목데이터를 직접 부른다. 백엔드가 붙으면 document API 응답에 포함돼야 한다.
+ * 데이터는 `lib/api/documents.getItinerary` 에서만 온다. 화면은 mock 인지 실 API 인지
+ * 모른다 — 연결 시점에 이 파일을 고치지 않기 위해서다.
  */
 export function ItineraryPanel({ proposalId }: { proposalId: string }) {
-  const days: ItineraryDay[] = mockItinerary(proposalId);
+  const { status, data, error, slow, retry } = useAsync(() =>
+    getItinerary(proposalId),
+  );
+
+  if (status === "loading")
+    return (
+      <LoadingRegion slow={slow} label="일정표 불러오는 중">
+        <Skeleton className="h-64 w-full" />
+      </LoadingRegion>
+    );
+
+  if (status === "error") return <ErrorState message={error} onRetry={retry} />;
+
+  if (data.length === 0)
+    return (
+      <EmptyState
+        title="일정표가 아직 없습니다."
+        hint="코스를 확정하면 일자별 일정이 만들어집니다."
+      />
+    );
+
+  const days = data;
 
   return (
     <article className="flex flex-col gap-6 rounded-xl border border-line bg-surface p-6 md:p-8">

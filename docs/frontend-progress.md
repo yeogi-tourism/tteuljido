@@ -59,6 +59,7 @@
 - [ ] 근거 완전성 % — 지금 프론트 계산(`apps/web/lib/evidenceCoverage.ts`). 문서 생성 시점 값이 고정돼야 하므로 서버로 옮길 것
 - [ ] `evidence.reason / role / themeFit` — 기획서 기능 4가 요구하는 추천 이유·중심연관 여부·테마 적합성
 - [ ] `GET /api/health` — 공공API 연결 상태 (정상 / 캐시 표시 중 / 끊김)
+- [ ] `GET /api/proposals/{id}/itinerary` → `{ days: ItineraryDay[] }` — 관광객용 일정표(S7 일정표 탭). `document` 응답은 `sections[]` 뿐이라 담을 자리가 없고, 일정표는 관광객에게 그대로 나가는 산출물이라 문서 본문과 형태가 다르다. 프론트는 `lib/api/documents.getItinerary` 에 "계약 미반영" 주석 + mock 으로 진행 중
 - [x] ~~S1 경로 변경~~ — 랜딩을 `/`, 앱 홈을 `/home` 으로 분리. **`screen-design.md` 0장에 반영 완료 (08-14)**
 
 ## 다음 할 일
@@ -75,8 +76,13 @@
 ### API 연결 (백엔드 나온 뒤)
 - [ ] `apps/web/lib/api/*.ts` 의 `USE_MOCK` 분기 제거
 - [ ] `apps/web/lib/mocks/` 폴더 통째로 삭제
+- [ ] `apps/web/lib/api/proposals.ts` 의 "데모 전용" 블록(`CAN_RESET_DEMO`·`resetDemoData`) + `components/proposals/ResetDemoData.tsx` 삭제
 - [ ] `.env.local` 에 `NEXT_PUBLIC_DATA_SOURCE=api`
 - [ ] 생성 직후 목록 재조회 정책 결정
+
+> **08-15 정리 완료** — `lib/mocks/` 를 `lib/api/` 밖에서 부르던 4곳을 없앴다.
+> 이제 `app/`·`components/` 어디에도 mock import 가 없으므로, 위 작업은 `lib/` 안에서만 끝난다.
+> (`grep -rn "mocks/" app components` 가 비어 있어야 한다 — 회귀 확인용)
 
 ## 결정 기록
 
@@ -93,6 +99,7 @@
 | 08-11 | S1 지도 진입 추가 (화면설계서엔 없음) | 서비스명·핵심 동작과 일치하는 유일한 시각 자산 |
 | 08-11 | 메뉴명 `결과물` → `문서·홍보물` | "결과물"은 과제 산출물 느낌. 문서(공무원)와 홍보물(여행사)이 섞여 있어 둘 다 적음 |
 | 08-11 | 문서·홍보물을 카드 아님, **표**로 | 두 화면이 같아 보인 원인은 형태가 아니라 동작. 마지막 열(문서 바로가기)로 역할이 갈림 |
+| 08-15 | mock 접근을 `lib/api/*.ts` 로만 제한 | 화면이 mock 인지 실 API 인지 알면 연결 시점에 화면까지 고쳐야 한다. 확정은 `confirmProposal`(`PATCH /{id}`), 일정표는 `getItinerary` 로 감쌌다. 확정은 서버가 경고를 재검증하므로(TTJ047) await 후 성공에만 이동하게 바꿈 — 던지고 바로 넘어가면 확정 안 된 기획을 확정처럼 보여준다 |
 | 08-11 | mock 저장을 localStorage 로 | 시연 중 탭 닫히면 데이터 소실. 다시 만드는 데 1~2분. 대신 초기화 버튼 제공 |
 | 08-14 | 로그인은 화면만, 실 인증 안 함 | 인증은 **모든 폴더를 가로지르는 유일한 횡단 관심사**라 팀원2 전 엔드포인트 계약이 함께 바뀐다. 백엔드가 0줄인 시점에 31개 항목과 경쟁시킬 이유가 없음 |
 | 08-14 | 소셜 로그인(네이버·카카오·구글) 안 넣음 | 공공 업무 시스템은 감사 추적이 조직 계정에 묶여야 함. 심사 가점 0인데 "지자체 도구인데 왜 개인 SNS 계정?" 의문만 생김 |

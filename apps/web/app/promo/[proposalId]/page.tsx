@@ -11,7 +11,7 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import { getProposal } from "@/lib/api/proposals";
 import { computeCoverage } from "@/lib/evidenceCoverage";
-import { periodLabel } from "@/lib/mocks/proposalDetail";
+import { periodLabel } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/States";
