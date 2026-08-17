@@ -86,9 +86,18 @@ SELECT ... FROM proposal WHERE id = :id AND org_id = :current_org_id;
 - 실패 시 재시도 3회, 지수 백오프(2s→4s→8s). 3회 초과 시 `status=fetch_failed` 기록 후 다음 대상 진행 — **배치 전체 중단 금지**
 
 ### F-D2. 지역코드 정규화
+정본은 **법정동 시군구 5자리**(`REGION.ldong_code`)다. API별 변환은 슬라이싱뿐이다 —
+`ldong_code[:2]`/`[2:]`(A1 계열) 또는 `[:2]`/그대로(지표 계열). `external-api-spec.md` 5장.
+
+**코드가 오는 API는 변환 없이 바로 붙는다.** 아래 절차는 **코드 없이 이름만 오는
+A7(고캠핑 `doNm`·`sigunguNm`)·A8(두루누비 `sigun`) 전용**이다:
+
 1. API 응답의 지역명을 `REGION_ALIAS.alias`에서 조회 → `region_id` 획득
 2. 미등록 별칭이면 정규화 후 재조회: 공백 제거, "특별자치도/광역시/특별시" 접미 제거, "도"→생략 허용
 3. 그래도 없으면 `region_id=null`로 적재 + 미매핑 로그 → 수동 별칭 등록 대상
+
+> 별칭 시드에 **구·신 명칭을 모두** 넣는다. 같은 지역을 A3는 `강원특별자치도`,
+> A7은 `강원도`로 줄 수 있다 — 2번 규칙이 이 경우를 잡지만, 시드로 미리 막는 편이 싸다.
 
 ### F-D3. 장소 중복 제거
 판정 순서 (앞 단계에서 결정되면 종료):
@@ -130,7 +139,17 @@ score = 100 × ( w1·norm(visitor_change_rate)
 카드 생성 임계치: score ≥ 60
 ```
 
+**각 지표의 출처 API** (`external-api-spec.md` 1장):
+
+| 지표 | 가중치 | 출처 |
+|---|---|---|
+| `visitor_change_rate` | 0.30 | **A2** `한국관광공사_빅데이터_지역별 방문자수_GW` |
+| `demand_score` | 0.30 | **A13** `지역별 관광 자원 수요` + **A14** `지역별 관광 수요 강도` |
+| `diversity_gap` | 0.25 | **A15** `지역별 관광 다양성` |
+| `concentration_risk` | 0.15 | **A3** `관광지 집중률 방문자 추이 예측 정보` |
+
 - 구성 지표가 `fetch_failed`면 **카드를 만들지 않는다** (0점 처리 아님) — 데이터 없는 걸 "기회 없음"으로 오독하지 않게
+- 따라서 **A13~A15 활용신청이 누락되면 기회 카드가 한 장도 생성되지 않는다.** 가중치 합 0.55가 이 셋에서 나온다 (2026-08-16 확인)
 - `score_inputs` jsonb에 원 지표값 + 사용 가중치 + 정규화 기준일 저장 → 동일 입력 재현 보장 (R5)
 - 갱신: 스케줄러 주기 실행. 사용자 조회는 캐시 읽기 전용 (요구사항 4.3)
 
@@ -192,7 +211,8 @@ rerank_score = 0.40×조건적합도 + 0.25×theme_fit + 0.20×연결성 + 0.15�
 - 결과 순서와 각 항목 점수를 평가 로그로 저장 (완료 조건, TTJ061 입력)
 
 ### F-R6. 근거 패키지 구성 (TTJ031)
-LLM에 전달하는 구조 — **팀원1↔팀원2 계약 지점** (`app/rag/evidence.py`):
+LLM에 전달하는 구조 — **팀원1↔팀원2 계약 지점**. 실물은 `app/rag/schema.py`, 함수는 `app/rag/evidence.py`.
+
 ```json
 {
   "places": [{
@@ -200,14 +220,47 @@ LLM에 전달하는 구조 — **팀원1↔팀원2 계약 지점** (`app/rag/evi
     "summary": "…(청크 요약, 200자 이내)…",
     "themes": ["웰니스"], "lat": 37.79, "lng": 127.52,
     "sourceApi": "국문 관광정보", "fetchedAt": "2026-08-06",
-    "constraints": ["운영시간 미확인", "반려동물 여부 미확인"]
+    "constraints": ["운영시간 미확인", "반려동물 여부 미확인"],
+
+    "rerankScore": 0.91,
+    "dataCompleteness": 0.95,
+    "isCentralPlace": true,
+    "isDispersionCandidate": false,
+    "concentrationRisk": 1.62,
+
+    "evidences": [{ "evidenceId": "ev-001", "sourceApi": "…", "fetchedAt": "…", "note": null }]
   }],
-  "evidenceIds": ["ev-001", "ev-002"]
+  "evidenceIds": ["ev-001", "ev-002"],
+  "totalCandidates": 42, "truncated": true, "estimatedTokens": 7840
 }
 ```
-- 토큰 한도: 근거 패키지 최대 **8,000 토큰**. 초과 시 `rerank_score` 하위부터 제거
+
+**아래 5개 필드는 2026-08-16에 추가됐다.** 초안에는 없었는데, 팀원2의 규칙이 실제로 요구한다 — 없으면 그 규칙을 구현할 수 없다:
+
+| 필드 | 이걸 쓰는 규칙 |
+|---|---|
+| `rerankScore` | **F-P2** 대표 관광지형의 정렬 기준, **F-E1** 교체 후보 상위 5개 |
+| `dataCompleteness` | **F-P5** 후보 비교의 «데이터 충족도» 축 |
+| `isCentralPlace` | **F-P2** 대표 관광지형이 우선 선택 (A4 중심 관광지) |
+| `isDispersionCandidate` | **F-P2** 방문 분산형이 우선 선택 (F-O3 결과) |
+| `concentrationRisk` | **F-P2** 방문 분산형이 «집중률 상위 장소 1곳 이하» 제한을 걸 때 |
+
+- 토큰 한도: 근거 패키지 최대 **8,000 토큰**. 초과 시 `rerankScore` 하위부터 제거하고 `truncated=true`
 - 동일 장소가 여러 청크로 들어오면 요약 병합(중복 문맥 제거)
 - `evidenceIds`는 `LLM_RUN_LOG.evidence_ids`에 그대로 기록 → 프롬프트 로그에서 사용 근거 추적(완료 조건)
+- **장소마다 `evidences` 1건 이상이 강제된다.** 근거 없는 장소는 패키지에 담기지 않는다 (R1, TTJ032)
+- `concentrationRisk`가 `null`이면 «집중률 데이터 없음»이다. **0으로 취급 금지** (R4) — 0은 «혼잡하지 않음»이라는 뜻이 되어 버린다
+
+#### 후보가 0건일 때 — 빈 패키지를 주지 않는다
+
+`build_evidence_package()`는 후보가 없으면 `EvidenceUnavailable`을 반환한다.
+
+```json
+{ "reason": "no_match", "message": "…", "unmetConditions": ["barrierFree"] }
+```
+
+**빈 `places`를 넘기면 LLM이 장소를 지어낸다.** 호출자는 반환 타입을 분기해 생성을 중단하고,
+`unmetConditions`로 «어떤 조건 때문에 0건인지»를 사용자에게 안내한다.
 
 ### F-R7. 장소 존재 검증 (TTJ032)
 LLM 응답의 각 장소에 대해:
@@ -436,8 +489,8 @@ confirmed 전이 허용 조건:
 | `SUMMARY_MAX_CHARS` | `1200` | F-G1 |
 | `PROMO_CHANNELS` | `instagram, blog, press, sms` | F-G2-a |
 | `PROMO_CHANNEL_LIMITS` | `150 / 800 / 1000 / 45`자 | F-G2-a |
-| `COLLECT_TARGET_REGIONS` | 데모 대상 시군구 3~5개 | `external-api-spec.md` 3장 — 개발계정 1,000건/일 한도상 전국 수집 불가 |
-| `DAILY_API_CALL_BUDGET` | `1000` (개발계정 기준) | 80% 도달 시 스케줄러 자동 중단 |
+| `COLLECT_TARGET_REGIONS` | 데모 대상 시군구 3~5개 | `external-api-spec.md` 3장 — 데모 범위 한정(수집 시간 단축용). 한도는 API별이라 전국 수집도 A5·A1 외에는 가능 |
+| `DAILY_API_CALL_BUDGET` | `1000` (**API 1종당** 기본값) | **API별 카운터.** 해당 API 80% 도달 시 그 수집 작업만 중단 (`external-api-spec.md` 3장) |
 | `TIMEOUT_GENERATION_SEC` | `30` | F-Q4 |
 | `SESSION_SECRET` | (환경변수, 커밋 금지) | F-A2 |
 | `SESSION_TTL_HOURS` | `12` | F-A2 |

@@ -365,8 +365,8 @@ TTJ055 관광사진 후보를 자체 호스팅할 경우에만. **1차는 도입
 | **공공API** (TTJ005) |||||
 | `TOUR_API_SERVICE_KEY` | (디코딩된 키) | 동일 | ✅ | **로그·응답에 절대 노출 금지** |
 | `TOUR_API_BASE_URL` | `https://apis.data.go.kr/B551011` | 동일 | ✅ | |
-| `DAILY_API_CALL_BUDGET` | `1000` | 동일 | ✅ | 80% 도달 시 스케줄러 자동 중단 (`external-api-spec.md` 3장) |
-| `COLLECT_TARGET_REGIONS` | `32/1,38/7` | 동일 | ✅ | 데모 대상 시군구. **한국관광공사 `areaCode/sigunguCode` 표기**(춘천시=32/1, 곡성군=38/7) — 행정표준코드가 아니다 (`team-conventions.md` 4장) |
+| `DAILY_API_CALL_BUDGET` | `1000` | 동일 | ✅ | **API 1종당** 기본 한도. 카운터는 `(api_code, 날짜)`별. 80% 도달 시 그 API의 수집만 중단 (`external-api-spec.md` 3장) |
+| `COLLECT_TARGET_REGIONS` | `51110,46720` | 동일 | ✅ | 데모 대상 시군구. **법정동 시군구 5자리**(춘천시 `51110`, 곡성군 `46720`) — 2026-08-17 에 구 한국관광공사 표기(`32/1`)에서 옮겼다 (`external-api-spec.md` 5장). **A3 집중률은 이 목록이 곧 일일 예산이다** (3장) |
 | **LLM** (`prompt-spec.md` 10장) |||||
 | `LLM_PROVIDER` | `mock` | `anthropic`\|`openai` | ✅ | 개발 중 `mock` |
 | `LLM_API_KEY` | — | (키) | provider≠mock 시 | |
@@ -491,7 +491,7 @@ docker compose logs -f api    # 기동 확인 후 Ctrl+C
 | 실행 방식 | EC2 crontab → `docker compose exec api python -m app.jobs.collect` |
 | 주기 | 매일 03:00 KST (트래픽 없는 시간) |
 | 대상 | `COLLECT_TARGET_REGIONS` 지역만 |
-| 한도 | `DAILY_API_CALL_BUDGET` 80% 도달 시 자동 중단 |
+| 한도 | **API별로** `DAILY_API_CALL_BUDGET` 80% 도달 시 해당 API 수집만 중단 (전역 중단 아님) |
 | 실패 | 재시도 3회(2s→4s→8s) 후 다음 대상 진행. **배치 전체 중단 금지** (F-D1) |
 | 멱등성 | `(region_id, metric_type, base_date, target_date)` upsert |
 
@@ -616,7 +616,7 @@ tteuljido.duckdns.org {
 | AWS 신규계정 | Free Plan (크레딧 소진 시 자동 정지) | — |
 | LLM | `LLM_DAILY_CALL_BUDGET` | 300회/일 |
 | LLM | `LLM_DAILY_COST_ALERT_USD` | $5/일 |
-| 공공API | `DAILY_API_CALL_BUDGET` | 1,000건/일 (80% 자동중단) |
+| 공공API | `DAILY_API_CALL_BUDGET` | **API 1종당** 1,000건/일 (80% 자동중단). 16종 신청 시 총 16,000건/일 |
 
 **세 개 다 코드/설정으로 강제한다.** 알림만으로는 새벽에 폭주하는 배치를 못 막는다.
 

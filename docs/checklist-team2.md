@@ -19,7 +19,7 @@
 | **S1~S7** | 화면 번호 (S4 조건 입력, S5 후보 비교 …) | `screen-design.md` |
 | **F-P1, F-G1 …** | 계산식·판정 규칙 번호 (P=상품생성, E=편집, G=결과물, Q=품질) | `functional-spec.md` |
 | **T-U, T-S …** | 테스트 케이스 번호 (T-S = 보안·프롬프트 인젝션) | `test-plan.md` |
-| **A1~A12** | 공공API 번호 | `external-api-spec.md` 1장 — **팀원1이 호출한다. 팀원2는 직접 부르지 않는다** |
+| **A1~A16** | 공공API 번호 | `external-api-spec.md` 1장 — **팀원1이 호출한다. 팀원2는 직접 부르지 않는다** |
 
 ---
 

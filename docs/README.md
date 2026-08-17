@@ -26,7 +26,7 @@
 |---|---|---|
 | **TTJ001~071** | 요구사항 번호. "무엇을 만드는가 + 완료 조건" (067~071은 2026-08-14 신설된 계정·권한) | `requirements.md` 1장 |
 | **S0~S8, M1** | 화면 번호 (S0 로그인, S1 홈, S2 트렌드 레이더, S7 결과물, S8 조직 관리, M1 근거 모달) | `screen-design.md` |
-| **A1~A12** | 우리가 쓰는 **공공API 하나하나의 번호** (A1 국문 관광정보, A2 방문자수 …) | `external-api-spec.md` 1장 |
+| **A1~A16** | 우리가 쓰는 **공공API 하나하나의 번호** (A1 국문 관광정보, A2 방문자수 …) | `external-api-spec.md` 1장 |
 | **F-A1, F-D1, F-O1 …** | 계산식·판정 규칙 번호. A=계정, D=데이터, O=기회감지, R=RAG검색, P=상품생성, E=코스편집, G=결과물, Q=품질 | `functional-spec.md` |
 | **PRM-01~08** | 프롬프트 번호 | `prompt-spec.md` |
 | **T-U/T-I/T-S/T-A/T-P/T-D/T-E** | 테스트 번호. U=단위, I=통합, S=보안(인젝션), A=계정·권한, P=성능, D=데이터품질, E=시연 시나리오 | `test-plan.md` |
@@ -62,7 +62,7 @@
 |---|---|
 | [api-contract.md](api-contract.md) | 프론트와 백엔드가 주고받는 요청·응답 형식 |
 | [data-model.md](data-model.md) | DB 테이블 구조(ERD) |
-| [external-api-spec.md](external-api-spec.md) | 공공API 연동 명세 + **A1~A12 목록** + 심사 제출용 매핑 |
+| [external-api-spec.md](external-api-spec.md) | 공공API 연동 명세 + **A1~A16 목록** + 심사 제출용 매핑 |
 | [prompt-spec.md](prompt-spec.md) | AI에게 시키는 말(프롬프트) 전문과 검증·비용 관리 |
 | [backend-structure.md](backend-structure.md) | 백엔드 폴더 구조와 그 이유 |
 | [frontend-structure.md](frontend-structure.md) | 프론트 폴더 구조와 그 이유 |

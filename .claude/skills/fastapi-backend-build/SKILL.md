@@ -67,6 +67,8 @@ apps/api/
 - `shared/tour_api.py`에 얇은 클라이언트 클래스 하나로 모든 공공API 호출을 모은다. 라우터·서비스에서 직접 `httpx.get(...)` 호출 금지
 - 사용할 3개 데이터: 지역별 방문자수, 관광지 집중률 예측(30일), 국문 관광정보(관광지·축제·음식점·숙박)
 - 공공API 응답은 XML/JSON 혼재, 필드명이 한글 로마자 표기(`areaCd`, `signguCd` 등)로 일관성이 낮다 — 반드시 도메인 `service.py`에서 프론트 친화적 camelCase 스키마로 정규화한 뒤 라우터가 반환
+- **지역코드는 법정동 시군구 5자리(`ldongCode`) 하나다.** 구 한국관광공사 코드(`areaCode=32`/`sigunguCode=1`)를 다시 들이지 말 것 — 16종 중 7종이 그 체계를 받지 않는다. API별 변환은 슬라이싱뿐이다: `[:2]`+`[2:]`(A1 계열) / `[:2]`+그대로(지표 계열). `docs/external-api-spec.md` 5장
+- **서비스 경로·오퍼레이션명을 추측하지 말 것.** `shared/tour_api.py`의 `API_REGISTRY`가 매뉴얼 실측값이고, 원문은 `docs/reference/tourapi-guides/`에 있다. 레지스트리에 없는 오퍼레이션은 `UnknownOperationError`로 막힌다 — 매뉴얼에서 이름을 확인하고 레지스트리에 먼저 추가한다
 - 공공API 키가 아직 발급 전이면, `shared/tour_api.py`에 실제 호출 함수와 동일한 시그니처의 mock 함수를 만들어 두고 `TOUR_API_MOCK=true` 환경변수로 스위치. 실제 키 연동 시 스위치만 끄면 되게 한다
 - 타임아웃(예: 5초)과 재시도(1회)를 반드시 설정 — 외부 API 장애가 전체 요청을 막지 않게 한다
 
@@ -131,7 +133,7 @@ def get_llm_client() -> "LLMClient":
 ```markdown
 ### POST /api/proposals
 요청:
-{ "conditions": { "regionCode": "32", "period": { "nights": 2, "days": 3 }, "theme": ["웰니스"] } }
+{ "conditions": { "regionCode": "51110", "period": { "nights": 2, "days": 3 }, "theme": ["웰니스"] } }
 
 응답:
 {
