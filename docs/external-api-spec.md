@@ -88,6 +88,12 @@
 | A15 | `AreaTarDivService` | `areaTouDivList` `areaExpDivList` `areaIntlDivList` | 월 1회 |
 | A16 | `KorPetTourService2` | `areaBasedList2` `searchKeyword2` `detailCommon2` `detailPetTour2` `petTourSyncList2` `ldongCode2` | 수시 |
 
+> **위치기반 오퍼레이션은 일부러 뺐다.** A1·A6·A10·A11·A16 매뉴얼에 `locationBasedList2`(A11은
+> `locationBasedList`)가 있지만 등록하지 않았다 — 사용자 좌표를 서버로 받아야 동작해서
+> **위치기반서비스사업 신고 대상**이 된다. 뜰지도는 사용자 위치를 다루지 않는다
+> (`team-conventions.md` 8장). 지역은 항상 사용자가 고른 법정동 코드로 정한다.
+> 관광지 좌표(`mapX`/`mapY`)를 받아 저장하는 것은 별개다 — 개인의 위치가 아니라 시설의 위치다.
+
 **세대가 세 가지로 갈린다.** 같은 규칙을 전 API에 적용할 수 없다는 뜻이다:
 
 - `2` 접미사 세대 (A1·A6·A10·A16) — `areaBasedList2` 꼴. 법정동·신분류체계 파라미터를 받는다
