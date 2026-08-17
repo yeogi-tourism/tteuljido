@@ -21,8 +21,8 @@ class OrgOut(BaseModel):
     code: str
     name: str
     orgType: str
-    areaCode: str
-    sigunguCode: str
+    # 법정동 시군구 5자리. 광역만 필요하면 앞 2자리를 자른다 (`external-api-spec.md` 5장)
+    ldongCode: str
 
 
 class UserOut(BaseModel):

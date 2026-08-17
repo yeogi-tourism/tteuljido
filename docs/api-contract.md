@@ -16,7 +16,7 @@
 - 모든 경로는 `/api` 프리픽스
 - 요청/응답 필드명은 **camelCase** 고정 (공공API 원본은 로마자 한글 표기라 서비스 레이어에서 반드시 변환 — `fastapi-backend-build` 참고)
 - 날짜/시각: ISO 8601 (`2026-08-07`, `2026-08-07T10:00:00+09:00`)
-- 지역 코드: 한국관광공사 API 기준 광역(`areaCode`)·기초지자체(`sigunguCode`) 코드 그대로 사용, 별도 자체 코드 만들지 않음 (TTJ002, TTJ012)
+- 지역 코드: **법정동 시군구 5자리 `ldongCode`** 하나로 통일 (`51110` 춘천시, `46720` 곡성군). 앞 2자리가 시도라 별도 필드를 두지 않는다. 자체 코드는 만들지 않음 (TTJ002, TTJ012). **2026-08-17 변경** — 구 한국관광공사 코드(`32/1`)는 공공API 16종 중 7종이 받지 않아 폐기했다 (`external-api-spec.md` 5장)
 
 ### 공통 에러 응답
 
@@ -77,16 +77,16 @@
 
 응답:
 ```json
-{ "regions": [{ "areaCode": "32", "areaName": "강원", "sigunguCode": "1", "sigunguName": "춘천시" }] }
+{ "regions": [{ "ldongCode": "51110", "areaName": "강원특별자치도", "sigunguName": "춘천시" }] }
 ```
 
-### GET `/api/trends?regionCode={areaCode}&sigunguCode={code}`
+### GET `/api/trends?regionCode={ldongCode}`
 지역 현황 대시보드 — 방문자 변화, 수요강도, 다양성, 30일 집중률. TTJ017.
 
 응답:
 ```json
 {
-  "region": { "areaCode": "32", "sigunguCode": "1", "name": "춘천시" },
+  "region": { "ldongCode": "51110", "name": "춘천시" },
   "visitorTrend": { "changeRate": 12.4, "unit": "%", "evidence": { "sourceApi": "지역별 방문자 수", "fetchedAt": "..." } },
   "demandScore": { "value": 78, "evidence": { "...": "..." } },
   "diversityScore": { "value": 61, "evidence": { "...": "..." } },
@@ -110,7 +110,7 @@
   "cards": [
     {
       "id": "opp-001",
-      "regionCode": "32/1",
+      "regionCode": "51110",
       "theme": "웰니스",
       "reason": "수요강도 상승 + 웰니스 관광지 3곳 연관",
       "reviewBy": "2026-09-01",
@@ -131,7 +131,7 @@
 
 응답: `POST /api/proposals`에 그대로 넣을 수 있는 사전 채움 조건 객체 (2장 `conditions` 스키마와 동일 shape)
 
-### GET `/api/places?q=&regionCode=&sigunguCode=&category=&limit=20`
+### GET `/api/places?q=&regionCode=&category=&limit=20`
 장소 검색 — 필수/제외 장소 지정(S4), 코스에 장소 추가(S6)에 사용. TTJ046.
 
 응답:
@@ -157,7 +157,7 @@
 ```json
 {
   "conditions": {
-    "regionCode": "32",
+    "regionCode": "51110",
     "period": { "nights": 2, "days": 3 },
     "theme": ["웰니스", "반려동물"],
     "target": null,
@@ -343,12 +343,12 @@ TTJ067~071. 회사는 운영자가 DB에 시드하므로 **회사 생성 엔드�
   },
   "org": {
     "code": "GOKSEONG", "name": "곡성군청", "orgType": "gov",
-    "areaCode": "38", "sigunguCode": "7"
+    "ldongCode": "46720"
   }
 }
 ```
 - 실패 시 `401 UNAUTHENTICATED`. **회사코드·아이디·비밀번호 중 무엇이 틀렸는지 구분해 알려주지 않는다** — 계정 존재 여부를 흘리지 않기 위해서다
-- `org.areaCode`/`sigunguCode`는 로그인 직후 지역 셀렉터 초기값으로 쓴다 (TTJ002)
+- `org.ldongCode`는 로그인 직후 지역 셀렉터 초기값으로 쓴다 (TTJ002)
 - `mustChangePassword: true`면 프론트는 비밀번호 변경 화면으로 보낸다
 
 ### POST `/api/auth/logout`

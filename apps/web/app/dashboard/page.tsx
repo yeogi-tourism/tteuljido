@@ -46,29 +46,26 @@ function TrendSection({
 }: {
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
 }) {
-  const { areaCode, sigunguCode } = useRegion();
+  const { ldongCode } = useRegion();
   // 지역이 바뀌면 useAsync 를 새 인스턴스로 갈아끼워 전 지표를 함께 갱신한다 (TTJ017)
   return (
     <TrendCards
-      key={`${areaCode}/${sigunguCode}`}
-      areaCode={areaCode}
-      sigunguCode={sigunguCode}
+      key={ldongCode}
+      ldongCode={ldongCode}
       onOpenEvidence={onOpenEvidence}
     />
   );
 }
 
 function TrendCards({
-  areaCode,
-  sigunguCode,
+  ldongCode,
   onOpenEvidence,
 }: {
-  areaCode: string;
-  sigunguCode: string;
+  ldongCode: string;
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
 }) {
   const { status, data, error, slow, retry } = useAsync(() =>
-    getTrends(areaCode, sigunguCode),
+    getTrends(ldongCode),
   );
 
   return (

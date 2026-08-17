@@ -4,29 +4,25 @@ const AS_OF = "2026-08-06";
 const FETCHED = "2026-08-06T09:00:00+09:00";
 
 const REGION_NAME: Record<string, string> = {
-  "32/1": "춘천시",
-  "32/2": "강릉시",
-  "38/7": "곡성군",
-  "38/13": "여수시",
-  "35/3": "경주시",
+  "51110": "춘천시",
+  "51150": "강릉시",
+  "51210": "속초시",
+  "46720": "곡성군",
+  "46130": "여수시",
+  "47130": "경주시",
 };
 
 /**
  * 지역 코드로 값이 조금씩 달라지게 만든 결정적(deterministic) 목데이터.
  * 랜덤을 쓰면 리렌더마다 숫자가 바뀌어 화면 검토가 안 된다.
  */
-export function mockTrends(
-  areaCode: string,
-  sigunguCode = "1",
-): TrendsResponse {
-  const key = `${areaCode}/${sigunguCode}`;
-  const seed = Number(areaCode) * 7 + Number(sigunguCode) * 13;
+export function mockTrends(ldongCode: string): TrendsResponse {
+  const seed = Number(ldongCode) % 997;
 
   return {
     region: {
-      areaCode,
-      sigunguCode,
-      name: REGION_NAME[key] ?? `${areaCode}-${sigunguCode} 지역`,
+      ldongCode,
+      name: REGION_NAME[ldongCode] ?? `${ldongCode} 지역`,
     },
     visitorTrend: {
       changeRate: Number((((seed % 40) - 12) / 2).toFixed(1)),
@@ -65,16 +61,14 @@ export function mockTrends(
 /** 비교용 목데이터. 같은 지역이면 항상 같은 값이 나오도록 seed 기반 */
 export function mockCompare(regionCodes: string[]): CompareResponse {
   const regions = regionCodes.slice(0, 3).map((code) => {
-    const [areaCode, sigunguCode = "1"] = code.split("/");
-    const t = mockTrends(areaCode, sigunguCode);
+    const t = mockTrends(code);
     const normalized = Math.round(
       t.demandScore.value * 0.5 +
         t.diversityScore.value * 0.3 +
         (50 + t.visitorTrend.changeRate) * 0.2,
     );
     return {
-      areaCode,
-      sigunguCode,
+      ldongCode: code,
       name: t.region.name,
       normalizedScore: Math.min(100, normalized),
       demandScore: t.demandScore.value,

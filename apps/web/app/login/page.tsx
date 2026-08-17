@@ -85,7 +85,7 @@ function LoginView() {
       localStorage.setItem(ORG_CODE_KEY, session.org.code);
     }
     // 로그인 직후 화면이 바로 그 회사 관할 지역을 가리키게 한다 (TTJ002)
-    setRegion(session.org.areaCode, session.org.sigunguCode);
+    setRegion(session.org.ldongCode);
     router.replace(session.user.mustChangePassword ? "/password" : next);
   }
 

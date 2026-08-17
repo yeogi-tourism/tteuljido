@@ -20,9 +20,8 @@ export interface Org {
   code: string;
   name: string;
   orgType: OrgType;
-  /** 관할 지역 — 로그인 직후 지역 셀렉터 초기값 (TTJ002) */
-  areaCode: string;
-  sigunguCode: string;
+  /** 관할 지역 — 법정동 시군구 5자리. 로그인 직후 지역 셀렉터 초기값 (TTJ002) */
+  ldongCode: string;
 }
 
 export interface User {

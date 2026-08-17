@@ -3,7 +3,7 @@ import type { Evidence, EvidencePlace } from "./evidence";
 /** GET /api/opportunities — api-contract.md 1장 */
 export interface OpportunityCard {
   id: string;
-  /** "areaCode/sigunguCode" 형식. 예: "32/1" */
+  /** 법정동 시군구 5자리. 예: "51110"(춘천시) */
   regionCode: string;
   theme: string;
   reason: string;

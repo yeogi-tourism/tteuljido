@@ -80,7 +80,7 @@ TTJ067. **운영자가 시드로 등록한다. 생성 API 없음.**
 | `code` | varchar UQ | **회사코드** (`GOKSEONG`). 로그인 시 대소문자 무시 → **저장·비교 모두 대문자로 정규화** |
 | `name` | varchar | 곡성군청 |
 | `org_type` | enum | `gov` `dmo` `agency` `durae` — 산출물 기본 묶음이 갈린다 (`requirements.md` 4.2) |
-| `area_code` / `sigungu_code` | varchar | 관할 지역. 로그인 직후 지역 셀렉터 초기값 (TTJ002) |
+| `ldong_code` | varchar(5) | 관할 지역 — **법정동 시군구 5자리** (`46720` 곡성군). 로그인 직후 지역 셀렉터 초기값 (TTJ002) |
 | `status` | enum | `active` `suspended` |
 | `created_at` | timestamptz | |
 
@@ -114,17 +114,27 @@ TTJ068~070.
 ## 2. 엔티티 정의 — 팀원1 (데이터·RAG 축)
 
 ### REGION — 지역 마스터
-TTJ002, TTJ012. 한국관광공사 코드 그대로 사용, 자체 코드 안 만듦.
+TTJ002, TTJ012. **법정동 코드 그대로 사용, 자체 코드 안 만듦.**
 
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
 | `id` | PK | |
-| `area_code` | varchar | 광역 (예 `32`) |
-| `area_name` | varchar | 강원 |
-| `sigungu_code` | varchar null | 기초 (`1`) — null이면 광역 단위 행 |
-| `sigungu_name` | varchar null | 춘천시 |
+| `ldong_code` | varchar(5) UQ | **법정동 시군구 5자리** (`51110`). 정본 |
+| `area_name` | varchar | 강원특별자치도 |
+| `sigungu_name` | varchar | 춘천시 |
 
-유니크: `(area_code, sigungu_code)`
+유니크: `ldong_code`
+
+**시도 코드는 컬럼으로 두지 않는다** — `ldong_code[:2]` 가 곧 시도(`51`)다.
+파생값을 컬럼으로 굳히면 둘이 어긋날 수 있는 경로가 생긴다.
+
+> **2026-08-17 변경.** 구 한국관광공사 코드(`area_code=32`, `sigungu_code=1`)를 버렸다.
+> 그 체계는 A1 v4.4 에서 코드표(`areaCode2`)가 삭제됐고, **A2·A3·A4·A5·A13·A14·A15 는 애초에 받지 않는다** —
+> F-O1 기회 점수의 입력 네 개가 전부 그 7종에서 나온다. 자세한 경위는 `external-api-spec.md` 5장.
+>
+> 호출 시 변환은 슬라이싱뿐이다:
+> `lDongRegnCd = ldong_code[:2]` · `lDongSignguCd = ldong_code[2:]` (A1 계열) /
+> `areaCd = ldong_code[:2]` · `signguCd = ldong_code` (지표 계열)
 
 ### REGION_ALIAS — 지역 표기 별칭
 TTJ012. API마다 다른 표기("강원도"/"강원특별자치도")를 하나로 흡수.

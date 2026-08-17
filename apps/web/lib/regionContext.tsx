@@ -9,23 +9,26 @@ import {
   useState,
 } from "react";
 import { getRegions } from "@/lib/api/regions";
-import type { Region } from "@/types/regions";
+import { areaCodeOf, type Region } from "@/types/regions";
 
 /**
  * 지역 선택값을 전 화면이 공유한다 (TTJ002).
  * 헤더 셀렉터에서 바꾸면 트렌드 레이더 지표가 같은 지역으로 갱신된다 — TTJ017 완료 조건.
  *
+ * 선택값은 **법정동 시군구 5자리 하나**다. 예전에는 `(areaCode, sigunguCode)` 두 값이었는데,
+ * 법정동은 앞 2자리가 곧 시도라 쪼갤 이유가 없다 (`docs/external-api-spec.md` 5장).
+ *
  * 세션 유지는 sessionStorage. 로그인이 붙으면 사용자 설정으로 옮긴다.
  */
 const STORAGE_KEY = "tj:region";
-const DEFAULT = { areaCode: "32", sigunguCode: "1" };
+const DEFAULT_LDONG = "51110"; // 강원특별자치도 춘천시
 
 interface RegionState {
-  areaCode: string;
-  sigunguCode: string;
+  /** 법정동 시군구 5자리 */
+  ldongCode: string;
   regions: Region[];
   label: string;
-  setRegion: (areaCode: string, sigunguCode: string) => void;
+  setRegion: (ldongCode: string) => void;
   /** 지도에서 시도만 넘어온 경우 — 해당 시도의 첫 기초지자체로 맞춘다 */
   setArea: (areaCode: string) => void;
 }
@@ -34,7 +37,7 @@ const RegionContext = createContext<RegionState | null>(null);
 
 export function RegionProvider({ children }: { children: React.ReactNode }) {
   const [regions, setRegions] = useState<Region[]>([]);
-  const [sel, setSel] = useState(DEFAULT);
+  const [ldongCode, setLdongCode] = useState(DEFAULT_LDONG);
 
   useEffect(() => {
     let alive = true;
@@ -46,12 +49,12 @@ export function RegionProvider({ children }: { children: React.ReactNode }) {
       const area = new URLSearchParams(window.location.search).get("area");
 
       if (area) {
-        const first = res.regions.find((r) => r.areaCode === area);
-        if (first)
-          setSel({ areaCode: area, sigunguCode: first.sigunguCode });
-      } else if (saved) {
-        const [areaCode, sigunguCode] = saved.split("/");
-        if (areaCode && sigunguCode) setSel({ areaCode, sigunguCode });
+        const first = res.regions.find((r) => areaCodeOf(r.ldongCode) === area);
+        if (first) setLdongCode(first.ldongCode);
+      } else if (saved && res.regions.some((r) => r.ldongCode === saved)) {
+        // 수집 대상에서 빠진 지역이 세션에 남아 있으면 무시한다 —
+        // 고를 수 없는 지역을 복원해 빈 화면을 보여주는 게 제일 나쁘다
+        setLdongCode(saved);
       }
     });
     return () => {
@@ -59,29 +62,27 @@ export function RegionProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const setRegion = useCallback((areaCode: string, sigunguCode: string) => {
-    setSel({ areaCode, sigunguCode });
-    sessionStorage.setItem(STORAGE_KEY, `${areaCode}/${sigunguCode}`);
+  const setRegion = useCallback((next: string) => {
+    setLdongCode(next);
+    sessionStorage.setItem(STORAGE_KEY, next);
   }, []);
 
   const setArea = useCallback(
     (areaCode: string) => {
-      const first = regions.find((r) => r.areaCode === areaCode);
-      setRegion(areaCode, first?.sigunguCode ?? "1");
+      const first = regions.find((r) => areaCodeOf(r.ldongCode) === areaCode);
+      if (first) setRegion(first.ldongCode);
     },
     [regions, setRegion],
   );
 
   const label = useMemo(() => {
-    const hit = regions.find(
-      (r) => r.areaCode === sel.areaCode && r.sigunguCode === sel.sigunguCode,
-    );
+    const hit = regions.find((r) => r.ldongCode === ldongCode);
     return hit ? `${hit.areaName} ${hit.sigunguName}` : "지역 선택";
-  }, [regions, sel]);
+  }, [regions, ldongCode]);
 
   const value = useMemo(
-    () => ({ ...sel, regions, label, setRegion, setArea }),
-    [sel, regions, label, setRegion, setArea],
+    () => ({ ldongCode, regions, label, setRegion, setArea }),
+    [ldongCode, regions, label, setRegion, setArea],
   );
 
   return (

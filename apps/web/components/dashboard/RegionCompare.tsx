@@ -16,8 +16,7 @@ const MAX_COMPARE = 3;
  * 비교 대상은 사용자가 직접 고른다.
  */
 export function RegionCompare() {
-  const { areaCode, sigunguCode, regions } = useRegion();
-  const base = `${areaCode}/${sigunguCode}`;
+  const { ldongCode: base, regions } = useRegion();
   const [others, setOthers] = useState<string[]>([]);
 
   const codes = useMemo(
@@ -29,9 +28,7 @@ export function RegionCompare() {
     getTrendsCompare(codes),
   );
 
-  const candidates = regions.filter(
-    (r) => !codes.includes(`${r.areaCode}/${r.sigunguCode}`),
-  );
+  const candidates = regions.filter((r) => !codes.includes(r.ldongCode));
   const full = codes.length >= MAX_COMPARE;
 
   return (
@@ -46,9 +43,7 @@ export function RegionCompare() {
 
       <div className="flex flex-wrap items-center gap-1.5">
         {others.map((code) => {
-          const r = regions.find(
-            (x) => `${x.areaCode}/${x.sigunguCode}` === code,
-          );
+          const r = regions.find((x) => x.ldongCode === code);
           return (
             <span
               key={code}
@@ -85,10 +80,7 @@ export function RegionCompare() {
             {full ? `최대 ${MAX_COMPARE}곳` : "+ 비교 지역 추가"}
           </option>
           {candidates.map((r) => (
-            <option
-              key={`${r.areaCode}/${r.sigunguCode}`}
-              value={`${r.areaCode}/${r.sigunguCode}`}
-            >
+            <option key={r.ldongCode} value={r.ldongCode}>
               {r.areaName} {r.sigunguName}
             </option>
           ))}
@@ -112,9 +104,9 @@ export function RegionCompare() {
       {status === "ready" && (
         <ol className="flex flex-col gap-2.5">
           {data.regions.map((r, i) => {
-            const isBase = `${r.areaCode}/${r.sigunguCode}` === base;
+            const isBase = r.ldongCode === base;
             return (
-              <li key={`${r.areaCode}/${r.sigunguCode}`} className="flex flex-col gap-1">
+              <li key={r.ldongCode} className="flex flex-col gap-1">
                 <div className="flex items-baseline gap-2">
                   <span
                     className="tabular flex size-5 shrink-0 items-center justify-center rounded-full bg-unverified-bg text-[11px] font-semibold text-fg-muted"

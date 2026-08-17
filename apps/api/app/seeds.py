@@ -18,14 +18,17 @@ from app.config import settings
 from app.shared.db import SessionLocal
 
 # 심사 시연용 두 축 — `team-conventions.md` 4장 데모 고정 데이터.
-# 지역코드는 한국관광공사 areaCode/sigunguCode 다 (행정표준코드 아님).
+#
+# 지역코드는 **법정동 시군구 5자리**다. 공식 코드표
+# (`한국관광공사_TourAPI_관광지_시군구_코드정보_v1.0.xlsx`) 실측값이며,
+# 구 TourAPI 코드(곡성 `38/7`, 춘천 `32/1`)는 더 이상 쓰지 않는다 —
+# 공공API 16종 중 7종이 그 체계를 받지 않는다 (`external-api-spec.md` 5장).
 SEED_ORGS = [
     {
         "code": "GOKSEONG",
         "name": "곡성군청",
         "org_type": "gov",
-        "area_code": "38",
-        "sigungu_code": "7",
+        "ldong_code": "46720",  # 전라남도 곡성군
         "admin": {
             "login_id": "admin",
             "name": "곡성군청 관리자",
@@ -37,8 +40,7 @@ SEED_ORGS = [
         "code": "CHUNCHEON",
         "name": "춘천투어",
         "org_type": "agency",
-        "area_code": "32",
-        "sigungu_code": "1",
+        "ldong_code": "51110",  # 강원특별자치도 춘천시
         "admin": {
             "login_id": "admin",
             "name": "춘천투어 관리자",
@@ -73,8 +75,7 @@ def run() -> None:
                     code=code,
                     name=spec["name"],
                     org_type=spec["org_type"],
-                    area_code=spec["area_code"],
-                    sigungu_code=spec["sigungu_code"],
+                    ldong_code=spec["ldong_code"],
                     status="active",
                 )
                 db.add(org)
