@@ -5,7 +5,7 @@
 > 담당 구분의 근거는 `requirements.md` 1장 각 항목의 "담당" 표기다.
 >
 > 짝 문서: `checklist-team2.md` · 문서 전체 안내: `README.md`
-> 최종 갱신: 2026-08-16
+> 최종 갱신: 2026-08-17
 
 ---
 
@@ -61,9 +61,9 @@
 | 영역 | 상태 |
 |---|---|
 | 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
-| 백엔드 (`apps/api`) | **아직 코드가 없다** — `.py` 38개가 전부 빈 파일이고 `requirements.txt`·`.env.example`도 비어 있음 |
+| 백엔드 (`apps/api`) | **P1 기반 골격 + P1-A 계정·권한 완료.** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence` 동작. 도메인 라우터(`trends`·`opportunities`·`proposals`·`documents`)는 아직 빈 파일 |
 | DB | 미구축. PostgreSQL + pgvector로 확정 (2026-08-09, `data-model.md`) |
-| 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보** (2026-08-16) + **공식 활용매뉴얼 16종 확보·반영 완료** (2026-08-17). 서비스 경로·오퍼레이션·파라미터가 전부 실측으로 확정됐고 `shared/tour_api.py`의 `API_REGISTRY`에 들어갔다. 활용신청은 미착수 — 아래 1장이 먼저다 |
+| 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보** (2026-08-16) + **공식 활용매뉴얼 16종 확보·반영 완료** (2026-08-17). 서비스 경로·오퍼레이션·파라미터가 전부 실측으로 확정됐고 `shared/tour_api.py`의 `API_REGISTRY`에 들어갔다. **16종 활용신청 완료 (2026-08-17).** 남은 건 첫 연동 점검뿐 |
 
 담당 항목 수: **팀원1 단독 31개** · 두 사람 공동 7개(TTJ001, 024, 031, 047, 058, 064, 066) · 팀원2 단독 29개.
 
@@ -74,12 +74,15 @@
 승인까지 시간이 걸리기 때문에, 이게 늦으면 뒤의 모든 일정이 함께 밀린다.
 `external-api-spec.md` 8장과 같은 목록이며, **진행 상태는 여기서 관리한다.**
 
-- [ ] 공공데이터포털(`data.go.kr`)에 팀 대표 계정으로 가입
+- [x] ~~공공데이터포털(`data.go.kr`)에 팀 대표 계정으로 가입~~ — 2026-08-17 완료
 - [x] **콘텐츠랩 26건 전수 대조 (2026-08-16)** — 미확인 A3·A11·A12 실재 확인 + **누락 A13~A16 발견** + 명칭 오기 4건 정정. 전 항목 포털 ID·정식 명칭 확보
-- [ ] **A13·A14·A15 활용신청 — 최우선.** 없으면 F-O1 기회 점수를 계산할 수 없고 기회 카드가 0장이 된다 (S2·TTJ017~025 전체 정지)
-- [ ] **A1~A12·A16 활용신청** — 정식 명칭·포털 ID는 위 표 그대로 검색
+- [x] ~~**A13·A14·A15 활용신청 — 최우선**~~ — 2026-08-17 완료
+- [x] ~~**A1~A12·A16 활용신청**~~ — 2026-08-17 완료
 - [x] **공식 활용매뉴얼 16종 확보·반영 (2026-08-17)** — 추출본 `docs/reference/tourapi-guides/`. `external-api-spec.md` 1-2·3·4·5·7·10장 갱신, `API_REGISTRY` 16종 경로·오퍼레이션 채움. **[추정] 항목 소멸**
 - [ ] 운영계정 트래픽 증설 신청 — 한도는 **API 1종당** 하루 1,000건이라 대부분은 개발계정으로 전국이 된다. 매뉴얼 실측 결과 실제로 증설이 필요한 건 **A3(집중률 예측) 한 종**이다 — 지역 파라미터가 필수라 시군구마다 불러야 하는데 응답이 관광지×30일이라 전국 1회가 한도의 절반을 먹는다 (`external-api-spec.md` 3장). ~~A5·A1~~ 은 병목이 아닌 것으로 정정됐다
+- [ ] **첫 연동 점검 실행** — `docker compose run --rm api python scripts/tour_api_smoke.py`.
+      Decoding/Encoding 키 판별 + `external-api-spec.md` 10장 실측 6건을 한 번에 확인한다.
+      결과를 10장 표에 옮겨 적을 것
 - [ ] 개발용·운영용 인증키를 따로 발급
 - [ ] 한국관광 콘텐츠랩(`api.visitkorea.or.kr`) 회원가입 — **공모전 접수 조건**이며 API 신청과는 별개 절차다
 - [ ] `COLLECT_TARGET_REGIONS`(수집 대상 지역) 최초값 결정 — 데모 기간에는 3~5개 시군구만
@@ -142,18 +145,19 @@
 
 TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가 전부 안 돌아가는 것들이다.
 
-- [ ] `requirements.txt` 작성 (fastapi, uvicorn, httpx, pydantic-settings, sqlalchemy, alembic, psycopg, pgvector)
-- [ ] `docker-compose.yml` 작성 — 이미지 `pgvector/pgvector:pg16` (`deployment-spec.md` 4-3)
-- [ ] `app/shared/db.py` — DB 세션·엔진
-- [ ] Alembic 초기화 + 첫 마이그레이션
-- [ ] `app/main.py` — 라우터 등록, CORS (`backend-structure.md` 라우터 등록 절 그대로)
-- [ ] `app/shared/exceptions.py` — 공통 에러 응답 (`api-contract.md` 0장)
-- [ ] **TTJ005 · API 인증키 및 환경설정** — `config.py`, `.env.example`.
+- [x] `requirements.txt` 작성 (fastapi, uvicorn, httpx, pydantic-settings, sqlalchemy, alembic, psycopg, pgvector)
+- [x] `docker-compose.yml` 작성 — 이미지 `pgvector/pgvector:pg16` (`deployment-spec.md` 4-3)
+- [x] `app/shared/db.py` — DB 세션·엔진
+- [x] Alembic 초기화 + 첫 마이그레이션
+- [x] `app/main.py` — 라우터 등록, CORS (`backend-structure.md` 라우터 등록 절 그대로)
+- [x] `app/shared/exceptions.py` — 공통 에러 응답 (`api-contract.md` 0장)
+- [x] **TTJ005 · API 인증키 및 환경설정** — `config.py`, `.env.example` 완료 (2026-08-17). 실키 연결 테스트만 남음.
       완료 기준: 개발·운영 키가 분리되고 연결 테스트 성공, **클라이언트·로그 어디에도 키가 노출되지 않음**
 - [x] **`app/shared/tour_api.py` — 2026-08-16 완료.** 공공API 호출 유일 창구.
       `_type=json` 자동 부착, Decoding 키 사용, 오류코드 03/05/22/23/30~32 분기,
       지수 백오프(2s→4s→8s), **API별 예산 카운터**, 1건 응답의 객체/리스트 정규화.
-      **A1·A7 외 14종은 `API_REGISTRY.path=None`** — 가이드 ZIP 확보 후 채운다 (추측 경로 금지)
+      **2026-08-17: 16종 경로·오퍼레이션 전량 실측 반영 완료.** 등록되지 않은 오퍼레이션은
+      `UnknownOperationError` 로 막힌다 — 폐기 예정인 `areaCode2`·`categoryCode2` 도 여기서 걸러진다
 - [~] **API별** 일일 호출 카운터 — 인터페이스(`QuotaTracker`)와 임시 구현(`InMemoryQuotaTracker`)은 2026-08-16 완료.
       **P3에서 `API_FETCH_LOG` 집계 구현으로 교체한다** — 지금 것은 프로세스 재시작 시 0으로 돌아간다.
       한도가 API별이므로 카운터도 API별이다. 전역 단일 카운터면 가용량 16,000 중 800에서 전체가 멈춘다.

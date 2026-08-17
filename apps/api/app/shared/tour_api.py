@@ -124,8 +124,9 @@ API_REGISTRY: dict[ApiCode, ApiSpec] = {
     ),
     ApiCode.A6_BARRIER_FREE: ApiSpec(
         "한국관광공사_무장애 여행 정보", "15101897", "KorWithService2",
-        # A1 과 달리 구 지역코드(`areaCode`/`sigunguCode`)와 `cat1~3` 이 **아직 살아있다.**
-        # 법정동 파라미터도 함께 받으므로 우리는 법정동 쪽으로 통일해 쓴다 (5장).
+        # A1 과 달리 구 지역코드(`areaCode2`)와 서비스분류코드(`categoryCode2`) 가 아직 남아있다.
+        # **다만 콘텐츠랩 공지상 둘 다 26년 폐기 예정이다** — 등록하지 않는다.
+        # 법정동 파라미터를 함께 받으므로 우리는 그쪽으로 통일해 쓴다 (5장).
         ("areaBasedList2", "searchKeyword2", "detailCommon2", "detailWithTour2",
          "areaBasedSyncList2", "ldongCode2"),
     ),
