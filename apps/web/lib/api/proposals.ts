@@ -1,7 +1,13 @@
 import { fetchJson, USE_MOCK } from "../fetchJson";
 import { mockProposals } from "../mocks/proposals";
 import { buildTitle, mockParse, mockProposal } from "../mocks/proposalDetail";
-import { addCreated, createdAsListItems, isConfirmed } from "../mocks/store";
+import {
+  addCreated,
+  createdAsListItems,
+  isConfirmed,
+  resetStore,
+  setStatus,
+} from "../mocks/store";
 import type { ProposalListResponse, ProposalStatus } from "@/types/proposals";
 import type {
   Conditions,
@@ -73,4 +79,37 @@ export async function getProposal(id: string): Promise<ProposalDetail> {
     return mockProposal(id);
   }
   return fetchJson<ProposalDetail>(`/api/proposals/${id}`);
+}
+
+/**
+ * 상품 확정 (TTJ047). `PATCH /api/proposals/{id}` 의 status 만 보내는 형태
+ * (api-contract.md 3장 — 세 필드 모두 선택, 보낸 것만 반영).
+ *
+ * 프론트의 버튼 비활성은 실수 방지일 뿐이고, 확정 가능 여부의 최종 판단은 서버에 있다.
+ * 미확인 경고가 남아 있으면 서버가 `400 VALIDATION_FAILED` 로 거부하므로
+ * 호출부는 반드시 await 하고 실패를 화면에 드러내야 한다 — 던지고 바로 이동하면
+ * 확정되지 않은 기획을 확정된 것처럼 보여주게 된다.
+ */
+export async function confirmProposal(id: string): Promise<void> {
+  if (USE_MOCK) {
+    await new Promise((r) => setTimeout(r, 400));
+    setStatus(id, "confirmed");
+    return;
+  }
+  await fetchJson<unknown>(`/api/proposals/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status: "confirmed" }),
+  });
+}
+
+/* ── 데모 전용 ─────────────────────────────────────────
+ * 아래 둘은 mock 저장소(localStorage)가 있을 때만 의미가 있다.
+ * API 모드에서는 서버가 저장의 주인이므로 "초기화"라는 개념 자체가 없다.
+ * mocks 폴더를 지울 때 이 블록과 ResetDemoData 컴포넌트도 함께 지운다. */
+
+/** 데모 데이터 초기화 버튼을 띄울지. API 모드면 false */
+export const CAN_RESET_DEMO = USE_MOCK;
+
+export function resetDemoData() {
+  if (USE_MOCK) resetStore();
 }

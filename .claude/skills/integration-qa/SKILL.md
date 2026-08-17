@@ -1,11 +1,11 @@
 ---
 name: integration-qa
-description: "트립 빌더 프론트-백엔드 통합 정합성 검증 절차. API 응답 shape과 프론트 타입 교차 비교, 라우팅 매칭, 환경변수 대조 방법을 제공. QA, 통합 검증, 경계면 버그 점검 작업 시 반드시 사용."
+description: "뜰지도 프론트-백엔드 통합 정합성 검증 절차. API 응답 shape과 프론트 타입 교차 비교, 라우팅 매칭, 환경변수 대조 방법을 제공. QA, 통합 검증, 경계면 버그 점검 작업 시 반드시 사용."
 ---
 
 # Integration QA
 
-qa-inspector 에이전트가 트립 빌더의 프론트(`apps/web/`)-백엔드(`apps/api/`) 경계면을 검증할 때 따르는 절차. `references/qa-agent-guide.md`(하네스 스킬)의 통합 정합성 검증 방법론을 이 프로젝트 구조에 맞게 구체화한 버전이다.
+qa-inspector 에이전트가 뜰지도의 프론트(`apps/web/`)-백엔드(`apps/api/`) 경계면을 검증할 때 따르는 절차. `references/qa-agent-guide.md`(하네스 스킬)의 통합 정합성 검증 방법론을 이 프로젝트 구조에 맞게 구체화한 버전이다.
 
 ## 검증 절차
 

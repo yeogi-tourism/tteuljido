@@ -1,4 +1,5 @@
 import { getCreated, isConfirmed } from "./store";
+import { periodLabel } from "../format";
 import type {
   Candidate,
   ItineraryDay,
@@ -268,10 +269,6 @@ export function resolveConditions(id: string): Conditions {
 export function buildTitle(c: Conditions) {
   const region = c.regionLabel.split(" ").pop() ?? c.regionLabel;
   return `${region} ${c.themes[0] ?? "관광"} ${periodLabel(c)}`;
-}
-
-export function periodLabel(c: Conditions) {
-  return c.nights > 0 ? `${c.nights}박 ${c.days}일` : "당일";
 }
 
 export function mockProposal(id: string): ProposalDetail {

@@ -3,17 +3,26 @@
 > `app/`(라우팅)은 Next.js 컨벤션이라 그대로 유지. `components/`, `lib/`, `types/`만
 > 백엔드(`docs/backend-structure.md`)와 대칭되게 도메인별로 분리해 담당자 충돌을 줄인다.
 > 근거: `docs/requirements.md` TTJ001~066, 2장 팀 역할 분담.
+>
+> **아래 트리는 2026-08-14 기준 실제 구현과 일치한다.** 최초 설계(2026-08-07) 이후 추가된 것:
+> 랜딩(`/`)과 앱 홈(`/home`) 분리, 로그인 화면(`/login`), 목록 화면 2종(`/proposals`, `/promo`).
+> 각각의 이유는 `frontend-progress.md` 결정 기록에 있다.
 
 ```
 apps/web/
-├── app/                            # App Router — URL 구조는 UX Flow 그대로
+├── app/                            # App Router — 폴더 구조가 곧 URL
 │   ├── layout.tsx
-│   ├── page.tsx
-│   ├── dashboard/page.tsx          # 팀원1 — 트렌드+기회카드 (TTJ001,017~025)
+│   ├── page.tsx                    # 공통 — 랜딩 (심사위원·첫 방문자용)
+│   ├── login/page.tsx              # 공통 — S0 로그인 (화면만, 실제 인증 없음)
+│   ├── home/page.tsx               # 공통 — S1 앱 홈: 지도·기회 알림·최근 기획 (TTJ001,003,025)
+│   ├── dashboard/page.tsx          # 팀원1 — S2 트렌드 레이더 + S3 지역 비교 (TTJ002,017~025)
 │   ├── proposals/
-│   │   ├── new/page.tsx            # 팀원2 — 조건입력 (TTJ034~036)
-│   │   └── [id]/page.tsx           # 팀원2 — 후보비교/코스편집 (TTJ037~049)
-│   └── promo/[proposalId]/page.tsx # 팀원2 — 결과물/홍보 (TTJ050~057)
+│   │   ├── page.tsx                # 팀원2 — 내 기획 목록 (TTJ003)
+│   │   ├── new/page.tsx            # 팀원2 — S4 조건입력 (TTJ034~036)
+│   │   └── [id]/page.tsx           # 팀원2 — S5 후보비교 / S6 코스편집 (TTJ037~049)
+│   └── promo/
+│       ├── page.tsx                # 팀원2 — 문서·홍보물 목록
+│       └── [proposalId]/page.tsx   # 팀원2 — S7 결과물/홍보 (TTJ050~057)
 │
 ├── components/
 │   ├── dashboard/                  # 팀원1
@@ -36,12 +45,18 @@ apps/web/
 │   ├── api/                        # 백엔드 도메인 폴더와 파일명 1:1
 │   │   ├── trends.ts               # 팀원1 — GET /api/trends
 │   │   ├── opportunities.ts        # 팀원1 — GET /api/opportunities
+│   │   ├── regions.ts              # 팀원1 — GET /api/regions
+│   │   ├── places.ts               # 팀원1 — GET /api/places (장소 검색)
+│   │   ├── health.ts               # 팀원1 — GET /api/health (공공API 연결 상태)
 │   │   ├── proposals.ts            # 팀원2 — POST /api/proposals 등
 │   │   └── documents.ts            # 팀원2 — GET /api/proposals/{id}/document, POST /promo
 │   ├── fetchJson.ts                # 공용 fetch 유틸
 │   └── mocks/                      # 백엔드 미완성 구간용, 도메인 파일명 동일하게
 │       ├── trends.ts
-│       └── proposals.ts
+│       ├── opportunities.ts
+│       ├── proposals.ts
+│       ├── proposalDetail.ts
+│       └── store.ts                # mock 저장을 localStorage 로 유지 (시연 중 데이터 소실 방지)
 │
 ├── types/
 │   ├── trends.ts
@@ -67,7 +82,9 @@ apps/web/
 
 ```ts
 // lib/fetchJson.ts
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL;
+// ?? "" 가 필수다 — demo 배포는 이 값을 비워 상대경로로 호출한다.
+// 없으면 "undefined/api/..." 로 요청이 나간다 (deployment-spec.md 5-2)
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 
 export async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, init);

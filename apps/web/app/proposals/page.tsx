@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PlusIcon } from "@phosphor-icons/react/dist/ssr";
 import { ProposalTable } from "@/components/proposals/ProposalTable";
 import { ResetDemoData } from "@/components/proposals/ResetDemoData";
+import { CAN_RESET_DEMO } from "@/lib/api/proposals";
 
 /** 내 기획 — 저장된 기획 전체 목록 (TTJ003) */
 export default function ProposalsPage() {
@@ -24,9 +25,12 @@ export default function ProposalsPage() {
 
       <ProposalTable searchable />
 
-      <div className="flex justify-end">
-        <ResetDemoData />
-      </div>
+      {/* 데모 저장소가 있을 때만. API 모드에서는 서버가 저장의 주인이라 초기화 개념이 없다 */}
+      {CAN_RESET_DEMO && (
+        <div className="flex justify-end">
+          <ResetDemoData />
+        </div>
+      )}
     </div>
   );
 }

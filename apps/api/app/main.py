@@ -1,0 +1,47 @@
+"""FastAPI 앱 — 라우터 등록, CORS, 에러 핸들러.
+
+라우터 프리픽스는 `api-contract.md` 를 따른다. 폴더 구조와 URL 이 항상
+같지는 않다 — 예: 결과물 생성은 `documents/` 폴더지만 URL 은 `/api/proposals/{id}/document` 다
+(`backend-structure.md` 라우터 등록 절).
+"""
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.auth.router import auth_router, org_router
+from app.config import settings
+from app.shared.exceptions import register_error_handlers
+
+app = FastAPI(
+    title="뜰지도 API",
+    description="2026 관광데이터 공모전 과제7 — 관광상품 기획 자동화",
+    version="0.1.0",
+    # demo 에서는 내부 정보를 덜 흘리도록 디버그를 끈다
+    debug=settings.APP_ENV == "local",
+)
+
+# local 만 오리진이 다르다. demo 는 Caddy 뒤에서 같은 오리진이라 CORS 가 발생하지 않는다.
+# 쿠키 인증이므로 allow_credentials 가 반드시 켜져 있어야 한다 —
+# 이게 없으면 브라우저가 세션 쿠키를 실어 보내지 않는다
+if settings.cors_origin_list:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+register_error_handlers(app)
+
+app.include_router(auth_router, prefix="/api/auth")
+app.include_router(org_router, prefix="/api/org")
+
+
+@app.get("/api/health", tags=["health"])
+def health() -> dict:
+    """공공API 연결 상태까지 담는 것이 최종 형태다 (P9).
+
+    지금은 서버가 살아 있는지만 알려준다.
+    """
+    return {"status": "ok", "env": settings.APP_ENV}

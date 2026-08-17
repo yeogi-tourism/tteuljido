@@ -25,6 +25,59 @@
 
 ---
 
+## 0-A. 계정·권한 (팀원1) *(2026-08-14 신설)*
+
+TTJ067~071. 설계 배경은 `requirements.md` 5장.
+
+### F-A1. 로그인 (TTJ068)
+
+1. `orgCode`를 **대문자로 정규화**해 `ORGANIZATION.code` 조회 → 없으면 실패
+2. `(org_id, login_id)`로 `APP_USER` 조회 → 없으면 실패
+3. 비밀번호 해시 검증 → 불일치면 실패
+4. `status != 'active'`(회사 또는 사용자)면 실패
+5. 성공 → 세션 발급, `last_login_at` 갱신
+
+- **1~4의 실패를 화면에서 구분하지 않는다.** 전부 같은 문구 — 구분해 주면 "그 회사·아이디는 존재한다"를 알려주게 된다
+- **실패해도 응답 시간이 비슷해야 한다.** 아이디가 없을 때 해시 검증을 건너뛰면 응답이 빨라져서, 시간 차이만으로 계정 존재 여부가 드러난다. 없는 계정도 더미 해시로 검증을 한 번 돌린다
+- 연속 실패 제한: 같은 `(org, login_id)` 10회 실패 시 **10분 잠금**. 값은 설정값(`LOGIN_LOCK_*`)
+
+### F-A2. 세션 (TTJ068)
+
+| 항목 | 값 |
+|---|---|
+| 방식 | 서버 발급 세션 ID를 **HttpOnly + Secure + SameSite=Lax 쿠키**로 |
+| 유효기간 | 12시간. 요청이 있으면 연장 |
+| 저장 | 서버측 세션 테이블 또는 서명된 쿠키. **비밀키는 `SESSION_SECRET` 환경변수** |
+| 로그아웃 | 세션 무효화 + 쿠키 만료 |
+
+> **localStorage에 두지 않는다.** 스크립트가 읽을 수 있으면 XSS 한 번에 세션이 통째로 털린다.
+> 지금 프론트(`lib/sessionContext.tsx`)가 localStorage를 쓰고 있는데, 이건 인증이 아닌 임시 구현이라 함께 교체된다.
+
+### F-A3. 임시 비밀번호 (TTJ069, TTJ070)
+
+- 생성: 8자 이상, 사람이 읽고 옮겨 적을 수 있는 문자만 (`0/O`, `1/l/I` 제외)
+- **응답에 1회만 실어 보낸다.** 저장은 해시뿐이라 이후 어떤 조회로도 복원 불가
+- 발급 즉시 `must_change_password = true`
+- 이 상태에서는 `POST /api/auth/password`와 `POST /api/auth/logout` 외 **모든 요청이 `403 PASSWORD_CHANGE_REQUIRED`**
+- 새 비밀번호 규칙: 8자 이상, 임시 비밀번호와 달라야 함
+
+### F-A4. 회사 단위 격리 (TTJ071)
+
+**모든 도메인 조회에 `org_id` 조건이 들어간다.** 예외 없다.
+
+```sql
+-- 항상 이 형태
+SELECT ... FROM proposal WHERE id = :id AND org_id = :current_org_id;
+```
+
+- 타 회사 리소스 요청 → **`404 NOT_FOUND`**. `403`을 주면 "그 ID는 존재한다"를 알려주는 셈이다
+- 관광데이터(`REGION`·`PLACE`·`METRIC_SNAPSHOT`·`OPPORTUNITY_CARD`)는 **공용이다** — 회사별로 나누지 않는다. 공공데이터라 격리 대상이 아니고, 나누면 같은 데이터를 회사 수만큼 중복 수집하게 된다
+- 격리 대상은 **회사가 만든 것**뿐: `PROPOSAL` 이하 전부(후보·코스·문서·홍보물·이력), `APP_USER`
+
+> 구현은 **조회 헬퍼 한 곳**에 모은다. 라우터마다 `where` 절을 손으로 붙이면 한 곳만 빠져도 격리가 뚫린다.
+
+---
+
 ## 1. 데이터 수집·전처리 (팀원1)
 
 ### F-D1. 수집 멱등성
@@ -386,6 +439,10 @@ confirmed 전이 허용 조건:
 | `COLLECT_TARGET_REGIONS` | 데모 대상 시군구 3~5개 | `external-api-spec.md` 3장 — 개발계정 1,000건/일 한도상 전국 수집 불가 |
 | `DAILY_API_CALL_BUDGET` | `1000` (개발계정 기준) | 80% 도달 시 스케줄러 자동 중단 |
 | `TIMEOUT_GENERATION_SEC` | `30` | F-Q4 |
+| `SESSION_SECRET` | (환경변수, 커밋 금지) | F-A2 |
+| `SESSION_TTL_HOURS` | `12` | F-A2 |
+| `LOGIN_LOCK_THRESHOLD` / `LOGIN_LOCK_MINUTES` | `10` / `10` | F-A1 |
+| `PASSWORD_MIN_LENGTH` | `8` | F-A3 |
 
 ---
 
@@ -394,7 +451,7 @@ confirmed 전이 허용 조건:
 | # | 항목 | 결정 시점 |
 |---|---|---|
 | 1 | `norm()` 정규화 모수를 전국 기준으로 할지, 조회 대상 지역군 기준으로 할지 | 1단계 데이터 적재 후 분포 확인 |
-| 2 | 상품 생성 10초 초과 시 SSE/폴링 전환 여부 | 실측 후 (api-contract 5장과 동일 항목) |
+| 2 | 상품 생성 10초 초과 시 SSE/폴링 전환 여부 | 실측 후 (api-contract 6장과 동일 항목) |
 | 3 | 근거없음 탐지(F-Q1)를 룰 기반으로 할지 LLM 판정으로 할지 | TTJ062 평가에서 비교 |
 | 4 | 리랭킹 가중치 자동 튜닝 도입 여부 | TTJ061 베이스라인 측정 후 |
 
@@ -403,4 +460,4 @@ confirmed 전이 허용 조건:
 ## 참고
 - 요구사항 원본: `docs/requirements.md` (TTJ001~066)
 - 엔티티·컬럼: `docs/data-model.md`
-- 엔드포인트: `docs/api-contract.md` — 5장에 계약 보완 필요 항목 6건 (`docs/screen-design.md` 5장에서 도출)
+- 엔드포인트: `docs/api-contract.md` — 6장에 계약 보완 항목 6건 (처리 완료) (`docs/screen-design.md` 5장에서 도출)

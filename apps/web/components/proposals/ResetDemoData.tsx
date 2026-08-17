@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/dist/ssr";
-import { resetStore } from "@/lib/mocks/store";
+import { resetDemoData } from "@/lib/api/proposals";
 
 /**
  * 시연 리허설로 쌓인 mock 데이터를 지운다.
@@ -10,7 +10,8 @@ import { resetStore } from "@/lib/mocks/store";
  * 확인을 브라우저 confirm 대신 두 단계 버튼으로 받는다 — 모달 다이얼로그는
  * 화면 밖으로 튀어나가 시연 흐름을 끊고, 되돌릴 수 없는 동작이라 한 번은 물어야 한다.
  *
- * 백엔드가 붙으면 이 컴포넌트도 같이 사라진다.
+ * 백엔드가 붙으면 이 컴포넌트도 같이 사라진다. 그때까지도 mock 저장소를 직접
+ * 부르지 않는다 — 호출부는 `CAN_RESET_DEMO` 로 렌더 여부를 정한다 (app/proposals/page.tsx).
  */
 export function ResetDemoData() {
   const [asking, setAsking] = useState(false);
@@ -34,7 +35,7 @@ export function ResetDemoData() {
       <button
         type="button"
         onClick={() => {
-          resetStore();
+          resetDemoData();
           location.reload();
         }}
         className="cursor-pointer rounded-md bg-danger px-2 py-1 font-medium text-white"

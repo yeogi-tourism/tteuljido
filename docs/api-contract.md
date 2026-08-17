@@ -1,6 +1,7 @@
 # API 명세서 (초안 — 개발 착수 전 규격 정렬용)
 
-> 이 문서는 백엔드(팀원 1)·프론트(팀원 2)가 각자 개발 시작 전에 맞춰야 할 **공통 계약 초안**이다.
+> 이 문서는 팀원1(데이터·RAG·선제형 축)·팀원2(생성형AI·요청형·문서화 축)가 각자 개발 시작 전에 맞춰야 할 **공통 계약 초안**이다.
+> 두 사람의 분담은 프론트/백엔드가 아니라 **도메인** 기준이다 — 각자 자기 도메인의 화면과 서버를 모두 만든다 (`requirements.md` 2장).
 > 실제 구현이 진행되면 엔드포인트별 최신 요청/응답 실물은 `fastapi-backend-build` 스킬 규칙에 따라
 > `_workspace/{phase}_backend_api-contract.md`에 추가·갱신된다 — 그쪽이 "구현된 것의 기록"이고,
 > 이 문서는 "구현 전 합의된 설계"다. 둘이 어긋나면 `_workspace` 쪽(실물)이 우선.
@@ -35,6 +36,25 @@
 | `UPSTREAM_API_ERROR` | 공공API 호출 실패 (폴백 후에도 실패 시) |
 | `LLM_GENERATION_FAILED` | LLM 생성/재시도 초과 |
 | `NOT_FOUND` | 리소스 없음 |
+| `UNAUTHENTICATED` | 로그인하지 않음 / 세션 만료 |
+| `FORBIDDEN` | 로그인했으나 권한 없음 (관리자 전용 기능) |
+| `PASSWORD_CHANGE_REQUIRED` | 임시 비밀번호 상태 — 변경 전까지 다른 기능 사용 불가 |
+
+### 인증 — 전 엔드포인트 공통 *(2026-08-14 신설)*
+
+**4장 계정 엔드포인트 중 로그인을 제외한 모든 요청은 로그인 상태를 요구한다.**
+
+- 인증 수단은 **서버가 발급한 HttpOnly 쿠키**다. 요청마다 헤더를 붙이지 않는다 — 브라우저가 자동으로 싣는다
+- 프론트는 `fetch(..., { credentials: "include" })`를 쓴다
+- 미로그인·만료 시 `401 UNAUTHENTICATED` → 프론트는 `/login?next=...`로 보낸다
+- 권한 부족 시 `403 FORBIDDEN`
+- **임시 비밀번호 상태**면 로그인은 됐지만 다른 기능이 `403 PASSWORD_CHANGE_REQUIRED`로 막힌다 (TTJ070)
+
+> **구현은 미들웨어 한 곳에서 한다.** 각 라우터는 `current_user` 의존성만 주입받는다 —
+> 도메인 라우터에 인증 코드를 흩뿌리면 팀원2 영역까지 인증 로직이 번진다 (`backend-structure.md`).
+
+**회사 단위 격리 (TTJ071).** 모든 조회·수정은 `current_user.org_id`로 범위가 제한된다.
+다른 회사 리소스는 **존재 여부도 노출하지 않는다** — 남의 기획 ID로 요청해도 `403`이 아니라 `404 NOT_FOUND`를 반환한다. `403`을 주면 "그 ID는 존재한다"를 알려주는 셈이다.
 
 ### 공통 근거(Evidence) 객체
 
@@ -304,26 +324,106 @@
 
 ---
 
-## 4. 상태 코드 요약
+## 4. 계정·권한 (팀원 1) *(2026-08-14 신설)*
+
+TTJ067~071. 회사는 운영자가 DB에 시드하므로 **회사 생성 엔드포인트는 없다.**
+
+### POST `/api/auth/login`
+회사코드 + 아이디 + 비밀번호. TTJ068.
+
+요청: `{ "orgCode": "GOKSEONG", "loginId": "kim", "password": "..." }`
+
+응답 `200` — 세션 쿠키를 `Set-Cookie`로 내려준다. 본문에 토큰을 담지 않는다.
+```json
+{
+  "user": {
+    "id": "usr-001", "loginId": "kim", "name": "이○○",
+    "department": "관광진흥과", "title": "과장", "role": "admin",
+    "mustChangePassword": false
+  },
+  "org": {
+    "code": "GOKSEONG", "name": "곡성군청", "orgType": "gov",
+    "areaCode": "38", "sigunguCode": "7"
+  }
+}
+```
+- 실패 시 `401 UNAUTHENTICATED`. **회사코드·아이디·비밀번호 중 무엇이 틀렸는지 구분해 알려주지 않는다** — 계정 존재 여부를 흘리지 않기 위해서다
+- `org.areaCode`/`sigunguCode`는 로그인 직후 지역 셀렉터 초기값으로 쓴다 (TTJ002)
+- `mustChangePassword: true`면 프론트는 비밀번호 변경 화면으로 보낸다
+
+### POST `/api/auth/logout`
+응답 `204 No Content`. 세션 쿠키를 만료시킨다.
+
+### GET `/api/auth/me`
+현재 로그인 사용자. 새로고침·재진입 시 세션 복원용. 응답은 로그인과 동일 shape.
+미로그인 시 `401`.
+
+### POST `/api/auth/password`
+비밀번호 변경. TTJ070.
+
+요청: `{ "currentPassword": "...", "newPassword": "..." }` → `204`
+- 임시 비밀번호 상태에서도 이 엔드포인트만은 호출할 수 있다 (그래야 잠금이 풀린다)
+
+### GET `/api/org/members`
+자기 회사 직원 목록. **관리자 전용.** TTJ069.
+
+```json
+{ "members": [
+  { "id": "usr-002", "loginId": "lee", "name": "박○○", "department": "관광진흥과",
+    "title": "주임", "role": "member", "status": "active", "lastLoginAt": "..." }
+]}
+```
+
+### POST `/api/org/members`
+직원 계정 추가. **관리자 전용.**
+
+요청: `{ "loginId": "lee", "name": "박○○", "department": "관광진흥과", "title": "주임", "role": "member" }`
+
+응답 `201`:
+```json
+{ "member": { "id": "usr-002", "...": "..." }, "temporaryPassword": "Xk7-2m9Q" }
+```
+- **`temporaryPassword`는 이 응답에서 단 한 번만 나온다.** 이후 어떤 조회로도 다시 볼 수 없다 (저장은 해시뿐)
+- 프론트는 이 값을 복사 가능한 형태로 크게 보여주고, 화면을 벗어나면 사라진다
+
+### PATCH `/api/org/members/{id}`
+권한 변경·사용 중지·재개. **관리자 전용.**
+
+요청: `{ "role": "admin" }` 또는 `{ "status": "suspended" }` (보낸 것만 반영)
+- 관리자가 **자기 자신의 권한을 내리거나 스스로를 중지할 수 없다** — 회사에 관리자가 0명이 되는 상황 방지
+
+### POST `/api/org/members/{id}/reset-password`
+비밀번호 초기화. **관리자 전용.** 응답: `{ "temporaryPassword": "..." }` (위와 동일 규칙)
+
+---
+
+## 5. 상태 코드 요약
 
 | 상태 | 의미 |
 |---|---|
 | 200 | 정상 |
+| 201 | 생성됨 (직원 계정 추가) |
 | 202 | (선택) 장시간 생성 작업 비동기 처리 시 — MVP는 동기(200)로 시작, 필요 시 전환 |
+| 204 | 본문 없음 (로그아웃, 비밀번호 변경, 읽음 처리) |
 | 400 | `VALIDATION_FAILED` |
-| 404 | `NOT_FOUND` |
+| **401** | **`UNAUTHENTICATED` — 미로그인·세션 만료·로그인 실패** |
+| **403** | **`FORBIDDEN`(권한 없음) / `PASSWORD_CHANGE_REQUIRED`(임시 비밀번호 상태)** |
+| 404 | `NOT_FOUND` — **타 회사 리소스 요청도 여기로 떨어진다** (존재 여부 미노출, TTJ071) |
 | 502 | `UPSTREAM_API_ERROR` (공공API 장애, 캐시/mock 폴백 실패 시) |
 | 500 | `LLM_GENERATION_FAILED` 등 |
 
 ---
 
-## 5. 원칙 / 미정
+## 6. 원칙 / 미정
 
 ### 유지되는 원칙
 
 - **RAG 검색은 공개 엔드포인트 없음.** 청킹·임베딩·하이브리드 검색·리랭킹은 내부 모듈(`app/rag/`)로만 존재하고, `proposals` 생성 파이프라인 안에서만 호출된다 — 외부 노출 시 프롬프트 인젝션 표면이 늘어남 (TTJ060).
   단, `GET /api/places`(1장)는 예외가 아니다: 명칭·지역·유형 기반 단순 조회일 뿐 벡터검색·LLM을 태우지 않는다.
-- **인증/권한 체계는 MVP 범위 제외** (`docs/requirements.md` 4.1) — 엔드포인트에 인증 헤더 없음. `owner`는 문자열 필드로만 다룬다.
+- ~~**인증/권한 체계는 MVP 범위 제외** — 엔드포인트에 인증 헤더 없음. `owner`는 문자열 필드로만 다룬다.~~
+  → **2026-08-14 개정.** 회사 단위 계정·권한을 MVP 범위로 편입했다 (`requirements.md` 5장).
+  전 엔드포인트가 로그인을 요구하고(0장 인증 절), `owner`는 문자열이 아니라 **사용자 참조**다 (`data-model.md` 3장).
+- **인증 구현은 미들웨어 한 곳에.** 도메인 라우터는 `current_user` 주입만 받는다. 이 경계가 무너지면 인증 로직이 팀원2 영역까지 번진다.
 
 ### 아직 미정
 

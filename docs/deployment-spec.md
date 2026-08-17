@@ -351,8 +351,13 @@ TTJ055 관광사진 후보를 자체 호스팅할 경우에만. **1차는 도입
 | 변수 | local | demo | 필수 | 비고 |
 |---|---|---|---|---|
 | **앱** |||||
-| `APP_ENV` | `local` | `demo` | ✅ | `demo`에서 FastAPI `debug=False` |
-| `CORS_ORIGINS` | `http://localhost:3000` | **(빈 값)** | ✅ | **local 전용.** demo는 동일 오리진이라 불필요 (1장) |
+| `APP_ENV` | `local` | `demo` | ✅ | `demo`에서 FastAPI `debug=False`. **세션 쿠키 `Secure` 여부도 이 값으로 분기** (8-3) |
+| `CORS_ORIGINS` | `http://localhost:3000` | **(빈 값)** | ✅ | **local 전용.** demo는 동일 오리진이라 불필요 (1장). local은 쿠키 인증이라 `allow_credentials=True` 필요 |
+| **인증** (TTJ068) |||||
+| `SESSION_SECRET` | (강한 임의값) | **(다른 값)** | ✅ | 세션 서명 키. **커밋 금지, local/demo 값을 같게 쓰지 않는다** |
+| `SESSION_TTL_HOURS` | `12` | 동일 | ✅ | |
+| `LOGIN_LOCK_THRESHOLD` / `_MINUTES` | `10` / `10` | 동일 | ✅ | 연속 실패 잠금 (F-A1) |
+| `PASSWORD_MIN_LENGTH` | `8` | 동일 | ✅ | |
 | **DB** |||||
 | `POSTGRES_USER` | `tteuljido` | 동일 | ✅ | |
 | `POSTGRES_PASSWORD` | (강한 임의값) | (다른 값) | ✅ | local/demo 값을 같게 쓰지 않는다 |
@@ -361,7 +366,7 @@ TTJ055 관광사진 후보를 자체 호스팅할 경우에만. **1차는 도입
 | `TOUR_API_SERVICE_KEY` | (디코딩된 키) | 동일 | ✅ | **로그·응답에 절대 노출 금지** |
 | `TOUR_API_BASE_URL` | `https://apis.data.go.kr/B551011` | 동일 | ✅ | |
 | `DAILY_API_CALL_BUDGET` | `1000` | 동일 | ✅ | 80% 도달 시 스케줄러 자동 중단 (`external-api-spec.md` 3장) |
-| `COLLECT_TARGET_REGIONS` | `51110,51150,46820` | 동일 | ✅ | 데모 대상 시군구 3~5개 |
+| `COLLECT_TARGET_REGIONS` | `32/1,38/7` | 동일 | ✅ | 데모 대상 시군구. **한국관광공사 `areaCode/sigunguCode` 표기**(춘천시=32/1, 곡성군=38/7) — 행정표준코드가 아니다 (`team-conventions.md` 4장) |
 | **LLM** (`prompt-spec.md` 10장) |||||
 | `LLM_PROVIDER` | `mock` | `anthropic`\|`openai` | ✅ | 개발 중 `mock` |
 | `LLM_API_KEY` | — | (키) | provider≠mock 시 | |
@@ -383,11 +388,12 @@ TTJ055 관광사진 후보를 자체 호스팅할 경우에만. **1차는 도입
 
 demo에서는 값을 비워 **상대경로**로 호출한다. `fetch("/api/proposals")` → 같은 오리진의 Caddy가 FastAPI로 넘긴다.
 
-**`lib/fetchJson.ts`를 아래처럼 고쳐야 한다** (`frontend-structure.md` 현재 코드는 `undefined` 처리가 없어 demo에서 `undefined/api/...`로 요청이 나간다):
+**`lib/fetchJson.ts`는 아래 형태여야 한다** — `?? ""` 가 없으면 demo에서 `undefined/api/...`로 요청이 나간다.
+(2026-08-14 확인: 실제 코드·`frontend-structure.md` 모두 반영 완료)
 
 ```ts
 // lib/fetchJson.ts
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";   // ← ?? "" 추가
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";   // ← ?? "" 필수
 
 export async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, init);
@@ -432,6 +438,7 @@ export async function fetchJson<T>(path: string, init?: RequestInit): Promise<T>
 ⑫ https://<도메인>/       → 프론트 화면 확인
    https://<도메인>/api/docs → FastAPI 자동 문서 확인
 ⑬ DB 마이그레이션 + 프롬프트 시드 (prompt-spec 9-2)
+   + 회사·관리자 계정 시드 (TTJ067) — 심사 시연 계정 2개 포함
 ⑭ 수집 배치 1회 수동 실행 → 데이터 확인
 ⑮ 브라우저 개발자도구 Network 탭에서 /api 호출 200 확인
 ```
@@ -542,26 +549,40 @@ docker compose logs -f api    # 기동 확인 후 Ctrl+C
 
 Caddy 액세스 로그에도 쿼리스트링이 남는다. 공공API 키는 서버→서버 호출에만 쓰이므로 Caddy 로그에는 나타나지 않지만, 확인은 한다.
 
-### 8-3. 인증
+### 8-3. 인증 *(2026-08-14 개정 — 기존 "MVP 제외"에서 뒤집힘)*
 
-**MVP 범위 제외** (요구사항 4.1 — "별도 인증/권한 체계" 제외). `owner`는 문자열 컬럼.
+**회사 단위 계정·권한이 MVP 범위에 들어왔다** (`requirements.md` 5장, TTJ067~071).
+로그인 없이는 어떤 기능 API도 응답하지 않는다.
 
-그 결과 **사이트 전체가 공개 상태다.** 대응:
+| 항목 | 값 |
+|---|---|
+| 방식 | 서버 세션 + **HttpOnly · Secure · SameSite=Lax 쿠키** |
+| 비밀키 | `SESSION_SECRET` — **환경변수. 커밋 금지, demo와 local 값을 다르게** |
+| 유효기간 | 12시간 (`SESSION_TTL_HOURS`) |
+| 계정 발급 | 회사는 **DB 시드**, 직원은 회사 관리자가 발급 (셀프 가입 없음) |
+| 비밀번호 | 해시 저장. 응답·로그 어디에도 나가지 않음 |
+
+**`Secure` 쿠키는 HTTPS에서만 전송된다.** demo는 Caddy가 HTTPS를 처리하므로 문제없지만, **local(`http://localhost`)에서는 `Secure`를 끄지 않으면 로그인이 되지 않는다** — `APP_ENV`로 분기한다.
+
+**여전히 남는 공개 표면**
 
 | 위험 | 대응 |
 |---|---|
-| 외부인이 LLM 생성 API를 호출해 비용 발생 | `LLM_DAILY_CALL_BUDGET`(300) 상한 — 초과 시 503 |
-| 크롤러가 대시보드 API를 반복 호출 | 캐시 읽기 전용이라 부하 낮음 |
+| 로그인 화면 자체가 공개 | 회원가입 경로가 없어 계정 없이는 진입 불가 |
+| 로그인 API 무차별 시도 | 연속 실패 10회 → 10분 잠금 (`functional-spec.md` F-A1) |
 | 데모 URL 유출 | 심사 기간 외에는 EC2 중지 |
+| LLM 비용 | `LLM_DAILY_CALL_BUDGET`(300) 상한 — 초과 시 503 |
 
-심사 기간 중 비정상 호출이 관측되면 Caddy에 basic auth를 사이트 전체에 1블록으로 걸 수 있다 — **동일 오리진이라 프론트·API가 한 번에 보호된다** (분리 배포였으면 두 곳에 각각 걸어야 했다).
+로그인이 생기면서 **12장 미확정 #3(심사 기간 중 접근 제한)의 성격이 바뀌었다.** 기능 API는 이미 로그인으로 막히므로 Caddy basic auth는 선택 사항이 됐다. 필요하면 여전히 1블록으로 사이트 전체를 덮을 수 있다.
 
 ```
 tteuljido.duckdns.org {
-    basicauth { 심사위원 <bcrypt-hash> }   # 필요 시에만
+    basicauth { 심사위원 <bcrypt-hash> }   # 이제는 선택 사항
     ...
 }
 ```
+
+> **심사 시연용 계정은 시드에 포함한다** — 곡성군청·춘천투어 각 1개. PT 자료에 회사코드·아이디·비밀번호를 명시하고, 로그인 화면의 [체험 계정] 버튼이 그 계정으로 실제 로그인시킨다.
 
 ### 8-4. RAG 엔드포인트 미노출
 
@@ -683,7 +704,10 @@ find ~/backup -name 'db-*.sql.gz' -mtime +7 -delete
 
 **기능**
 - [ ] T-S 인젝션 회귀 세트 전량 통과 (T-S-01~13)
-- [ ] 로그에 `serviceKey` 평문 0건
+- [ ] **T-A 계정·권한 필수 항목 통과 (T-A-01·02·05·07)**
+- [ ] **심사 시연 계정 2개로 실제 로그인 확인** — 회사코드·아이디·비번을 PT 자료와 대조
+- [ ] **[체험 계정] 버튼이 진짜 로그인으로 동작** (값 통과 아님)
+- [ ] 로그에 `serviceKey`·비밀번호 평문 0건
 - [ ] PDF 인쇄가 Chrome·Edge·Safari에서 깨지지 않음 (TTJ057)
 - [ ] `PROMPT_TEMPLATE`에 `is_active=true` 버전이 name별로 정확히 1개
 - [ ] LLM 일일 한도 잔여량 충분 (리허설로 소진하지 않았는지)
@@ -711,7 +735,7 @@ find ~/backup -name 'db-*.sql.gz' -mtime +7 -delete
 
 ## 참고
 
-- `docs/frontend-structure.md` — `fetchJson` 수정 필요 (5-2)
+- `docs/frontend-structure.md` — `fetchJson`의 `?? ""` 처리 (5-2, 반영 완료)
 - `docs/backend-structure.md` — FastAPI가 `/api` 프리픽스를 갖고 있음 (4-3 Caddy 설정과 직결)
 - `docs/external-api-spec.md` 3장 — 개발계정 1,000건/일 한도가 배치 설계를 규정
 - `docs/prompt-spec.md` 8장 — LLM 비용이 인프라 비용보다 큼
