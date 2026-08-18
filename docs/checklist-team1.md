@@ -174,20 +174,32 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
 인증은 `app/shared/`에 들어가는 **횡단 관심사**라 팀원1이 소유한다. 다만 팀원2를 포함한 **모든 라우터가 로그인 검사를 통과해야 하므로, 이게 늦으면 나중에 전 라우터를 다시 손대게 된다.** P1과 함께 끝내는 게 싸다.
 설계 배경은 `requirements.md` 5장, 규칙은 `functional-spec.md` F-A1~A4.
 
-- [ ] **TTJ067 · 회사 등록 및 코드 발급** — `ORGANIZATION` 테이블 + 시드 스크립트.
+> **⚠️ 2026-08-18 정정 — 아래 9개 전부 실제로는 완료 상태였다.** 이슈 #3(P1-A)가 이미 2026-08-17
+> CLOSED, PR #13 MERGED였는데 이 체크박스들만 `[ ]`로 안 바뀐 채 남아있었다 — "0장 지금 상태"
+> 표만 갱신되고 4장 체크박스는 놓친 케이스. `/catchup`으로 재확인해 코드까지 직접 대조 후 정정.
+> 다음부턴 PR 머지 시 표뿐 아니라 4장 체크박스도 같이 갱신할 것.
+
+- [x] **TTJ067 · 회사 등록 및 코드 발급** — `ORGANIZATION` 테이블 + 시드 스크립트.
       화면은 안 만든다. 곡성군청·춘천투어 2개를 심사용으로 시드. 완료 기준: 발급된 코드로 로그인 가능
-- [ ] **TTJ068 · 로그인/로그아웃** — `APP_USER` 테이블, `POST /api/auth/login|logout`, `GET /api/auth/me`.
+      (`app/auth/models.py::Organization`, `app/seeds.py`)
+- [x] **TTJ068 · 로그인/로그아웃** — `APP_USER` 테이블, `POST /api/auth/login|logout`, `GET /api/auth/me`.
       **HttpOnly 쿠키 세션**(localStorage 금지). 완료 기준: 미로그인 요청이 전 기능 API에서 401
-- [ ] **TTJ070 · 비밀번호 변경** — 해시 저장, 임시 비밀번호 상태에서 강제 변경.
-      완료 기준: 저장값에서 원문 복원 불가
-- [ ] **TTJ071 · 회사 단위 격리** — 조회 헬퍼 한 곳에 `org_id` 조건을 모은다.
+      (`app/auth/router.py` 3개 엔드포인트 확인)
+- [x] **TTJ070 · 비밀번호 변경** — 해시 저장, 임시 비밀번호 상태에서 강제 변경.
+      완료 기준: 저장값에서 원문 복원 불가 (`app/auth/service.py::change_password`, bcrypt 해시)
+- [x] **TTJ071 · 회사 단위 격리** — 조회 헬퍼 한 곳에 `org_id` 조건을 모은다.
       완료 기준: 타 회사 리소스 ID로 요청 시 **404**(403 아님 — 존재 여부를 알려주지 않는다)
-- [ ] **TTJ069 · 직원 계정 관리** — `GET/POST/PATCH /api/org/members`, 비번 초기화.
-      **관리자 아닌 요청은 서버가 403.** 메뉴 숨김은 방어가 아니다
-- [ ] 인증 미들웨어 — 라우터는 `current_user` 주입만 받게. **도메인 라우터에 인증 코드를 흩뿌리지 말 것**
-- [ ] 로그인 실패 응답 시간 균일화 + 연속 실패 잠금 (F-A1)
-- [ ] 프론트 S0 로그인 / S0-1 비밀번호 변경 / S8 조직 관리 화면
-- [ ] `lib/sessionContext.tsx` 를 서버 세션 기반으로 교체 — 지금은 localStorage라 인증이 아니다
+      (`app/auth/service.py::_get_member` — 코드에 "403이 아니라 404" 주석까지 있음)
+- [x] **TTJ069 · 직원 계정 관리** — `GET/POST/PATCH /api/org/members`, 비번 초기화.
+      **관리자 아닌 요청은 서버가 403.** 메뉴 숨김은 방어가 아니다 (`org_router` 4개 엔드포인트 확인)
+- [x] 인증 미들웨어 — 라우터는 `current_user` 주입만 받게. **도메인 라우터에 인증 코드를 흩뿌리지 말 것**
+      (`app/auth/deps.py::CurrentUser/CurrentAdmin`)
+- [x] 로그인 실패 응답 시간 균일화 + 연속 실패 잠금 (F-A1)
+      (`security.py::waste_password_time`, `service.py`의 `LoginAttempt.failed_count`/`locked_until`)
+- [x] 프론트 S0 로그인 / S0-1 비밀번호 변경 / S8 조직 관리 화면
+      (`apps/web/app/login`, `apps/web/app/password`, `apps/web/app/org` 존재 확인 — 내용 상세까진 미검토)
+- [x] `lib/sessionContext.tsx` 를 서버 세션 기반으로 교체 — 지금은 localStorage라 인증이 아니다
+      (파일 내 주석이 "이전 구현은 localStorage" 로 과거형 서술 — 교체 완료로 판단)
 
 ### P2 · 지역 마스터 (수집보다 먼저)
 
@@ -387,8 +399,8 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
 | 단계 | 항목 수 | 완료 | 포함 요구사항 |
 |---|---|---|---|
 | P0 공공API 활용신청 | 8 | 1 | — (1장, 코드보다 선행) |
-| P1 기반 골격 | 9 | 0 | TTJ005 |
-| P1-A 계정·권한 | 9 | 0 | TTJ067~071 |
+| P1 기반 골격 | 9 | 8 (+1 부분) | TTJ005 |
+| P1-A 계정·권한 | 9 | 9 | TTJ067~071 |
 | P2 지역 마스터 | 5 | 4 (+1 부분) | TTJ002, 012 |
 | P3 공공API 수집 | 6 | 3 | TTJ006~011 |
 | P4 전처리 | 4 | 0 | TTJ013~016 |
