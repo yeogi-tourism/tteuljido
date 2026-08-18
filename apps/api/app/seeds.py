@@ -19,16 +19,20 @@ from app.shared.db import SessionLocal
 
 # 심사 시연용 두 축 — `team-conventions.md` 4장 데모 고정 데이터.
 #
-# 지역코드는 **법정동 시군구 5자리**다. 공식 코드표
-# (`한국관광공사_TourAPI_관광지_시군구_코드정보_v1.0.xlsx`) 실측값이며,
-# 구 TourAPI 코드(곡성 `38/7`, 춘천 `32/1`)는 더 이상 쓰지 않는다 —
-# 공공API 16종 중 7종이 그 체계를 받지 않는다 (`external-api-spec.md` 5장).
+# 지역코드는 **법정동 시군구 5자리**다. 값의 출처는 `ldongCode2`(A1) 실시간 호출이다
+# (`app/regions/seed.py`) — xlsx 값은 신뢰하지 않는다. 구 TourAPI 코드(곡성 `38/7`,
+# 춘천 `32/1`)는 더 이상 쓰지 않는다 — 공공API 16종 중 7종이 그 체계를 받지 않는다
+# (`external-api-spec.md` 5장). xlsx 기준 5자리 코드도 안전하지 않다는 게 2026-08-18
+# 곡성군 사례로 드러났다 — xlsx 발행 이후의 시도 통합은 실시간 호출로만 알 수 있다.
 SEED_ORGS = [
     {
         "code": "GOKSEONG",
         "name": "곡성군청",
         "org_type": "gov",
-        "ldong_code": "46720",  # 전라남도 곡성군
+        # 2026-08-18 실측: 광주·전남이 `전남광주통합특별시`(코드 12)로 합쳐져
+        # 곡성군 코드가 `46720` -> `12720`으로 바뀌었다. 곡성군 자체는 그대로,
+        # 소속 광역명·앞 2자리만 바뀐 것 (`team-conventions.md` 4장).
+        "ldong_code": "12720",  # 전남광주통합특별시 곡성군
         "admin": {
             "login_id": "admin",
             "name": "곡성군청 관리자",

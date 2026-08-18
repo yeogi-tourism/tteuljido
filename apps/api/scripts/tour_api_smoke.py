@@ -136,13 +136,19 @@ async def run_checks(client: TourApiClient) -> None:
 
     # --- Q1. A13~A15 에서 signguCd 를 빼면 시도 전체가 오는가 --------------
     # 온다면 콜 수가 시군구 229 → 시도 17 로 준다 (3장 예산 계산에 직결).
+    #
+    # tarSvcDemIxCd 를 반드시 함께 보낸다. 매뉴얼은 이 파라미터를 「옵션(0)」으로 적었지만
+    # 생략하면 오류가 아니라 **0건**이 온다 (2026-08-17 실측). 처음엔 이걸 빼고 호출해서
+    # 24개월 전부 빈 응답을 받고 "데이터 없음"으로 오판했다.
     ym, res = await probe_baseYm(
-        client, ApiCode.A13_RESOURCE, "areaTarSvcDemList", {"areaCd": "51"}
+        client, ApiCode.A13_RESOURCE, "areaTarSvcDemList",
+        {"areaCd": "51", "tarSvcDemIxCd": "11"},
     )
     if res is None:
         findings.append(("Q1", HM, "최근 8개월 어디에도 데이터가 없다. baseYm 범위 재확인 필요"))
     else:
-        sigungus = {i.get("signguCd") for i in res.items if i.get("signguCd")}
+        # signguCd="0" 은 시도 전체 집계 행이다 — 시군구 종류를 셀 때 제외한다
+        sigungus = {i.get("signguCd") for i in res.items if i.get("signguCd") not in (None, "0")}
         if len(sigungus) > 1:
             findings.append(
                 ("Q1", OK, f"시도 전체가 온다 (baseYm={ym}, 강원 시군구 {len(sigungus)}종 확인). 콜 수 17로 가능")
@@ -187,6 +193,7 @@ async def run_checks(client: TourApiClient) -> None:
 
     # --- Q4. A13 문화자원수요의 지표 파라미터명 ---------------------------
     # 매뉴얼은 tarExpDsIxCd 라 적었는데 응답 필드는 culResDemIxCd 다. 어느 쪽이 먹는지.
+    # 둘 다 status=ok 로 온다 — 틀린 키는 조용히 무시되고 0건이 될 뿐이다. 건수로 갈린다.
     a = await client.call(
         ApiCode.A13_RESOURCE,
         "areaCulResDemList",

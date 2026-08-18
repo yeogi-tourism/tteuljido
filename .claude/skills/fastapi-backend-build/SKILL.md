@@ -47,11 +47,12 @@ apps/api/
 │   │
 │   └── shared/                    # 진짜 여러 도메인이 같이 쓰는 것만 — 도메인 로직 금지
 │       ├── tour_api.py            # 공공API 클라이언트 (전 도메인 공용)
-│       ├── llm/
-│       │   ├── base.py            # LLMClient 추상 인터페이스
-│       │   ├── factory.py         # 환경변수 기반 프로바이더 선택
-│       │   ├── anthropic_provider.py
-│       │   └── openai_provider.py
+│       ├── llm/                   # 2026-08-18 확정: Google Gemini (무료 티어)
+│       │   ├── base.py            # LLMClient 계약 (`docs/prompt-spec.md` 0-1장)
+│       │   ├── preamble.py        # SP-CORE 공통 시스템 프리앰블
+│       │   ├── factory.py         # 환경변수(LLM_PROVIDER) 기반 프로바이더 선택
+│       │   ├── mock_provider.py   # LLM_PROVIDER=mock(기본값) — 실키 없이 개발
+│       │   └── gemini_provider.py
 │       ├── evidence_schema.py     # 공통 Evidence 객체 (docs/api-contract.md 0장)
 │       └── exceptions.py
 │
@@ -74,37 +75,53 @@ apps/api/
 
 ## LLM 프로바이더 추상화 패턴
 
-LLM API를 아직 정하지 않았으므로(Claude API 유력, 미확정), 도메인 코드가 특정 프로바이더 SDK를 직접 import하지 않도록 인터페이스로 격리한다.
+**2026-08-18 확정: Google Gemini**(무료 티어, `CLAUDE.md` 확정 사항). 도메인 코드는
+`app/shared/llm/factory.py::get_llm_client()`만 쓰고 `GeminiProvider`를 직접 import하지
+않는다 — 구현 완료 상태이므로 새로 만들지 말고 아래 계약대로 재사용한다.
 
 ```python
-# app/shared/llm/base.py
-from abc import ABC, abstractmethod
+# app/shared/llm/base.py — 실제 계약 (docs/prompt-spec.md 0-1장 그대로)
+class LLMClient(Protocol):
+    def generate(
+        self, system: str, user: str, schema: dict | None,
+        profile: Literal["strict", "balanced", "creative"], max_output_tokens: int,
+    ) -> LLMResult: ...
 
-class LLMClient(ABC):
-    @abstractmethod
-    async def generate(self, system_prompt: str, user_prompt: str, *, max_tokens: int = 2000) -> str:
-        """system/user 프롬프트를 받아 생성된 텍스트를 반환한다."""
-        ...
+@dataclass
+class LLMResult:
+    text: str
+    parsed: dict | None       # schema 를 줬으면 파싱 결과
+    input_tokens: int
+    output_tokens: int
+    stop_reason: Literal["complete", "max_tokens", "refusal", "error"]
+    model: str
+    latency_ms: int
 ```
 
 ```python
-# app/shared/llm/factory.py
-from app.config import settings
-from .anthropic_provider import AnthropicProvider
-from .openai_provider import OpenAIProvider
+# 도메인 service.py 에서 쓰는 법
+from app.shared.llm.factory import get_llm_client
+from app.shared.llm.preamble import SP_CORE
 
-def get_llm_client() -> "LLMClient":
-    if settings.llm_provider == "anthropic":
-        return AnthropicProvider(api_key=settings.anthropic_api_key)
-    if settings.llm_provider == "openai":
-        return OpenAIProvider(api_key=settings.openai_api_key)
-    raise ValueError(f"unsupported LLM_PROVIDER: {settings.llm_provider}")
+result = get_llm_client().generate(
+    system=SP_CORE + "\n\n" + task_specific_instructions,
+    user=data_block,
+    schema=my_json_schema,   # None 이면 자유 텍스트
+    profile="balanced",
+    max_output_tokens=2000,
+)
+if result.stop_reason != "complete":
+    ...  # F-Q2 재시도 정책
 ```
 
-- 도메인 `service.py`는 `get_llm_client()`만 사용하고, `AnthropicProvider`나 `OpenAIProvider`를 직접 import하지 않는다
-- `.env.example`에 `LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY=`, `OPENAI_API_KEY=` 를 모두 등록해 나중에 값만 채우면 되게 한다
-- 프로바이더 구현체가 아직 없으면 `AnthropicProvider`만 먼저 구현하고 `OpenAIProvider`는 `NotImplementedError` stub으로 남겨도 된다 — 인터페이스만 지켜지면 나중에 교체 가능
-- Claude API 상세 파라미터(모델명, 캐싱, 스트리밍)가 필요하면 `claude-api` 스킬을 참고
+- `LLM_PROVIDER=mock`(기본값, `.env` 미설정 시)이면 `MockProvider`가 스키마 모양대로
+  더미값을 채워 반환 — 실키 없이 호출부 로직 개발·테스트 가능
+- 실키를 쓰려면 `.env`에 `LLM_PROVIDER=gemini`, `LLM_API_KEY=<aistudio.google.com/apikey 에서 발급>`
+- 모든 프롬프트의 `system` 블록엔 `preamble.SP_CORE`(장소·수치 창작 금지 등 공통 불변 규칙)를
+  포함한다 — 프롬프트 문자열에 규칙을 직접 하드코딩하지 않는다
+- `apps/api/scripts/llm_smoke.py`로 연결 확인 가능 (`tour_api_smoke.py`와 같은 패턴)
+- 프로바이더 SDK 세부사항이 필요하면 `gemini_provider.py` 상단 주석에 실측 근거(공식 문서
+  URL·확인된 필드명)가 있다 — 추측으로 코드를 고치지 말 것
 
 ## RAG / 근거 패키지 (`app/rag/`)
 

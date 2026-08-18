@@ -58,6 +58,33 @@ class Settings(BaseSettings):
     TOUR_API_TIMEOUT_SEC: float = 5.0
     TOUR_API_MAX_RETRIES: int = 3  # F-D1 지수 백오프 2s→4s→8s
 
+    # 데모 대상 시군구 (법정동 5자리, `deployment-spec.md` 참고).
+    # A3(집중률 예측)가 일일 한도 절반을 먹는 유일한 API라 전국이 아니라 이 목록만 수집한다.
+    # 곡성군은 2026-08-18 실측으로 46720(전라남도)에서 12720(전남광주통합특별시)으로 옮겼다.
+    COLLECT_TARGET_REGIONS: str = "51110,12720"
+
+    @property
+    def collect_target_region_list(self) -> list[str]:
+        return [r.strip() for r in self.COLLECT_TARGET_REGIONS.split(",") if r.strip()]
+
+    # ---- LLM (TTJ031, `prompt-spec.md`) ----
+    # 2026-08-18 확정: Google Gemini (무료 티어, 카드 등록 불필요 — 공모전 학생팀 적합).
+    # `mock`이 기본값이라 실키 없이도 전 구간 개발 가능 (`shared/llm/mock_provider.py`).
+    LLM_PROVIDER: Literal["mock", "gemini"] = "mock"
+    LLM_API_KEY: str = ""
+
+    # 프로필 3종(`prompt-spec.md` 5-2, 875행) — 코드에 모델명을 하드코딩하지 않는다.
+    # Gemini 무료 티어는 사실상 Flash 계열 하나뿐이라 지금은 셋 다 같은 값이지만,
+    # 나중에 프로필별로 갈라져도 코드 수정이 필요 없게 환경변수를 분리해 둔다.
+    # 모델 ID는 2026-08-18 Google 공식 문서(quickstart/api reference) 실측값이다 —
+    # 학습 시점 지식(`gemini-2.0-flash` 등)과 달라 그대로 썼다간 조용히 틀렸을 것.
+    LLM_MODEL_STRICT: str = "gemini-3.7-flash"
+    LLM_MODEL_BALANCED: str = "gemini-3.7-flash"
+    LLM_MODEL_CREATIVE: str = "gemini-3.7-flash"
+
+    LLM_DAILY_CALL_BUDGET: int = 300  # deployment-spec.md 374행
+    LLM_RETRY_MAX: int = 2
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]

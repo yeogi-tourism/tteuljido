@@ -366,11 +366,11 @@ TTJ055 관광사진 후보를 자체 호스팅할 경우에만. **1차는 도입
 | `TOUR_API_SERVICE_KEY` | (디코딩된 키) | 동일 | ✅ | **로그·응답에 절대 노출 금지** |
 | `TOUR_API_BASE_URL` | `https://apis.data.go.kr/B551011` | 동일 | ✅ | |
 | `DAILY_API_CALL_BUDGET` | `1000` | 동일 | ✅ | **API 1종당** 기본 한도. 카운터는 `(api_code, 날짜)`별. 80% 도달 시 그 API의 수집만 중단 (`external-api-spec.md` 3장) |
-| `COLLECT_TARGET_REGIONS` | `51110,46720` | 동일 | ✅ | 데모 대상 시군구. **법정동 시군구 5자리**(춘천시 `51110`, 곡성군 `46720`) — 2026-08-17 에 구 한국관광공사 표기(`32/1`)에서 옮겼다 (`external-api-spec.md` 5장). **A3 집중률은 이 목록이 곧 일일 예산이다** (3장) |
+| `COLLECT_TARGET_REGIONS` | `51110,12720` | 동일 | ✅ | 데모 대상 시군구. **법정동 시군구 5자리**(춘천시 `51110`, 곡성군 `12720`) — 곡성군은 2026-08-18 실측으로 `46720`(전라남도)에서 옮겼다. 광주·전남이 `전남광주통합특별시`로 합쳐지며 앞 2자리가 바뀌었다(`team-conventions.md` 4장). **A3 집중률은 이 목록이 곧 일일 예산이다** (3장) |
 | **LLM** (`prompt-spec.md` 10장) |||||
-| `LLM_PROVIDER` | `mock` | `anthropic`\|`openai` | ✅ | 개발 중 `mock` |
-| `LLM_API_KEY` | — | (키) | provider≠mock 시 | |
-| `LLM_MODEL_STRICT` / `_BALANCED` / `_CREATIVE` | — | (모델 ID) | provider≠mock 시 | |
+| `LLM_PROVIDER` | `mock` | `mock`\|`gemini` | ✅ | **2026-08-18 확정 — Google Gemini.** 개발 중 `mock` |
+| `LLM_API_KEY` | — | (Gemini API 키, `aistudio.google.com/apikey` 발급) | provider≠mock 시 | |
+| `LLM_MODEL_STRICT` / `_BALANCED` / `_CREATIVE` | `gemini-3.7-flash` (셋 다 동일) | 동일 | ✅ | 무료 티어가 Flash 계열 하나뿐이라 지금은 3개가 같은 값. 프로필 분리는 유지(`prompt-spec.md` 875행) |
 | `LLM_DAILY_CALL_BUDGET` | `300` | 동일 | ✅ | |
 | `LLM_DAILY_COST_ALERT_USD` | `5` | 동일 | ✅ | |
 | `LLM_RETRY_MAX` | `2` | 동일 | ✅ | |

@@ -14,3 +14,5 @@ pgvector==0.3.6                   # RAG 벡터 컬럼 (P6). 지금은 확장만 
 httpx==0.28.1                     # 공공API 호출 (shared/tour_api.py). 비동기 + 타임아웃 제어
 
 bcrypt==4.2.1                     # 비밀번호 해시 (TTJ070) — 복호화 불가
+
+google-genai==2.18.1               # Gemini 어댑터 (shared/llm/gemini_provider.py). LLM_PROVIDER=mock 이면 안 씀

@@ -50,11 +50,12 @@ apps/api/
 │   │
 │   └── shared/                    # 진짜 여러 도메인이 같이 쓰는 것만
 │       ├── tour_api.py            # 공공API 클라이언트 (전 도메인 공용)
-│       ├── llm/
-│       │   ├── base.py            # LLMClient 추상 인터페이스
-│       │   ├── factory.py         # 환경변수 기반 프로바이더 선택
-│       │   ├── anthropic_provider.py
-│       │   └── openai_provider.py
+│       ├── llm/                   # 2026-08-18 확정: Google Gemini (무료 티어)
+│       │   ├── base.py            # LLMClient 계약 (`docs/prompt-spec.md` 0-1장)
+│       │   ├── preamble.py        # SP-CORE 공통 시스템 프리앰블
+│       │   ├── factory.py         # 환경변수(LLM_PROVIDER) 기반 프로바이더 선택
+│       │   ├── mock_provider.py   # LLM_PROVIDER=mock(기본값) — 실키 없이 개발
+│       │   └── gemini_provider.py
 │       ├── evidence_schema.py     # 공통 Evidence 객체 (api-contract.md 0장)
 │       └── exceptions.py
 │

@@ -80,7 +80,7 @@ TTJ067. **운영자가 시드로 등록한다. 생성 API 없음.**
 | `code` | varchar UQ | **회사코드** (`GOKSEONG`). 로그인 시 대소문자 무시 → **저장·비교 모두 대문자로 정규화** |
 | `name` | varchar | 곡성군청 |
 | `org_type` | enum | `gov` `dmo` `agency` `durae` — 산출물 기본 묶음이 갈린다 (`requirements.md` 4.2) |
-| `ldong_code` | varchar(5) | 관할 지역 — **법정동 시군구 5자리** (`46720` 곡성군). 로그인 직후 지역 셀렉터 초기값 (TTJ002) |
+| `ldong_code` | varchar(5) | 관할 지역 — **법정동 시군구 5자리** (`12720` 곡성군, 2026-08-18 실측 갱신). 로그인 직후 지역 셀렉터 **초기값일 뿐 제약 아님** — `REGION`은 공용 데이터라 `GET /api/regions`로 아무 지역이나 고를 수 있다 (TTJ002) |
 | `status` | enum | `active` `suspended` |
 | `created_at` | timestamptz | |
 
@@ -176,7 +176,7 @@ TTJ009, TTJ021.
 |---|---|---|
 | `center_place_id` / `related_place_id` | FK | |
 | `rank` | int | 연관 순위 |
-| `relation_type` | enum | `관광` `음식` `숙박` |
+| `relation_type` | enum | `관광지` `음식` `숙박` — A5 `rlteCtgryLclsNm` 실측값 [확정 2026-08-17]. `관광` 아님 |
 
 ### PLACE_MEDIA — 사진·다국어
 TTJ011, TTJ055, TTJ056.
@@ -206,7 +206,7 @@ TTJ006~008, TTJ015. 원본과 파생을 한 테이블에 `metric_type`으로 구
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
 | `id` / `region_id` / `fetch_log_id` | PK / FK | |
-| `metric_type` | enum | `visitor_count` `demand` `demand_intensity` `diversity` `concentration_30d` / 파생: `visitor_change_rate` `demand_score` `diversity_gap` `concentration_risk` `theme_fit` |
+| `metric_type` | enum | `visitor_count`(A2) `concentration_30d`(A3, P3) / A13~A15 원본은 `"11"`~`"33"` 7종 코드값 그대로(**`demand`·`demand_intensity`·`diversity`라는 이름은 아직 안 씀** — A13이 11·12, A14가 21·22, A15가 31·32·33 두세 개 값을 각각 내놓아서, 하나로 합치기 전엔 저 이름을 붙일 근거가 없다. 합치는 건 TTJ015 몫) / 파생(TTJ015 산출): `visitor_change_rate` `demand_score` `diversity_gap` `concentration_risk` `theme_fit` |
 | `base_date` | date | 예측 기준일 (집중률용) |
 | `target_date` | date | 예측 대상일 — 기준일≠대상일 구분 저장 (TTJ008) |
 | `value` | numeric | |
