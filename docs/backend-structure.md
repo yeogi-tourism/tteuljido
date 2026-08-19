@@ -34,9 +34,10 @@ apps/api/
 │   │   └── collect_concentration.py  # A3 — 30일 집중률 예측
 │   │
 │   ├── places/                    # 팀원1 — 장소 수집 (TTJ009~011,013)
-│   │   ├── models.py              # PLACE, PLACE_HUB, PLACE_RELATION
+│   │   ├── models.py              # PLACE, PLACE_HUB, PLACE_RELATION, PLACE_THEME
 │   │   ├── naming.py              # 명칭 정규화 — A1↔A4·A5 는 ID 가 조인되지 않는다
-│   │   └── collect_places.py      # A1·A4·A5
+│   │   ├── collect_places.py      # A1·A4·A5
+│   │   └── collect_themes.py      # A6·A7·A8·A11·A16 — 테마 태그
 │   │
 │   ├── trends/                    # 팀원1 — 대시보드/비교지역 (TTJ017,018)
 │   │   ├── router.py

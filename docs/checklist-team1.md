@@ -61,21 +61,27 @@
 | 영역 | 상태 |
 |---|---|
 | 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
-| 백엔드 (`apps/api`) | **P1·P1-A·P2 완료, P3 진행 중(TTJ006~009/6).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics`·`places` 동작. `shared/llm/`도 완료(아래 LLM 행). 도메인 라우터(`trends`·`opportunities`·`proposals`·`documents`)는 아직 빈 파일 |
-| DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 6개 적용됨(`organization`·`app_user`·`region`·`region_alias`·`api_fetch_log`·`metric_snapshot`·**`place`·`place_hub`·`place_relation`**). `PLACE_THEME`·`PLACE_MEDIA`(TTJ010~011)는 아직 없음 |
-| REGION | **269개 시군구 실시간 시드 완료** (2026-08-18, `ldongCode2` API). 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 걸 이때 발견 — 곡성 데모 코드 `46720`→`12720` |
-| 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집: A2·A13~A15·A3·A1·A4·A5 완료(TTJ006~009), A6~A12·A16 남음(TTJ010~011)** |
+| 백엔드 (`apps/api`) | **P1·P1-A·P2 완료, P3 진행 중(TTJ006~010/6).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics`·`places` 동작. `shared/llm/`도 완료(아래 LLM 행). 도메인 라우터(`trends`·`opportunities`·`proposals`·`documents`)는 아직 빈 파일 |
+| DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 7개 적용됨(`organization`·`app_user`·`region`·`region_alias`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·**`place_theme`**). `PLACE_MEDIA`(TTJ011)는 아직 없음 |
+| REGION | **269개 시군구 실시간 시드 완료** (2026-08-18, `ldongCode2` API). 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 걸 이때 발견 — 곡성 데모 코드 `46720`→`12720`. **별칭에 시도 17종 약칭 추가**(2026-08-19, A8이 약칭만 쓰기 때문 — TTJ010) |
+| 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집: A2·A13~A15·A3·A1·A4·A5·A6·A7·A8·A11·A16 완료(TTJ006~010), A9·A10·A12 남음(TTJ011)** |
 | LLM | **Google Gemini 확정, 완료** (2026-08-18). `shared/llm/`(base·factory·mock·gemini provider) + 실키 스모크 테스트 성공. `LLM_PROVIDER=mock`이 기본값이라 팀원2는 키 없이도 개발 가능 |
 
 담당 항목 수: **팀원1 단독 31개** · 두 사람 공동 7개(TTJ001, 024, 031, 047, 058, 064, 066) · 팀원2 단독 29개.
 
-**다음 세션이 바로 이어갈 것**: TTJ010(테마 관광정보 A6·A7·A8·A11·A16) — `PLACE_THEME` 테이블 신규 필요.
-`PLACE`가 생겼으니 A6~A16의 `contentId`를 그대로 붙일 수 있다(A1과 같은 체계) — A7·A8만 이름 문자열이라
-`REGION_ALIAS` 경유다.
+**다음 세션이 바로 이어갈 것**: **TTJ011**(사진·다국어 A9·A10·A12) — `PLACE_MEDIA` 테이블 신규 필요.
+TTJ010에서 얻은 교훈을 그대로 적용할 것: **`contentId`가 있다고 A1과 같은 체계라고 가정하지 말 것**
+(A7이 그랬다). A10은 같은 체계로 확인돼 있고, **A9는 `contentId`가 아예 없다**(문자열 매칭뿐).
+`PLACE_THEME`을 그대로 본뜨면 된다 — 출처(`source_api`) 필수 + FK nullable + 원본 식별자·명칭 보존.
 
-`.env`에 사람이 직접 손봐야 할 것 둘 남음 (2026-08-18 TTJ009 실행 중에도 `46720` 스킵 경고로 재확인됨) —
-`COLLECT_TARGET_REGIONS`를 옛 곡성 코드(`46720`)에서 `51110,12720`로, `.env.example`에
-`LLM_*`·`COLLECT_TARGET_REGIONS` 항목 추가(Claude가 `.env*` 파일 쓰기 권한이 막혀 있어 대신 못 함).
+로컬 `apps/api/.env`의 `COLLECT_TARGET_REGIONS`는 **2026-08-19 사람이 직접 `51110,12720`으로 정정 완료.**
+TTJ010 실행 중(2026-08-19)에는 아직 옛 곡성 코드(`46720`)로 남아 있어 스킵 경고가 떴고,
+`--regions 51110,12720`으로 우회해 곡성까지 수집했다 — 이 항목은 끝났다.
+`.env.example`(git 추적)은 2026-08-18 커밋 `4dfe46d`에서 이미 정정돼 있다.
+
+별개로 `docs/frontend-progress.md`(다른 세션이 2026-08-18 커밋 `d6c5629`에서 기록)에 따르면
+**프론트 지도·mock이 광주·전남 통합(코드 `12`)을 반영 못 해** 곡성 등 27개 시군구 카드가
+지도에 안 뜨는 문제가 있다. 수정은 아직 안 됐다 — TTJ009와 안 겹치려고 기록만 해둔 상태.
 
 ---
 
@@ -136,7 +142,7 @@
 | 넘기는 것 | 언제 | 없으면 팀원2가 막히는 것 |
 |---|---|---|
 | ~~**`rag/evidence.py` 함수 시그니처**~~ **→ 2026-08-16 완료** | — | ~~TTJ037~040~~ **해제됨.** `build_evidence_package()` + 같은 타입의 `build_mock_evidence_package()` 제공. 팀원2는 지금 바로 착수 가능 |
-| ~~`PLACE` 스키마~~ **→ 2026-08-18 완료** (`app/places/models.py`, 실데이터 435건) / `PLACE_THEME` 스키마 | P3 (TTJ010) | TTJ038, 045, 047 — `PLACE` 쪽은 해제됨 |
+| ~~`PLACE` 스키마~~ **→ 2026-08-18 완료** (실데이터 435건) / ~~`PLACE_THEME` 스키마~~ **→ 2026-08-19 완료** (`app/places/models.py`, 실데이터 3,626행 · 5테마) | ~~P3 (TTJ010)~~ | TTJ038, 045, 047 — **둘 다 해제됨** |
 | 근거 패키지 실데이터 | P6 완료 시 | TTJ037~040 실측 (그전까지는 mock) |
 | `POST /api/opportunities/{id}/to-proposal` 응답 | P5 | TTJ024 |
 | 사진·다국어 매칭 (TTJ055, 056) | P7 | TTJ053-1, 054의 이미지·다국어 |
@@ -341,9 +347,32 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
         `arrange=A`(제목순) 고정으로 페이지 간 정렬이 흔들리지 않게 한다
       - A1의 15(축제)·25(여행코스)·38(쇼핑)은 `PLACE.category` enum에 대응값이 없어 **미적재**
         (춘천 83건·곡성 6건). 버린 게 아니라 `API_FETCH_LOG.raw_response`에 원본이 남는다
-- [ ] **TTJ010 · 테마 관광정보 수집** (A6·A7·A8·A11·**A16**) — `PLACE_THEME`. 완료 기준: 모든 테마 태그가 최소 1개 출처와 연결됨
-      - A11 웰니스는 **`langDivCd`가 필수**다 (빠뜨리면 400)
-      - A7·A8은 지역이 **이름 문자열**뿐 → `REGION_ALIAS` 경유
+- [x] **TTJ010 · 테마 관광정보 수집** (A6·A7·A8·A11·**A16**) — `PLACE_THEME`. **완료 2026-08-19.**
+      `app/places/models.py::PlaceTheme` · `app/places/collect_themes.py`
+      (마이그레이션 `20260819_0346_place_theme_table.py`). 완료 기준(모든 테마 태그가 최소
+      1개 출처와 연결됨) — 스크립트 말미의 자동 점검으로 확인: 무장애 148(A6) · 캠핑 3,090(A7) ·
+      걷기 144(A8) · 웰니스 169(A11) · 반려동물 75(A16), **출처 없는 행 0**
+      - ⚠️ **실측: 다섯을 한 덩어리로 다루면 안 된다. 장소 식별 방식이 정반대인 두 부류다.**
+        A6·A11·A16은 A1과 **같은 `contentId`**라 명칭 매칭이 아예 필요 없고(춘천 A6 112/126 ·
+        곡성 21/22 · A16 22/75), **못 붙은 행은 전부 `PLACE`가 안 담는 관광타입(38 쇼핑)과
+        정확히 일치**한다 — TTJ009의 25% 상한 문제가 재현되지 않는다
+      - ⚠️ **실측: A7의 `contentId`는 이름만 같고 A1과 겹치지 않는다** (고캠핑 자체 일련번호,
+        3,090건 전량 미매칭). 이전 세션이 남긴 힌트("A6~A16의 contentId를 그대로 붙일 수 있다")가
+        **A7에서만 틀렸다** — 필드명이 같다고 조인하면 오류 없이 0건이 된다
+      - ⚠️ **실측: A8 `sigun`은 2글자 약칭이라(`강원 고성군`) 별칭 없이 144개 전부 실패(0/144).**
+        A7 `doNm`은 구·신 명칭이 **한 데이터셋에 혼재**한다(춘천 `강원도` 35 + `강원특별자치도` 14).
+        `app/regions/seed.py`에 시도 17종 약칭을 추가해 A8 **144/144** · A7 **3,049/3,090**.
+        별칭만 다시 심으려면 `python -m app.regions.seed --aliases-only`(API 호출 없음)
+      - ⚠️ **실측: A11 `langDivCd`를 빼면 400이 아니라 조용히 0건이다** — 이 체크리스트와
+        `external-api-spec.md`에 "빠뜨리면 400"으로 적혀 있던 것을 정정했다. A13 `{지표}IxCd`와
+        같은 함정. `wellnessThemaCd`는 매뉴얼에 값 목록이 **있고** 7종 전부 실응답에 나온다
+        (`EX050100`~`EX050700`) — 포털 소개문("힐링·명상·뷰티·스파·자연치유·푸드·스테이")과 다르다
+      - ⚠️ **A7·A8·A11은 `COLLECT_TARGET_REGIONS`를 무시하고 전국을 적재한다.** 셋 다 지역
+        파라미터가 없어 전국을 받아 거르는 구조라 버려도 호출 수가 같고, **춘천·곡성엔 두루누비
+        코스가 0건**이라 대상 지역만 저장하면 `걷기` 테마가 한 행도 안 생긴다(완료 기준 미달)
+      - A16은 **곡성 0건**이고 춘천도 75건 중 53건이 쇼핑(38)이다. `detailPetTour2`(동반 조건)는
+        장소당 1콜이라 기본 비활성 — 필요할 때 `--pet-detail`
+      - A8 코스는 144건·전부 걷기길이고(포털의 "284코스"와 다름) **좌표가 없다**(GPX 경로만)
 - [ ] **TTJ011 · 사진·다국어 정보 수집** (A9·A10·A12) — `PLACE_MEDIA`. 언어·촬영장소·키워드 메타데이터 포함
       - A9에는 **`contentId`가 없다.** `galPhotographyLocation`·`galSearchKeyword` 문자열 매칭뿐 →
         TTJ055 "관련성 미확인 사진 자동 선택 금지"가 구조적 필연이 된다

@@ -31,11 +31,12 @@ erDiagram
     REGION ||--o{ PLACE : "속함"
     REGION ||--o{ PLACE_HUB : "중심 관광지 순위"
     REGION ||--o{ PLACE_RELATION : "연관 조회 지역"
+    REGION |o--o{ PLACE_THEME : "테마 태그 지역"
     REGION ||--o{ METRIC_SNAPSHOT : "측정 대상"
     REGION ||--o{ OPPORTUNITY_CARD : "대상 지역"
     REGION ||--o{ PROPOSAL : "대상 지역"
 
-    PLACE ||--o{ PLACE_THEME : "태그"
+    PLACE |o--o{ PLACE_THEME : "테마 태그 (A7·A8은 장소가 없어 NULL)"
     PLACE ||--o{ PLACE_CHUNK : "청킹"
     PLACE |o--o{ PLACE_RELATION : "중심-연관 (매칭된 것만)"
     PLACE |o--o{ PLACE_HUB : "중심 순위 (매칭된 것만)"
@@ -140,13 +141,20 @@ TTJ002, TTJ012. **법정동 코드 그대로 사용, 자체 코드 안 만듦.**
 > `areaCd = ldong_code[:2]` · `signguCd = ldong_code` (지표 계열)
 
 ### REGION_ALIAS — 지역 표기 별칭
-TTJ012. API마다 다른 표기("강원도"/"강원특별자치도")를 하나로 흡수.
+TTJ012. API마다 다른 표기("강원도"/"강원특별자치도"/"강원")를 하나로 흡수.
 
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
 | `id` / `region_id` | PK / FK | |
 | `alias` | varchar | 원본 표기 |
-| `source_api` | varchar | 어느 API에서 온 표기인지 |
+| `source_api` | varchar | 어느 API에서 온 표기인지 (`A7`/`A8`) |
+
+> **별칭에 구·신 명칭만 넣으면 A8이 통째로 안 붙는다** [실측 2026-08-19, TTJ010].
+> A8 `sigun`은 **2글자 약칭**(`강원 고성군`)이라 144개 코스 전부 매칭 실패였고, A7 `doNm`은
+> 구·신이 **한 데이터셋에 혼재**한다(춘천 캠핑장 `강원도` 35 + `강원특별자치도` 14).
+> 시도 17종의 약칭을 추가해 A8 144/144 · A7 3,049/3,090이 됐다. 광주·전남 통합 때문에
+> `광주`·`광주광역시`·`전남`·`전라남도`가 모두 `전남광주통합특별시`로 모인다 —
+> 매칭은 시도+시군구명을 함께 보므로 오매칭은 나지 않는다.
 
 ### PLACE — 관광지 마스터
 TTJ009~011, TTJ013. `content_id`가 중복 제거 1순위 기준. **A1(국문 관광정보) 전용이다** — 아래 참고.
@@ -193,14 +201,39 @@ TTJ009, TTJ021. **2026-08-18 신설.** `baseYm` 기준 그 시군구의 중심 �
 > 관계가 통째로 사라진다 (`external-api-spec.md` A4·A5 실측 절).
 
 ### PLACE_THEME — 장소 테마 태그
-TTJ010, TTJ028. 장소:테마 = 다:다.
+TTJ010, TTJ028. 장소:테마 = 다:다. **구현 완료 2026-08-19** (`app/places/models.py::PlaceTheme`,
+마이그레이션 `20260819_0346_place_theme_table.py`).
 
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
-| `place_id` | FK | |
+| `id` / `fetch_log_id` | PK / FK | |
+| `region_id` | FK **null 허용** | A7의 `sigunguNm` 결손 41/3,090 (세종 읍면동 표기 포함) |
+| `place_id` | FK **null 허용** | A6·A11·A16은 `contentId` 직결, **A7·A8은 항상 NULL** (아래) |
 | `theme` | enum | `웰니스` `반려동물` `무장애` `걷기` `캠핑` |
-| `source_api` | varchar | **테마마다 출처 필수** — 미확인 테마는 행 자체를 만들지 않음 (TTJ020, 038) |
-| `verified` | bool | false면 상품 생성에 사용 금지 |
+| `source_api` | varchar(4) | `A6`/`A7`/`A8`/`A11`/`A16`. **테마마다 출처 필수** — 미확인 테마는 행 자체를 만들지 않음 (TTJ020, 038) |
+| `source_content_id` | varchar(40) | A6·A11·A16=`contentId` · A7=고캠핑 자체 ID · A8=`crsIdx`(코스) |
+| `source_name` / `source_name_normalized` | varchar(200) | A7·A8은 `PLACE`가 없으므로 **이 이름이 정본**이다 |
+| `source_area_name` / `source_sigungu_name` | varchar(50) null | A7·A8의 원본 지역 표기 (매칭 실패해도 보존) |
+| `sub_theme_code` / `sub_theme_name` | varchar null | A11 `wellnessThemaCd`(EX0501~0507) · A8 `brdDiv`(DNWW/DNBW) · A7 업종 · A16 `acmpyTypeCd` |
+| `detail` | JSONB null | 출처별 고유 속성(A7 업종·입지·반려동물출입, A8 거리·난이도·GPX, A16 동반 조건). 컬럼으로 펴면 다섯 출처의 합집합이 되어 대부분 NULL이 된다 |
+| `lat` / `lng` | numeric null | **A8은 좌표를 주지 않는다**(GPX 경로만) |
+| `verified` | bool | false면 상품 생성에 사용 금지. **지금은 전부 true** — 추론 태깅 경로가 없다 |
+
+유니크: `(theme, source_api, source_content_id)` — 같은 장소가 여러 테마를 가질 수 있어
+장소가 아니라 (테마, 출처, 출처 식별자)로 잡는다 (실측: 춘천 남이섬·강아지숲 등이 `무장애`+`반려동물`).
+
+> **`place_id`가 nullable인 이유가 `PLACE_RELATION`과 다르다** [실측 2026-08-19].
+> A4·A5는 명칭 매칭률 25%가 상한이라 nullable이었지만, **A6·A11·A16은 A1과 같은
+> `contentId`라 명칭 매칭 자체가 필요 없다.** 못 붙는 행은 전부 `PLACE`가 애초에 안 담는
+> 관광타입이다 — 춘천 A6 미매칭 14건 = `contenttypeid=38`(쇼핑) 14건과 정확히 일치.
+> 반면 **A7은 같은 이름의 `contentId`를 주지만 A1과 겹치지 않는 별도 ID 공간**이고
+> (3,090건 전량 미매칭) **A8은 장소가 아니라 코스**라, 이 둘은 구조적으로 영원히 NULL이다.
+> 그래서 A7·A8 행은 `source_name`·`lat`/`lng`·`detail`만으로 스스로 완결되게 저장한다.
+
+> **A7·A8·A11은 `COLLECT_TARGET_REGIONS`를 무시하고 전국을 적재한다.** 셋 다 지역
+> 파라미터가 없어 전국을 받아 거르는 구조라 **버려도 호출 수가 같고**, 총량도 작다
+> (3,090 / 144 / 169). 결정적인 이유는 따로 있다 — **춘천·곡성엔 두루누비 코스가 0건**이라
+> 대상 지역만 저장하면 `걷기` 테마가 한 행도 안 생겨 TTJ010 완료 기준을 못 맞춘다.
 
 ### PLACE_RELATION — 중심·연관 관광지 (A5)
 TTJ009, TTJ021. **방향이 있다** — `center` → `related`이고 역은 성립하지 않는다.

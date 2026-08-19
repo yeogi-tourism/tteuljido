@@ -1,6 +1,7 @@
-"""장소 마스터·중심·연관 (`PLACE` · `PLACE_HUB` · `PLACE_RELATION`, TTJ009) —
+"""장소 마스터·중심·연관·테마
+(`PLACE` · `PLACE_HUB` · `PLACE_RELATION`, TTJ009 / `PLACE_THEME`, TTJ010) —
 
-`data-model.md` PLACE / PLACE_RELATION 장.
+`data-model.md` PLACE / PLACE_THEME / PLACE_RELATION 장.
 
 **세 테이블로 나눈 이유 — 실측 근거가 있다 (2026-08-18).**
 
@@ -49,6 +50,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     ForeignKey,
     Index,
@@ -252,3 +254,99 @@ class PlaceRelation(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class PlaceTheme(Base):
+    """테마 태그 1건 (`PLACE_THEME`, TTJ010 · TTJ020 · TTJ028).
+
+    출처는 다섯 API 다 — A6 무장애 · A7 캠핑 · A8 걷기 · A11 웰니스 · A16 반려동물.
+    **테마를 우리가 판정하지 않는다.** 그 서비스에 실렸다는 사실 자체가 태그의 근거이고,
+    `source_api` 없이 만들어지는 행은 없다. LLM 이 "여기는 웰니스 느낌"이라고 붙이는
+    경로는 존재하지 않는다 (`external-api-spec.md` A6~A16 절).
+
+    **`place_id` 가 nullable 인 이유는 `PLACE_RELATION` 과 다르다 [실측 2026-08-19].**
+    A4·A5 는 매칭률 25% 가 상한이었지만, 여기는 출처가 두 부류로 갈린다:
+
+    | 출처 | 장소 식별자 | PLACE 매칭 (춘천·곡성 실측) |
+    |---|---|---|
+    | A6 무장애 | A1 과 **같은** `contentid` | 112/126 · 21/22 |
+    | A11 웰니스 | 〃 (`contentId`) | 3/3 (춘천) |
+    | A16 반려동물 | 〃 (`contentid`) | 22/75 |
+    | A7 고캠핑 | **다른 ID 공간** (`contentId` 최대 102326) | **0/3,090** |
+    | A8 두루누비 | 없음 (`crsIdx` 는 코스 ID) | 구조적으로 0 |
+
+    **A6·A11·A16 의 미매칭은 전부 `PLACE` 가 애초에 안 담는 관광타입이다.** 춘천 A6
+    126건 중 못 붙은 14건 = `contenttypeid=38`(쇼핑) 14건과 정확히 일치하고, A16 은
+    75건 중 53건이 쇼핑이다(`collect_places.py` 설계 결정 3에서 12·14·28·32·39 만
+    적재). 즉 **명칭 매칭이 필요 없고 매칭률 손실도 없다** — `contentId` 직결이다.
+
+    반대로 **A7·A8 은 어떤 수를 써도 `PLACE` 에 못 붙는다.** A7 의 `contentId` 는
+    고캠핑 자체 일련번호라 A1 과 겹치지 않고(실측 3,090건 전량 미매칭), A8 은 장소가
+    아니라 코스다. 그래서 이 두 출처의 행은 `place_id` 가 **항상 NULL** 이고, 대신
+    `source_name`·`lat`/`lng`·`detail` 로 그 자체가 하나의 장소·코스 정보가 되게 한다.
+
+    `region_id` 도 nullable 이다 — A7 은 `sigunguNm` 이 빈 값인 행이 41/3,090 있고
+    (세종의 읍면동 표기 포함), 이들은 지역을 특정할 수 없다. 버리지 않고 원본 표기
+    (`source_area_name`·`source_sigungu_name`)를 남긴다.
+    """
+
+    __tablename__ = "place_theme"
+    __table_args__ = (
+        # 같은 장소가 여러 테마를 가질 수 있다(무장애이면서 반려동물 동반 가능).
+        # 그래서 유니크는 장소가 아니라 **(테마, 출처, 출처 식별자)** 다.
+        UniqueConstraint(
+            "theme", "source_api", "source_content_id",
+            name="uq_place_theme_theme_source_content",
+        ),
+        Index("ix_place_theme_theme_verified", "theme", "verified"),  # TTJ028 메타 필터
+        Index("ix_place_theme_region_theme", "region_id", "theme"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    # A7 의 지역 표기 결손(41/3,090) 때문에 nullable. 원본 표기는 아래에 남는다
+    region_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("region.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    place_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("place.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    fetch_log_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("api_fetch_log.id", ondelete="RESTRICT")
+    )
+
+    theme: Mapped[str] = mapped_column(String(10))       # 무장애 | 캠핑 | 걷기 | 웰니스 | 반려동물
+    source_api: Mapped[str] = mapped_column(String(4))   # A6 | A7 | A8 | A11 | A16
+    # A6·A11·A16 = contentId(A1 체계) · A7 = 고캠핑 자체 ID · A8 = crsIdx(코스 ID)
+    source_content_id: Mapped[str] = mapped_column(String(40))
+
+    source_name: Mapped[str] = mapped_column(String(200))
+    source_name_normalized: Mapped[str] = mapped_column(String(200))
+
+    # A7·A8 처럼 지역이 이름 문자열로만 오는 출처의 원본 표기 (매칭 실패해도 보존)
+    source_area_name: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    source_sigungu_name: Mapped[str | None] = mapped_column(String(50), nullable=True)
+
+    # 테마 안의 하위 구분. A11 `wellnessThemaCd`(EX0501~0507) · A8 `brdDiv`(DNWW/DNBW) ·
+    # A16 `acmpyTypeCd`(동반 가능 범위) 처럼 출처마다 다른 축이라 코드·이름을 둘 다 둔다
+    sub_theme_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    sub_theme_name: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
+    # 출처별 고유 속성(A7 업종·입지, A8 거리·난이도, A16 동반 조건 등). 컬럼으로 펴면
+    # 다섯 출처의 합집합이 되어 대부분 NULL 인 표가 된다 — 조회 축이 아닌 값은 여기 둔다
+    detail: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+
+    lat: Mapped[Decimal | None] = mapped_column(Numeric(12, 8), nullable=True)
+    lng: Mapped[Decimal | None] = mapped_column(Numeric(12, 8), nullable=True)
+
+    # 공공API 출처가 있는 행만 만들므로 지금은 전부 true 다. false 를 넣는 경로는
+    # 아직 없고(추론 태깅을 안 한다), 컬럼은 TTJ038 이 그 구분을 요구해서 둔다
+    verified: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+
+    last_fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    place: Mapped["Place | None"] = relationship()
