@@ -20,6 +20,24 @@ apps/api/
 │   │   ├── router.py              # /api/auth/*, /api/org/*
 │   │   └── schema.py
 │   │
+│   ├── regions/                   # 팀원1 — 지역 마스터 (TTJ002,012)
+│   │   ├── models.py              # REGION, REGION_ALIAS
+│   │   ├── seed.py                # ldongCode2 실시간 호출 시드 (xlsx 파싱 아님)
+│   │   ├── router.py              # GET /api/regions
+│   │   ├── service.py
+│   │   └── schema.py
+│   │
+│   ├── metrics/                   # 팀원1 — 지표 수집 (TTJ006~008)
+│   │   ├── models.py              # METRIC_SNAPSHOT
+│   │   ├── collect_visitor.py     # A2  — 지역별 방문자 수
+│   │   ├── collect_demand.py      # A13·A14·A15 — 수요·강도·다양성
+│   │   └── collect_concentration.py  # A3 — 30일 집중률 예측
+│   │
+│   ├── places/                    # 팀원1 — 장소 수집 (TTJ009~011,013)
+│   │   ├── models.py              # PLACE, PLACE_HUB, PLACE_RELATION
+│   │   ├── naming.py              # 명칭 정규화 — A1↔A4·A5 는 ID 가 조인되지 않는다
+│   │   └── collect_places.py      # A1·A4·A5
+│   │
 │   ├── trends/                    # 팀원1 — 대시보드/비교지역 (TTJ017,018)
 │   │   ├── router.py
 │   │   ├── service.py
@@ -69,6 +87,10 @@ apps/api/
 - **도메인 최상위 분리 = 담당자별 폴더 소유.** 팀원1은 `trends/`, `opportunities/`, `rag/`, 팀원2는 `proposals/`, `documents/`만 건드림. "두 명이 따로 개발"이라는 팀 구조에 맞춰 git 충돌을 코드 레벨에서 줄이는 게 목적.
 - **`rag/`는 독립 모듈.** 팀원1이 만들고 팀원2가 쓰지만 어느 한쪽 소유로 보기엔 비중이 큼(TTJ026~033, 6개 항목). `evidence.py`가 두 사람 사이 계약 지점 — 팀원2는 이 파일 함수 시그니처만 알면 내부 구현(임베딩·벡터DB)은 몰라도 됨.
 - **`auth/`는 도메인이자 횡단 관심사.** 엔드포인트가 있으니 도메인 폴더로 두되, `deps.py`의 `CurrentUser`·`CurrentAdmin`은 전 도메인이 쓴다. **팀원2는 `deps.py`만 알면 되고 나머지 파일은 안 봐도 된다** — `rag/evidence.py`와 같은 구조다.
+- **수집 모듈(`regions/`·`metrics/`·`places/`)은 라우터가 없어도 도메인 폴더다** *(2026-08-18 추가 — 실제 구현을 문서에 반영)*.
+  공공API 적재는 화면이 아니라 **테이블 단위**로 나뉘고, `collect_*.py`는 `python -m app.{도메인}.collect_*`로
+  돌리는 배치 진입점이다. `shared/`에 두지 않는 이유는 도메인 지식(지표 해석·명칭 매칭 규칙)이 들어 있기 때문이다 —
+  `shared/`엔 호출기(`tour_api.py`)와 로그 어댑터(`fetch_log.py`)까지만 둔다.
 - **`repository.py` 없음.** 도메인별 `models.py`에 SQLAlchemy 모델을 두고 `service.py`가 직접 조회한다. 저장소 계층을 한 겹 더 두면 이 규모에서는 코드만 늘어난다. `shared/db.py`가 세션·엔진을 준다 (2026-08-14 확정).
 - **`shared/`엔 진짜 범용 것만.** 공공API 클라이언트, LLM 추상화, 공통 Evidence 스키마, 예외. 도메인 로직은 못 들어옴 — 여기 도메인 로직이 섞이기 시작하면 잘못된 신호.
 - **폴더명 = `docs/api-contract.md` 섹션명과 1:1.** `/api/trends` ↔ `trends/`, `/api/proposals` ↔ `proposals/` — 문서와 코드가 어긋나지 않게.

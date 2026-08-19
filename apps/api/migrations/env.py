@@ -18,6 +18,7 @@ from app.auth import models as _auth_models  # noqa: F401
 from app.regions import models as _regions_models  # noqa: F401
 from app.shared import fetch_log as _fetch_log_models  # noqa: F401
 from app.metrics import models as _metrics_models  # noqa: F401
+from app.places import models as _places_models  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)

@@ -61,18 +61,21 @@
 | 영역 | 상태 |
 |---|---|
 | 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
-| 백엔드 (`apps/api`) | **P1·P1-A·P2 완료, P3 진행 중(TTJ006~008/6).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics` 동작. `shared/llm/`도 완료(아래 LLM 행). 도메인 라우터(`trends`·`opportunities`·`proposals`·`documents`)는 아직 빈 파일 |
-| DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 5개 적용됨(`organization`·`app_user`·`region`·`region_alias`·`api_fetch_log`·`metric_snapshot`). `PLACE`류(TTJ009~)는 아직 없음 |
+| 백엔드 (`apps/api`) | **P1·P1-A·P2 완료, P3 진행 중(TTJ006~009/6).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics`·`places` 동작. `shared/llm/`도 완료(아래 LLM 행). 도메인 라우터(`trends`·`opportunities`·`proposals`·`documents`)는 아직 빈 파일 |
+| DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 6개 적용됨(`organization`·`app_user`·`region`·`region_alias`·`api_fetch_log`·`metric_snapshot`·**`place`·`place_hub`·`place_relation`**). `PLACE_THEME`·`PLACE_MEDIA`(TTJ010~011)는 아직 없음 |
 | REGION | **269개 시군구 실시간 시드 완료** (2026-08-18, `ldongCode2` API). 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 걸 이때 발견 — 곡성 데모 코드 `46720`→`12720` |
-| 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집 시작: A2·A13~A15·A3 완료(TTJ006~008), A1·A4~A12·A16 남음(TTJ009~011)** |
+| 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집: A2·A13~A15·A3·A1·A4·A5 완료(TTJ006~009), A6~A12·A16 남음(TTJ010~011)** |
 | LLM | **Google Gemini 확정, 완료** (2026-08-18). `shared/llm/`(base·factory·mock·gemini provider) + 실키 스모크 테스트 성공. `LLM_PROVIDER=mock`이 기본값이라 팀원2는 키 없이도 개발 가능 |
 
 담당 항목 수: **팀원1 단독 31개** · 두 사람 공동 7개(TTJ001, 024, 031, 047, 058, 064, 066) · 팀원2 단독 29개.
 
-**다음 세션이 바로 이어갈 것**: TTJ009(A1·A4·A5 중심·연관 관광지) — `PLACE`·`PLACE_RELATION` 테이블 신규 필요.
-`.env`에 사람이 직접 손봐야 할 것 둘 남음 — `COLLECT_TARGET_REGIONS`를 옛 곡성 코드(`46720`)에서
-`51110,12720`로, `.env.example`에 `LLM_*`·`COLLECT_TARGET_REGIONS` 항목 추가(Claude가 `.env*` 파일
-쓰기 권한이 막혀 있어 대신 못 함).
+**다음 세션이 바로 이어갈 것**: TTJ010(테마 관광정보 A6·A7·A8·A11·A16) — `PLACE_THEME` 테이블 신규 필요.
+`PLACE`가 생겼으니 A6~A16의 `contentId`를 그대로 붙일 수 있다(A1과 같은 체계) — A7·A8만 이름 문자열이라
+`REGION_ALIAS` 경유다.
+
+`.env`에 사람이 직접 손봐야 할 것 둘 남음 (2026-08-18 TTJ009 실행 중에도 `46720` 스킵 경고로 재확인됨) —
+`COLLECT_TARGET_REGIONS`를 옛 곡성 코드(`46720`)에서 `51110,12720`로, `.env.example`에
+`LLM_*`·`COLLECT_TARGET_REGIONS` 항목 추가(Claude가 `.env*` 파일 쓰기 권한이 막혀 있어 대신 못 함).
 
 ---
 
@@ -133,7 +136,7 @@
 | 넘기는 것 | 언제 | 없으면 팀원2가 막히는 것 |
 |---|---|---|
 | ~~**`rag/evidence.py` 함수 시그니처**~~ **→ 2026-08-16 완료** | — | ~~TTJ037~040~~ **해제됨.** `build_evidence_package()` + 같은 타입의 `build_mock_evidence_package()` 제공. 팀원2는 지금 바로 착수 가능 |
-| `PLACE` / `PLACE_THEME` 스키마 | P2~P3 | TTJ038, 045, 047 |
+| ~~`PLACE` 스키마~~ **→ 2026-08-18 완료** (`app/places/models.py`, 실데이터 435건) / `PLACE_THEME` 스키마 | P3 (TTJ010) | TTJ038, 045, 047 — `PLACE` 쪽은 해제됨 |
 | 근거 패키지 실데이터 | P6 완료 시 | TTJ037~040 실측 (그전까지는 mock) |
 | `POST /api/opportunities/{id}/to-proposal` 응답 | P5 | TTJ024 |
 | 사진·다국어 매칭 (TTJ055, 056) | P7 | TTJ053-1, 054의 이미지·다국어 |
@@ -311,10 +314,33 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
       - `.env`의 `COLLECT_TARGET_REGIONS`가 옛 곡성 코드(`46720`)로 남아있던 걸 발견 — 실행 중 값이
         `REGION`에 없어 자동으로 건너뛰어짐(에러 아님). `51110,12720`로 갱신 필요(사용자 조치)
       - ⚠️ 한도의 절반을 먹는 유일한 API → **`COLLECT_TARGET_REGIONS` 제한이 필수**
-- [ ] **TTJ009 · 중심·연관 관광지 수집** (A1·A4·A5) — `PLACE`, `PLACE_RELATION`. 유형·순위 보존. 완료 기준: 중심 관광지에서 연관 후보 역추적 가능
-      - **A5는 시군구 1콜로 그 지역 연관관계 전체를 준다** (원주시 800행). 관광지마다 부르지 말 것
+- [x] **TTJ009 · 중심·연관 관광지 수집** (A1·A4·A5) — `PLACE`, **`PLACE_HUB`**, `PLACE_RELATION`. **완료 2026-08-18.**
+      `app/places/{models,naming,collect_places}.py` (마이그레이션 `20260818_0841_place_place_hub_place_relation_tables.py`).
+      춘천(`51110`)·곡성(`12720`) 실호출 검증: PLACE 435 · PLACE_HUB 100 · PLACE_RELATION 1,566행.
+      완료 기준(중심 관광지에서 연관 후보 역추적) — DB 직접 조회로 확인
+      (`place_relation` → `center_place_id`/`center_tats_cd` 양방향, 순위·유형·연관 지역 함께 반환)
+      - **A5는 시군구 1콜로 그 지역 연관관계 전체를 준다** (춘천 1,398행). 관광지마다 부르지 말 것.
+        A4도 1콜(100행) — 둘 다 `numOfRows`만 키우면 페이징이 필요 없다
       - 갱신이 **월 1회(매월 8일)**다 — 배치 주기를 여기 맞춘다
-      - `hubTatsCd`/`tAtsCd`는 32자리 해시로 A1 `contentId`와 **조인되지 않는다** → 명칭 매칭 필요
+      - ⚠️ **실측(2026-08-18): 최신 `baseYm`은 호출 시점의 "전달"이다.** 2026-08-18(갱신일 지난 뒤)에
+        `202608`은 오류 없이 0건, `202607`이 최신. **"이번 달"을 자동 추정하면 매번 빈 응답**을 받는다 —
+        TTJ006·007과 같은 이유로 `--base-ym`을 필수 인자로 받는다
+      - ⚠️ **실측: `rlteRank`는 유형별이 아니라 중심별 통합 순위다.** 포털 설명("관광·음식·숙박별 50위")과
+        다르다 — 중심 하나당 1~50이 유형과 무관하게 유일하다(춘천 1,398행에서 중복 0건)
+      - ⚠️ **실측: 곡성군은 A4가 0건인데 A5는 168행이다.** 소규모 군은 중심 관광지 100위 집계 대상이
+        아니다 — **A4로 중심을 정하면 소규모 지역의 연관 관계가 통째로 사라진다.** 그래서 A4는
+        `PLACE_HUB`로 따로 두고 A5와 합치지 않는다 (춘천에서도 교집합이 25/100뿐)
+      - ⚠️ **실측: 연관 관광지가 타 시군구인 비율이 크다** (춘천 118/1,398, **곡성 101/168 = 60%**).
+        `related_region_id`를 버리면 TTJ021 방문 분산 제안이 지역 경계에 갇힌다
+      - `hubTatsCd`/`tAtsCd`는 32자리 해시로 A1 `contentId`와 **조인되지 않는다** → 명칭 매칭 필요.
+        ⚠️ **실측: 매칭률이 25% 언저리에서 멈춘다**(춘천 연관 93/417, A4 중심 35/100). 정규화를 강화해도
+        +9 수준 — A1(춘천 421건)에 그 장소(동네 식당·카페·터미널)가 애초에 없는 **커버리지 차이**다.
+        그래서 `place_id` 계열 FK는 **nullable**로 두고 원본 코드·명칭을 함께 저장한다.
+        NOT NULL이면 데이터의 3/4가 적재 단계에서 사라진다 (TTJ013에서 매칭이 좋아지면 UPDATE로 채움)
+      - ⚠️ **A1은 페이징이 필요하다** — 시군구별 편차가 크다(곡성 103 / 춘천 421 / **강남구 1,131**).
+        `arrange=A`(제목순) 고정으로 페이지 간 정렬이 흔들리지 않게 한다
+      - A1의 15(축제)·25(여행코스)·38(쇼핑)은 `PLACE.category` enum에 대응값이 없어 **미적재**
+        (춘천 83건·곡성 6건). 버린 게 아니라 `API_FETCH_LOG.raw_response`에 원본이 남는다
 - [ ] **TTJ010 · 테마 관광정보 수집** (A6·A7·A8·A11·**A16**) — `PLACE_THEME`. 완료 기준: 모든 테마 태그가 최소 1개 출처와 연결됨
       - A11 웰니스는 **`langDivCd`가 필수**다 (빠뜨리면 400)
       - A7·A8은 지역이 **이름 문자열**뿐 → `REGION_ALIAS` 경유
@@ -402,7 +428,7 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
 | P1 기반 골격 | 9 | 8 (+1 부분) | TTJ005 |
 | P1-A 계정·권한 | 9 | 9 | TTJ067~071 |
 | P2 지역 마스터 | 5 | 4 (+1 부분) | TTJ002, 012 |
-| P3 공공API 수집 | 6 | 3 | TTJ006~011 |
+| P3 공공API 수집 | 6 | 4 | TTJ006~011 |
 | P4 전처리 | 4 | 0 | TTJ013~016 |
 | P5 선제형 기획 | 8 | 0 | TTJ017~023, 025 |
 | P6 RAG 검색 | 7 | 0 | TTJ026~030, 032, 033 |

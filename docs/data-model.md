@@ -29,13 +29,16 @@ erDiagram
 
     REGION ||--o{ REGION_ALIAS : "표기 통합"
     REGION ||--o{ PLACE : "속함"
+    REGION ||--o{ PLACE_HUB : "중심 관광지 순위"
+    REGION ||--o{ PLACE_RELATION : "연관 조회 지역"
     REGION ||--o{ METRIC_SNAPSHOT : "측정 대상"
     REGION ||--o{ OPPORTUNITY_CARD : "대상 지역"
     REGION ||--o{ PROPOSAL : "대상 지역"
 
     PLACE ||--o{ PLACE_THEME : "태그"
     PLACE ||--o{ PLACE_CHUNK : "청킹"
-    PLACE ||--o{ PLACE_RELATION : "중심-연관"
+    PLACE |o--o{ PLACE_RELATION : "중심-연관 (매칭된 것만)"
+    PLACE |o--o{ PLACE_HUB : "중심 순위 (매칭된 것만)"
     PLACE ||--o{ COURSE_ITEM : "일정에 배치"
     PLACE ||--o{ OPPORTUNITY_PLACE : "근거 장소"
     PLACE ||--o{ PLACE_MEDIA : "사진·다국어"
@@ -146,18 +149,48 @@ TTJ012. API마다 다른 표기("강원도"/"강원특별자치도")를 하나�
 | `source_api` | varchar | 어느 API에서 온 표기인지 |
 
 ### PLACE — 관광지 마스터
-TTJ009~011, TTJ013. `content_id`가 중복 제거 1순위 기준.
+TTJ009~011, TTJ013. `content_id`가 중복 제거 1순위 기준. **A1(국문 관광정보) 전용이다** — 아래 참고.
 
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
-| `id` / `region_id` | PK / FK | |
-| `content_id` | varchar UQ | 공공API 콘텐츠 ID — **LLM 생성 장소 검증 키** (TTJ032) |
-| `name` / `name_normalized` | varchar | 정규화 명칭은 유사도 중복제거 보조 기준 |
-| `category` | enum | `관광지` `음식` `숙박` `체험` |
-| `lat` / `lng` | numeric | 직선거리 계산용 (TTJ040) |
+| `id` / `region_id` / `fetch_log_id` | PK / FK | |
+| `content_id` | varchar(20) UQ **NOT NULL** | 공공API 콘텐츠 ID — **LLM 생성 장소 검증 키** (TTJ032) |
+| `content_type_id` | varchar(4) | 원본 보존 (12/14/28/32/39) |
+| `category` | enum | `관광지`(12·14) `음식`(39) `숙박`(32) `체험`(28) |
+| `name` / `name_normalized` | varchar(200) | 정규화 규칙은 `app/places/naming.py`. A4·A5 매칭 키이자 유사도 중복제거 보조 기준 |
+| `addr1` / `addr2` / `tel` | varchar null | |
+| `lat` / `lng` | numeric(12,8) | `mapy` / `mapx`. 직선거리 계산용 (TTJ040) |
+| `first_image` / `cpyrht_div_cd` | varchar null | 목록이 주는 **대표 이미지 1장**과 그 저작권 구분. 사진 세트 전체는 `PLACE_MEDIA`(TTJ011) |
+| `lcls_systm1~3` | varchar null | 신분류체계. 구 `cat1~3`은 26년 폐기 예정이라 저장 안 함 |
+| `modified_time` | varchar(14) | 원본 문자열 그대로 — TTJ016 증분 갱신(`areaBasedSyncList2`)에 되돌려 보낼 값 |
 | `merged_from_ids` | jsonb | 병합된 원본 ID 보존 — 추적 가능해야 함 (TTJ013) |
 | `data_completeness` | numeric | 결측 정도 (TTJ014) |
-| `last_fetched_at` | timestamptz | 최신성 점수 산출 입력 |
+| `last_fetched_at` | timestamptz | 최신성 점수 산출 입력 + 같은 날 재수집 스킵 판정 |
+
+> **`content_id`가 NOT NULL인 것이 이 테이블의 존재 이유다** [2026-08-18].
+> A4·A5(티맵 내비 데이터)의 장소는 여기 들어오지 않는다. `PLACE`에 있다 = A1에 실재한다가
+> 성립해야 TTJ032(생성 장소 검증)가 보장된다. 15(축제)·25(여행코스)·38(쇼핑)도 category enum에
+> 대응값이 없어 적재하지 않는다 — 원본은 `API_FETCH_LOG.raw_response`에 남는다.
+
+### PLACE_HUB — 시군구 중심 관광지 순위 (A4)
+TTJ009, TTJ021. **2026-08-18 신설.** `baseYm` 기준 그 시군구의 중심 관광지 1~100위.
+
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| `id` / `region_id` / `fetch_log_id` | PK / FK | |
+| `place_id` | FK **null 허용** | 명칭 매칭 성공 시에만 (실측 매칭률 35/100) |
+| `base_ym` | varchar(6) | 유니크 키에 포함 — **덮어쓰지 않고 달마다 쌓는다.** 순위 변동이 TTJ021 입력 |
+| `hub_tats_cd` | varchar(32) | 티맵 POI 코드. 이 테이블의 사실상 식별자 |
+| `hub_name` / `hub_name_normalized` | varchar(200) | |
+| `hub_rank` | int | 1~100 |
+| `lcls_name` / `mcls_name` | varchar null | `관광지`/`숙박` · `문화관광`·`레저스포츠` 등 |
+| `lat` / `lng` | numeric null | `mapY` / `mapX` |
+
+유니크: `(base_ym, region_id, hub_tats_cd)`
+
+> **A5와 합치지 않는 이유** — A4 중심 100곳과 A5 중심 40곳의 교집합이 25곳뿐이고(춘천),
+> **곡성군은 A4가 0건인데 A5는 168행**이다. A4를 중심의 정의로 삼으면 소규모 지역의 연관
+> 관계가 통째로 사라진다 (`external-api-spec.md` A4·A5 실측 절).
 
 ### PLACE_THEME — 장소 테마 태그
 TTJ010, TTJ028. 장소:테마 = 다:다.
@@ -169,14 +202,30 @@ TTJ010, TTJ028. 장소:테마 = 다:다.
 | `source_api` | varchar | **테마마다 출처 필수** — 미확인 테마는 행 자체를 만들지 않음 (TTJ020, 038) |
 | `verified` | bool | false면 상품 생성에 사용 금지 |
 
-### PLACE_RELATION — 중심·연관 관광지
-TTJ009, TTJ021.
+### PLACE_RELATION — 중심·연관 관광지 (A5)
+TTJ009, TTJ021. **방향이 있다** — `center` → `related`이고 역은 성립하지 않는다.
 
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
-| `center_place_id` / `related_place_id` | FK | |
-| `rank` | int | 연관 순위 |
+| `id` / `region_id` / `fetch_log_id` | PK / FK | `region_id` = 중심 관광지가 속한 시군구(=조회한 지역) |
+| `base_ym` | varchar(6) | 유니크 키 포함 — 달마다 쌓는다 |
+| `center_tats_cd` / `center_name` / `center_name_normalized` | varchar | **원본이 정본.** 인덱스가 걸려 있어 PLACE 매칭과 무관하게 역추적된다 |
+| `center_place_id` | FK **null 허용** | 명칭 매칭 성공 시에만 |
+| `related_tats_cd` / `related_name` / `related_name_normalized` | varchar | |
+| `related_place_id` | FK **null 허용** | 〃 |
+| `related_region_id` / `related_signgu_cd` | FK null / varchar(5) | **연관이 타 시군구인 경우가 많다** — 춘천 118/1,398, **곡성 101/168(60%)** |
+| `rank` | int | 1~50. **유형별이 아니라 중심별 통합 순위다** [실측 2026-08-18] |
 | `relation_type` | enum | `관광지` `음식` `숙박` — A5 `rlteCtgryLclsNm` 실측값 [확정 2026-08-17]. `관광` 아님 |
+| `category_mid` / `category_small` | varchar null | `rlteCtgryMclsNm` / `rlteCtgrySclsNm` |
+
+유니크: `(base_ym, center_tats_cd, related_tats_cd)`
+
+> **`center_place_id`·`related_place_id`가 nullable인 것은 설계다** [2026-08-18 실측 근거].
+> A1(`contentId`)과 A5(32자리 해시)는 조인되지 않아 명칭 매칭에 의존하는데 **매칭률이
+> 25% 언저리에서 멈춘다**(춘천 연관 93/417). 정규화 문제가 아니라 A1에 그 장소(동네 식당·
+> 카페·버스터미널)가 애초에 없는 것이다. NOT NULL로 잡으면 데이터의 3/4가 적재 단계에서
+> 사라지므로, **원본 코드·명칭을 함께 저장하고 FK는 붙는 것만 붙인다.** 매칭 로직이
+> 좋아지면(TTJ013) 재수집 없이 UPDATE로 채운다.
 
 ### PLACE_MEDIA — 사진·다국어
 TTJ011, TTJ055, TTJ056.
@@ -465,7 +514,9 @@ TTJ064, TTJ065.
 | `METRIC_SNAPSHOT` | `(region_id, metric_type, target_date)` | 대시보드 지표 조회 (S2) |
 | `OPPORTUNITY_CARD` | `(region_id, theme, score DESC)` | 기회 카드 필터·정렬 (S2) |
 | `PLACE_THEME` | `(theme, verified)` | 메타 필터 검색 (TTJ028) |
-| `PLACE` | `content_id` UQ, `(region_id, category)` | 존재 검증·유형별 대체 후보 (TTJ032, 045) |
+| `PLACE` | `content_id` UQ, `(region_id, category)`, `name_normalized` | 존재 검증·유형별 대체 후보 (TTJ032, 045) + A4·A5 명칭 매칭 (TTJ009) |
+| `PLACE_HUB` | `(region_id, base_ym, hub_rank)` | 그 지역 중심 관광지 순위 조회 (TTJ021) |
+| `PLACE_RELATION` | `center_tats_cd`, `center_place_id`, `(region_id, base_ym)` | **중심 → 연관 역추적** (TTJ009 완료 기준, TTJ021). PLACE 매칭 여부와 무관하게 되도록 원본 코드에도 인덱스 |
 | `PROPOSAL` | `(org_id, status, updated_at DESC)` | 최근 기획 목록 (S1, TTJ003). **`org_id`가 선두** — 모든 조회가 회사로 먼저 걸린다 (TTJ071) |
 | `ORGANIZATION` | `code` UQ (대문자 정규화) | 로그인 시 회사 조회 (TTJ068) |
 | `APP_USER` | `(org_id, login_id)` UQ | 로그인 조회. 회사 안에서만 유일 (TTJ068) |
