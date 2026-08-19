@@ -2,7 +2,7 @@
 
 > 팀원1(선제형/데이터·RAG축) · 팀원2(요청형/생성형AI·문서화축) 병행 개발을 전제로 설계.
 > 도메인별 최상위 분리 = 담당자별 폴더 소유 → 동시 수정 충돌 최소화.
-> 폴더명은 `docs/api-contract.md`의 섹션 구성과 1:1 대응.
+> 폴더명은 `docs/spec/api-contract.md`의 섹션 구성과 1:1 대응.
 > 근거: `docs/requirements.md` TTJ001~066, 2장 팀 역할 분담.
 
 ```
@@ -33,11 +33,14 @@ apps/api/
 │   │   ├── collect_demand.py      # A13·A14·A15 — 수요·강도·다양성
 │   │   └── collect_concentration.py  # A3 — 30일 집중률 예측
 │   │
-│   ├── places/                    # 팀원1 — 장소 수집 (TTJ009~011,013)
-│   │   ├── models.py              # PLACE, PLACE_HUB, PLACE_RELATION, PLACE_THEME
-│   │   ├── naming.py              # 명칭 정규화 — A1↔A4·A5 는 ID 가 조인되지 않는다
+│   ├── places/                    # 팀원1 — 장소 수집·전처리 (TTJ009~011,013)
+│   │   ├── models.py              # PLACE, PLACE_HUB, PLACE_RELATION, PLACE_THEME, PLACE_MEDIA, PLACE_MATCH_LOG
+│   │   ├── naming.py              # 명칭 정규화 — A1 과 ID 가 조인되지 않는 API 가 절반이다
+│   │   ├── matching.py            # 이름으로 PLACE 를 찾는 4단계 판정기 (TTJ013) — 좌표는 기록·거부만
 │   │   ├── collect_places.py      # A1·A4·A5
-│   │   └── collect_themes.py      # A6·A7·A8·A11·A16 — 테마 태그
+│   │   ├── collect_themes.py      # A6·A7·A8·A11·A16 — 테마 태그
+│   │   ├── collect_media.py       # A9·A12·A10 — 사진·수상작·다국어
+│   │   └── dedupe.py              # TTJ013 배치 — PLACE 병합 + 미매칭 FK 재매칭
 │   │
 │   ├── trends/                    # 팀원1 — 대시보드/비교지역 (TTJ017,018)
 │   │   ├── router.py
@@ -70,7 +73,7 @@ apps/api/
 │   └── shared/                    # 진짜 여러 도메인이 같이 쓰는 것만
 │       ├── tour_api.py            # 공공API 클라이언트 (전 도메인 공용)
 │       ├── llm/                   # 2026-08-18 확정: Google Gemini (무료 티어)
-│       │   ├── base.py            # LLMClient 계약 (`docs/prompt-spec.md` 0-1장)
+│       │   ├── base.py            # LLMClient 계약 (`docs/spec/prompt-spec.md` 0-1장)
 │       │   ├── preamble.py        # SP-CORE 공통 시스템 프리앰블
 │       │   ├── factory.py         # 환경변수(LLM_PROVIDER) 기반 프로바이더 선택
 │       │   ├── mock_provider.py   # LLM_PROVIDER=mock(기본값) — 실키 없이 개발
@@ -92,9 +95,12 @@ apps/api/
   공공API 적재는 화면이 아니라 **테이블 단위**로 나뉘고, `collect_*.py`는 `python -m app.{도메인}.collect_*`로
   돌리는 배치 진입점이다. `shared/`에 두지 않는 이유는 도메인 지식(지표 해석·명칭 매칭 규칙)이 들어 있기 때문이다 —
   `shared/`엔 호출기(`tour_api.py`)와 로그 어댑터(`fetch_log.py`)까지만 둔다.
+- **전처리(P4)도 같은 자리에 둔다** *(2026-08-19 추가)*. `places/dedupe.py`는 API를 부르지 않지만
+  `collect_*.py`와 같은 배치 진입점이고 같은 테이블을 다룬다. **판정 로직(`matching.py`)은 진입점과
+  분리한다** — 수집기(`collect_*.py`)도 앞으로 같은 판정기를 써야 매칭 기준이 두 벌로 갈리지 않는다.
 - **`repository.py` 없음.** 도메인별 `models.py`에 SQLAlchemy 모델을 두고 `service.py`가 직접 조회한다. 저장소 계층을 한 겹 더 두면 이 규모에서는 코드만 늘어난다. `shared/db.py`가 세션·엔진을 준다 (2026-08-14 확정).
 - **`shared/`엔 진짜 범용 것만.** 공공API 클라이언트, LLM 추상화, 공통 Evidence 스키마, 예외. 도메인 로직은 못 들어옴 — 여기 도메인 로직이 섞이기 시작하면 잘못된 신호.
-- **폴더명 = `docs/api-contract.md` 섹션명과 1:1.** `/api/trends` ↔ `trends/`, `/api/proposals` ↔ `proposals/` — 문서와 코드가 어긋나지 않게.
+- **폴더명 = `docs/spec/api-contract.md` 섹션명과 1:1.** `/api/trends` ↔ `trends/`, `/api/proposals` ↔ `proposals/` — 문서와 코드가 어긋나지 않게.
 
 ## 라우터 등록 (`main.py`)
 
@@ -121,4 +127,4 @@ app.include_router(documents_router, prefix="/api/proposals", tags=["documents"]
 
 ## 참고
 
-- `.claude/skills/fastapi-backend-build/SKILL.md`에 동일 구조 반영 완료 (2026-08-07) — `backend-developer` 에이전트가 이 구조로 코드를 만든다.
+- `.claude/skills/fastapi-backend-build/SKILL.md`에 동일 구조 반영 완료 (최종 동기화 2026-08-19) — `backend-developer` 에이전트가 이 구조로 코드를 만든다.

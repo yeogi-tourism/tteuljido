@@ -1,7 +1,8 @@
-"""장소 마스터·중심·연관·테마
-(`PLACE` · `PLACE_HUB` · `PLACE_RELATION`, TTJ009 / `PLACE_THEME`, TTJ010) —
+"""장소 마스터·중심·연관·테마·미디어
+(`PLACE` · `PLACE_HUB` · `PLACE_RELATION`, TTJ009 / `PLACE_THEME`, TTJ010 /
+`PLACE_MEDIA`, TTJ011) —
 
-`data-model.md` PLACE / PLACE_THEME / PLACE_RELATION 장.
+`data-model.md` PLACE / PLACE_THEME / PLACE_RELATION / PLACE_MEDIA 장.
 
 **세 테이블로 나눈 이유 — 실측 근거가 있다 (2026-08-18).**
 
@@ -57,6 +58,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
     func,
 )
@@ -125,7 +127,11 @@ class Place(Base):
     # 날짜로 파싱해 저장하지 않는다 — 되돌려 보낼 때 형식이 어긋나는 걸 막는다.
     modified_time: Mapped[str | None] = mapped_column(String(14), nullable=True)
 
-    merged_from_ids: Mapped[list[Any] | None] = mapped_column(JSONB, nullable=True)  # TTJ013
+    # TTJ013 병합으로 흡수된 쪽의 `content_id` 목록. **TTJ032(생성 장소 검증)는 이 컬럼도
+    # 함께 봐야 한다** — 병합으로 사라진 content_id 를 "존재하지 않는 장소"로 판정하면
+    # 실재하는 장소를 거부하게 된다. GIN 인덱스가 걸려 있어 포함 검색이 된다:
+    #   select 1 from place where merged_from_ids @> '["2787559"]'
+    merged_from_ids: Mapped[list[Any] | None] = mapped_column(JSONB, nullable=True)
     data_completeness: Mapped[Decimal | None] = mapped_column(Numeric(4, 3), nullable=True)  # TTJ014
 
     last_fetched_at: Mapped[datetime] = mapped_column(
@@ -165,6 +171,10 @@ class PlaceHub(Base):
     place_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("place.id", ondelete="SET NULL"), nullable=True, index=True
     )
+
+    # `place_id` 를 무엇으로 붙였는지 (TTJ013 `matching.py` 의 method). NULL = 못 붙임.
+    # `PLACE_MEDIA.match_method` 와 같은 역할이고, 상세 근거는 `PLACE_MATCH_LOG` 에 있다
+    match_method: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     base_ym: Mapped[str] = mapped_column(String(6))  # YYYYMM
     hub_tats_cd: Mapped[str] = mapped_column(String(32))
@@ -231,6 +241,7 @@ class PlaceRelation(Base):
     center_place_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("place.id", ondelete="SET NULL"), nullable=True
     )
+    center_match_method: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     # -- 연관 --
     related_tats_cd: Mapped[str] = mapped_column(String(32))
@@ -239,6 +250,7 @@ class PlaceRelation(Base):
     related_place_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("place.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    related_match_method: Mapped[str | None] = mapped_column(String(20), nullable=True)
     # 연관 장소가 속한 시군구. 타 지역일 수 있고, REGION 에 없으면 NULL 이 되지만
     # 원본 코드(`related_signgu_cd`)는 그대로 남는다
     related_region_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -314,6 +326,9 @@ class PlaceTheme(Base):
         ForeignKey("api_fetch_log.id", ondelete="RESTRICT")
     )
 
+    # `content_id`(A6·A11·A16 직결) 또는 TTJ013 재매칭 method. NULL = 못 붙임
+    match_method: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
     theme: Mapped[str] = mapped_column(String(10))       # 무장애 | 캠핑 | 걷기 | 웰니스 | 반려동물
     source_api: Mapped[str] = mapped_column(String(4))   # A6 | A7 | A8 | A11 | A16
     # A6·A11·A16 = contentId(A1 체계) · A7 = 고캠핑 자체 ID · A8 = crsIdx(코스 ID)
@@ -350,3 +365,197 @@ class PlaceTheme(Base):
     )
 
     place: Mapped["Place | None"] = relationship()
+
+
+class PlaceMedia(Base):
+    """사진·다국어 콘텐츠 1건 (`PLACE_MEDIA`, TTJ011 · TTJ055 · TTJ056).
+
+    출처는 셋이다 — A9 관광사진갤러리 · A12 관광공모전(사진) 수상작 · A10 영문 관광정보.
+
+    **셋 다 `place_id` 를 이름으로만 붙일 수 있다** [실측 2026-08-19]. 이게 이 테이블
+    설계의 전부다:
+
+    | 출처 | 장소 식별자 | A1 과의 관계 | `PLACE` 매칭 (춘천·곡성) |
+    |---|---|---|---|
+    | A9 사진 | `galContentId`(사진 자체 ID) | 장소 ID 자체가 없다 | 제목 385/709 · 89/280 |
+    | A12 수상작 | `contentId` = `"ZXTDwv"` 6자리 | **별도 ID 공간** (교집합 0) | 촬영지 문자열뿐 |
+    | A10 영문 | `contentid` = 숫자 | **별도 ID 공간** (교집합 0) | 괄호 국문 28/100 · 4/7 |
+
+    **A10 이 여기서 가장 중요한 정정이다.** `external-api-spec.md` 4·5·6장과 이 저장소의
+    이전 기록은 전부 "A10 의 `contentId` 는 국문과 같은 체계라 ID 조인이 된다"고 적고
+    있었지만, 실측하면 **한 건도 겹치지 않는다.** 청평사(춘천)가 A1 은 `125762`, A10 은
+    `264164` 다. 교차 `detailCommon2` 도 양방향 모두 0건이고(자기 서비스 ID 로는 정상
+    응답하는 대조군을 함께 확인했다), 춘천 전량 대조에서도 A1 420건 ∩ A10 100건 = 0
+    이다. **A7 고캠핑에서 겪은 함정이 A10 에서 한 번 더 반복된 것** — 필드 이름이 같다는
+    이유로 조인했다면 오류 없이 조용히 0건이 됐을 자리다.
+
+    그래서 `place_id` 는 nullable 이고, 붙었더라도 그것만으로 "이 사진은 이 장소의
+    것"이라고 단정하지 않는다 — 그 판정은 `relevance_verified` 가 따로 들고 있다.
+    **TTJ055 의 "관련성이 확인되지 않은 사진은 자동 선택 금지"가 정책이 아니라 이
+    스키마의 기본값이다.**
+
+    `cpyrht_div_cd`(저작권 구분)는 A12·A10 만 준다. **A9 는 이 필드가 아예 없다**
+    (6,118건 전량 확인) — `external-api-spec.md` 6장의 "A9 는 `cpyrhtDivCd` 필수 저장"은
+    실측과 어긋나 정정했다. 값이 없으면 `Type3`(변경 금지)로 가정하는 쪽이 안전하지만,
+    **가정을 컬럼에 굳히지 않고 NULL 로 둔다** — 판단은 홍보물을 만드는 TTJ053~057 의
+    몫이고, 여기서 채워 넣으면 원본에 없던 값이 근거처럼 보이게 된다.
+    """
+
+    __tablename__ = "place_media"
+    __table_args__ = (
+        # PLACE_THEME 과 같은 형태다 — 같은 사진이 여러 출처에 있을 수 있고(A9 갤러리에
+        # 공모전 수상작이 섞여 들어온다), 장소가 아니라 (종류, 출처, 출처 식별자)로 잡는다.
+        UniqueConstraint(
+            "media_type", "source_api", "source_content_id",
+            name="uq_place_media_type_source_content",
+        ),
+        Index("ix_place_media_region_type", "region_id", "media_type"),
+        Index("ix_place_media_title_normalized", "title_normalized"),  # TTJ055 후보 조회
+        Index("ix_place_media_type_verified", "media_type", "relevance_verified"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    # A9 촬영장소는 `"경북"` 처럼 시도만 적힌 행이 있어 시군구를 특정할 수 없다 → NULL
+    region_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("region.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    # 이름 매칭으로 찾은 **후보** 링크다. 확정이 아니다 — `relevance_verified` 참고
+    place_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("place.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    fetch_log_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("api_fetch_log.id", ondelete="RESTRICT")
+    )
+
+    media_type: Mapped[str] = mapped_column(String(14))  # photo | award_photo | multilingual
+    source_api: Mapped[str] = mapped_column(String(4))   # A9 | A12 | A10
+    # A9 = galContentId · A12 = contentId(6자리 영숫자) · A10 = contentid(숫자, A1 과 무관)
+    source_content_id: Mapped[str] = mapped_column(String(40))
+
+    # multilingual 일 때만 채운다. 언어마다 **서비스가 따로**라(A10 은 영문 전용) 언어가
+    # 늘어나면 `source_api` 가 달라지므로, 유니크 키에 lang 을 넣지 않아도 충돌하지 않는다.
+    lang: Mapped[str | None] = mapped_column(String(5), nullable=True)
+
+    title: Mapped[str] = mapped_column(String(300))
+    # A10 은 영문 제목에서 뽑아낸 국문명(`naming.korean_in_parens`)을 정규화해 넣는다 —
+    # 그래야 A9·A12 와 같은 키로 `PLACE.name_normalized` 를 찾을 수 있다
+    title_normalized: Mapped[str] = mapped_column(String(300))
+    title_en: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+    url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    thumb_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    # 촬영자·제공자. TTJ055 의 출처 표시 요건이 이 컬럼과 `shot_location` 으로 충족된다
+    source: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    shot_location: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    shot_location_en: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    shot_month: Mapped[str | None] = mapped_column(String(6), nullable=True)  # YYYYMM
+
+    # 원문 그대로 보존한다(쉼표 구분). 파싱해 배열로 굳히면 A9·A12 의 표기 차이가 묻힌다
+    keywords: Mapped[str | None] = mapped_column(Text, nullable=True)
+    keywords_en: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    # Type1(출처표시) | Type3(변경 금지). **A9 는 이 필드를 주지 않아 항상 NULL 이다**
+    cpyrht_div_cd: Mapped[str | None] = mapped_column(String(10), nullable=True)
+
+    # 지역 매칭 실패해도 버리지 않는 원본 표기 (PLACE_THEME 과 같은 이유)
+    source_area_name: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    source_sigungu_name: Mapped[str | None] = mapped_column(String(50), nullable=True)
+
+    # place_id 를 어떻게 붙였는지. NULL 이면 아직 못 붙인 것.
+    #
+    # **값이 두 계열 섞여 있다. 일부러 통일하지 않았다.**
+    #   · TTJ011 수집기가 쓴 값 = **어느 필드로** 붙였나 — `title` · `shot_location` ·
+    #     `korean_in_parens`. 사진을 제목으로 붙인 것과 촬영장소 문자열로 붙인 것은
+    #     신뢰도가 다르고, 그 구분은 이 컬럼에만 있다(TTJ055 가 판정에 쓴다)
+    #   · TTJ013 재매칭이 쓴 값 = **어느 규칙으로** 붙였나 — `exact_name` ·
+    #     `alias_name` · `token_subset` · `similarity` (`app/places/matching.py`)
+    # 한쪽으로 덮어쓰면 반대쪽 정보가 사라진다. 상세 근거는 `PLACE_MATCH_LOG` 에 있다
+    match_method: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+    # **false 가 기본이고, 지금은 이 값을 true 로 만드는 경로가 없다.** 셋 다 장소를
+    # 이름으로만 붙이므로 "이 사진이 정말 그 장소의 것인가"는 TTJ055 가 판정한다.
+    relevance_verified: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
+
+    detail: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+
+    last_fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    place: Mapped["Place | None"] = relationship()
+
+
+class PlaceMatchLog(Base):
+    """중복 병합·FK 재매칭 내역 1건 (`PLACE_MATCH_LOG`, TTJ013). **2026-08-19 신설.**
+
+    TTJ013 의 완료 기준은 "중복 병합 내역을 **추적할 수 있다**"이다. 그런데 실제로 하는
+    일은 두 가지고, 둘 다 **되돌리려면 근거가 필요한 파괴적 변경**이다:
+
+    | `action` | 하는 일 | 되돌릴 때 필요한 것 |
+    |---|---|---|
+    | `merge` | `PLACE` 두 행을 하나로 합치고 흡수된 행을 **삭제** | 흡수된 `content_id`, 살아남은 쪽, 어느 필드를 누구 값으로 채웠는지 |
+    | `link`  | 비어 있던 `place_id` 계열 FK 를 **UPDATE** | 어떤 이름이 어떤 규칙(`method`)·점수로 붙었는지 |
+
+    그래서 로그 한 테이블이 둘을 같이 담는다. 컬럼이 `target_*` / `place_*` 두 축인 것도
+    그 때문이다 — 왼쪽이 "고쳐진 행", 오른쪽이 "붙거나 살아남은 `PLACE`".
+
+    **`target_id` 에는 FK 를 걸지 않는다.** `merge` 행의 `target_id` 는 방금 삭제한
+    `PLACE` 를 가리킨다 — FK 를 걸면 로그가 함께 지워지거나 NULL 이 되어, 하필 가장
+    보존해야 할 기록이 사라진다. 대신 `target_source_id`(원본 콘텐츠 ID·32자리 코드)를
+    문자열로 함께 남겨 **삭제 이후에도 원본 ID 로 추적**할 수 있게 한다(요구사항의
+    "원본 ID 보존").
+
+    같은 이유로 `place_content_id` 를 따로 둔다. `place_id` 는 `ondelete=SET NULL` 이라
+    나중에 그 장소가 사라지면 비지만, 콘텐츠 ID 문자열은 남는다.
+
+    `run_id` 는 한 번의 `python -m app.places.dedupe` 실행이다. "이번 배치가 무엇을
+    바꿨나"를 이 하나로 뽑을 수 있어야 재실행·롤백 판단이 된다.
+    """
+
+    __tablename__ = "place_match_log"
+    __table_args__ = (
+        Index("ix_place_match_log_run", "run_id"),
+        Index("ix_place_match_log_target", "target_table", "target_id"),
+        Index("ix_place_match_log_place", "place_id"),
+        Index("ix_place_match_log_source", "target_source_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+
+    run_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    action: Mapped[str] = mapped_column(String(6))          # merge | link
+
+    # -- 고쳐진 행 --
+    target_table: Mapped[str] = mapped_column(String(20))   # place | place_hub | place_relation | …
+    target_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))  # FK 아님 (docstring)
+    # link 일 때 어느 컬럼을 채웠는지 (place_id / center_place_id / related_place_id)
+    target_field: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    # 원본 식별자 — content_id · hub_tats_cd · related_tats_cd · source_content_id
+    target_source_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    target_name: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+    # -- 붙은/살아남은 PLACE --
+    place_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("place.id", ondelete="SET NULL"), nullable=True
+    )
+    place_content_id: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    place_name: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+    # -- 판정 근거 --
+    method: Mapped[str] = mapped_column(String(20))
+    score: Mapped[Decimal | None] = mapped_column(Numeric(4, 3), nullable=True)
+    # 두 좌표의 직선거리. **매칭을 만들지는 않고 기록·거부만 한다** (`matching.py` docstring)
+    distance_m: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True)
+
+    # merge 일 때 흡수한 필드·재지정한 FK 수 등. 사람이 되돌릴 때 읽는 자리다
+    detail: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

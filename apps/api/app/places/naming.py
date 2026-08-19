@@ -25,11 +25,12 @@ from __future__ import annotations
 
 import re
 
-__all__ = ["normalize", "branch_head", "bracket_stripped", "match_keys"]
+__all__ = ["normalize", "branch_head", "bracket_stripped", "korean_in_parens", "match_keys"]
 
 # 공백·괄호·구분기호 전부 제거. 한글/영문/숫자만 남긴다.
 _PUNCT = re.compile(r"[\s\-_()\[\]{}<>·・,.'\"’“”!?&+~/\\|:;·]")
 _BRACKETED = re.compile(r"[（(\[{【].*?[）)\]}】]")
+_HANGUL = re.compile(r"[가-힣]")
 
 
 def normalize(name: str | None) -> str:
@@ -48,6 +49,41 @@ def branch_head(name: str | None) -> str:
 def bracket_stripped(name: str | None) -> str:
     """`백년짬뽕/[중식]` 처럼 괄호 주석이 붙은 표기 대응 — 괄호 안을 지운 뒤 앞부분."""
     return branch_head(_BRACKETED.sub("", str(name or "")))
+
+
+def korean_in_parens(title: str | None) -> str | None:
+    """영문 제목에 괄호로 딸려 오는 국문명을 꺼낸다 (A10 → `PLACE` 매칭, TTJ011).
+
+        "Chuncheon Art Gallery (춘천미술관)"                  → "춘천미술관"
+        "Chuncheon Cheongpyeongsa Temple (청평사 (춘천))"     → "청평사 (춘천)"
+
+    **A10(영문 관광정보)의 `contentId` 가 A1 과 다른 ID 공간이라 이 경로가 필요하다**
+    [실측 2026-08-19]. 매뉴얼·기존 문서는 "국문과 같은 체계"라고 적고 있었지만, 같은
+    장소(청평사)가 A1 은 `125762`, A10 은 `264164` 다. 남은 연결 수단이 이름뿐이다.
+
+    괄호가 **중첩**된다(위 두 번째 예). 그래서 정규식이 아니라 깊이를 세어 깊이 1 그룹만
+    모으고, 그중 **한글이 든 마지막 그룹**을 쓴다 — `[Tax Refund Shop]` 같은 영문 주석이
+    뒤에 더 붙는 행이 있어 "마지막 괄호"만으로는 틀린다.
+    """
+    text = str(title or "")
+    groups: list[str] = []
+    depth = 0
+    start = -1
+    for idx, ch in enumerate(text):
+        if ch == "(":
+            if depth == 0:
+                start = idx + 1
+            depth += 1
+        elif ch == ")":
+            if depth > 0:
+                depth -= 1
+                if depth == 0 and start >= 0:
+                    groups.append(text[start:idx])
+                    start = -1
+    for group in reversed(groups):
+        if _HANGUL.search(group):
+            return group.strip() or None
+    return None
 
 
 def match_keys(name: str | None) -> list[str]:

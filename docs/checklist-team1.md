@@ -5,7 +5,7 @@
 > 담당 구분의 근거는 `requirements.md` 1장 각 항목의 "담당" 표기다.
 >
 > 짝 문서: `checklist-team2.md` · 문서 전체 안내: `README.md`
-> 최종 갱신: 2026-08-18
+> 최종 갱신: 2026-08-19
 
 ---
 
@@ -61,23 +61,44 @@
 | 영역 | 상태 |
 |---|---|
 | 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
-| 백엔드 (`apps/api`) | **P1·P1-A·P2 완료, P3 진행 중(TTJ006~010/6).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics`·`places` 동작. `shared/llm/`도 완료(아래 LLM 행). 도메인 라우터(`trends`·`opportunities`·`proposals`·`documents`)는 아직 빈 파일 |
-| DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 7개 적용됨(`organization`·`app_user`·`region`·`region_alias`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·**`place_theme`**). `PLACE_MEDIA`(TTJ011)는 아직 없음 |
+| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3 완료 + P4 착수(TTJ013 완료).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics`·`places` 동작. `shared/llm/`도 완료(아래 LLM 행). 도메인 라우터(`trends`·`opportunities`·`proposals`·`documents`)는 아직 빈 파일 |
+| DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 9개 적용됨(`organization`·`app_user`·`region`·`region_alias`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·**`place_match_log`**). P3·TTJ013에서 만들 테이블은 전부 생겼다 |
 | REGION | **269개 시군구 실시간 시드 완료** (2026-08-18, `ldongCode2` API). 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 걸 이때 발견 — 곡성 데모 코드 `46720`→`12720`. **별칭에 시도 17종 약칭 추가**(2026-08-19, A8이 약칭만 쓰기 때문 — TTJ010) |
-| 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집: A2·A13~A15·A3·A1·A4·A5·A6·A7·A8·A11·A16 완료(TTJ006~010), A9·A10·A12 남음(TTJ011)** |
+| 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집: 16종 전량 완료(TTJ006~011, 2026-08-19).** 남은 건 수집이 아니라 전처리(P4)다 |
+| 전처리 (P4) | **TTJ013 완료**(2026-08-19). `PLACE` 중복 2쌍 병합 + **미매칭 FK 606건 신규 연결**(`place_relation` 중심 69.5→86.0%, 연관 35.7→45.5%). 내역은 `PLACE_MATCH_LOG` 608행. 남은 것: TTJ015 파생지표 → TTJ014 결측·최신성 → TTJ016 스케줄링 |
 | LLM | **Google Gemini 확정, 완료** (2026-08-18). `shared/llm/`(base·factory·mock·gemini provider) + 실키 스모크 테스트 성공. `LLM_PROVIDER=mock`이 기본값이라 팀원2는 키 없이도 개발 가능 |
 
 담당 항목 수: **팀원1 단독 31개** · 두 사람 공동 7개(TTJ001, 024, 031, 047, 058, 064, 066) · 팀원2 단독 29개.
 
-**다음 세션이 바로 이어갈 것**: **TTJ011**(사진·다국어 A9·A10·A12) — `PLACE_MEDIA` 테이블 신규 필요.
-TTJ010에서 얻은 교훈을 그대로 적용할 것: **`contentId`가 있다고 A1과 같은 체계라고 가정하지 말 것**
-(A7이 그랬다). A10은 같은 체계로 확인돼 있고, **A9는 `contentId`가 아예 없다**(문자열 매칭뿐).
-`PLACE_THEME`을 그대로 본뜨면 된다 — 출처(`source_api`) 필수 + FK nullable + 원본 식별자·명칭 보존.
+**다음 세션이 바로 이어갈 것**: **TTJ015(파생지표 계산).** P4 순서 제안
+(TTJ013 → **TTJ015** → TTJ014 → TTJ016)에서 TTJ013이 2026-08-19에 끝났고, 그 근거였던
+"미매칭 FK를 TTJ013 결과물로 채운다"도 실제로 이뤄졌다(606건 UPDATE). **TTJ015를 다음에
+두는 이유는 그다음 P5(TTJ017 대시보드·TTJ019 기회 시그널)의 입력이 전부 파생지표이기
+때문**이다 — 계산식은 `functional-spec.md` F-D4에 있고, 입력이 되는 `METRIC_SNAPSHOT`은
+TTJ006~008로 이미 채워져 있다. 완료 기준("화면의 모든 파생지표에 산출 근거가 표시됨")
+때문에 값과 함께 `METRIC_SNAPSHOT.formula`에 식 문자열을 같이 저장해야 한다.
 
-로컬 `apps/api/.env`의 `COLLECT_TARGET_REGIONS`는 **2026-08-19 사람이 직접 `51110,12720`으로 정정 완료.**
-TTJ010 실행 중(2026-08-19)에는 아직 옛 곡성 코드(`46720`)로 남아 있어 스킵 경고가 떴고,
-`--regions 51110,12720`으로 우회해 곡성까지 수집했다 — 이 항목은 끝났다.
-`.env.example`(git 추적)은 2026-08-18 커밋 `4dfe46d`에서 이미 정정돼 있다.
+**TTJ013이 남긴 교훈 — "ID가 안 붙는다"에서 "연결할 수 없다"를 도출하지 말 것.**
+P3는 "필드 이름이 같다고 같은 ID 공간이 아니다"를 세 번(A7·A10·A12) 확인하고 끝났는데,
+그 결론을 **너무 멀리 밀어붙인 자리**가 TTJ013에서 드러났다. `PLACE_THEME` 문서는 A7을
+"구조적으로 영원히 NULL"이라고 못 박아 뒀지만, A1이 고캠핑장을 숙박(32)으로 담고 있어
+**이름으로는 21곳이 붙었다.** ID가 없으면 이름이 남는다 — 다음 API도 같다.
+
+**그리고 좌표를 매칭 근거로 쓰지 말 것.** 최근접 장소가 0.8 m 거리에서도 남남이고
+(도심은 한 건물에 시설이 겹친다), 같은 곳인데 4 km 떨어진 쌍도 있다. 좌표는 **기록과
+거부**에만 쓴다 (`app/places/matching.py`).
+
+⚠️ **미해결로 남은 것 (P4 이후 대상, 지금 막고 있는 건 없음)**
+- **TTJ032(생성 장소 검증)는 `PLACE.merged_from_ids`도 함께 조회해야 한다** *(2026-08-19 TTJ013에서 생김)*.
+  병합으로 사라진 `content_id`를 "존재하지 않는 장소"로 판정하면 실재하는 장소를 거부하게 된다.
+  GIN 인덱스는 걸어 뒀다 — `select 1 from place where merged_from_ids @> '["2787559"]'`
+- **수집기(`collect_*.py`)가 아직 정확 일치 하나만 쓴다** — 판정기는 `places/matching.py`로 분리해 뒀으니,
+  다음에 수집을 다시 돌릴 때 갈아끼우면 TTJ013을 따로 돌릴 필요가 줄어든다. 지금은 수집 후 `dedupe.py`를
+  한 번 더 돌리는 것으로 같은 결과가 되므로 급하지 않다
+- `GET /api/regions`의 "수집된 지역만 노출" 필터 — P3가 끝나 이제 판단 근거가 생겼다(P2 마지막 항목)
+- `InMemoryQuotaTracker` → `API_FETCH_LOG` 집계 교체 (P1 마지막 항목). 재시작하면 카운트가 0으로 돌아간다
+- 프론트 지도·mock이 광주·전남 통합(코드 `12`)을 반영 못 해 곡성 등 27개 시군구 카드가 안 뜨는 문제
+  (`docs/frontend-progress.md`, 2026-08-18 커밋 `d6c5629`). 프론트 담당 작업이라 손대지 않았다
 
 별개로 `docs/frontend-progress.md`(다른 세션이 2026-08-18 커밋 `d6c5629`에서 기록)에 따르면
 **프론트 지도·mock이 광주·전남 통합(코드 `12`)을 반영 못 해** 곡성 등 27개 시군구 카드가
@@ -115,11 +136,11 @@ TTJ010 실행 중(2026-08-19)에는 아직 옛 곡성 코드(`46720`)로 남아 
 | `apps/api/app/documents/` | 팀원2 (TTJ050~057) |
 | `apps/web/app/proposals/`, `apps/web/app/promo/` | 팀원2 |
 | `apps/web/components/proposals/`, `apps/web/components/documents/` | 팀원2 |
-| `docs/prompt-spec.md` | 팀원2 |
+| `docs/spec/prompt-spec.md` | 팀원2 |
 
-**내 소유:** `apps/api/app/{trends,opportunities,rag}/`, `apps/api/app/shared/`, `apps/web/app/dashboard/`, `apps/web/components/dashboard/`, `docs/external-api-spec.md`
+**내 소유:** `apps/api/app/{trends,opportunities,rag}/`, `apps/api/app/shared/`, `apps/web/app/dashboard/`, `apps/web/components/dashboard/`, `docs/spec/external-api-spec.md`
 
-**공용 (수정 전 통보):** `apps/api/app/main.py`, `config.py`, `apps/web/app/home/`, `apps/web/components/ui/`, `apps/web/lib/`, `docs/api-contract.md`, `docs/data-model.md`
+**공용 (수정 전 통보):** `apps/api/app/main.py`, `config.py`, `apps/web/app/home/`, `apps/web/components/ui/`, `apps/web/lib/`, `docs/spec/api-contract.md`, `docs/spec/data-model.md`
 
 ---
 
@@ -130,8 +151,8 @@ TTJ010 실행 중(2026-08-19)에는 아직 옛 곡성 코드(`46720`)로 남아 
 | `app/rag/evidence.py` 함수 시그니처 | 내가 만들고 팀원2가 쓴다. **팀원2가 아는 유일한 RAG 창구** |
 | `app/shared/evidence_schema.py` | 공통 근거(Evidence) 객체 (`api-contract.md` 0장) |
 | `app/shared/llm/base.py` | LLM 추상 인터페이스. 구현은 각자, 인터페이스는 공용 |
-| `PLACE` / `PLACE_THEME` 테이블 | 내가 채우고 팀원2가 읽는다 |
-| `docs/api-contract.md` 2장 요청/응답 | 팀원2가 쓰지만 내 데이터가 들어간다 |
+| `PLACE` / `PLACE_THEME` / `PLACE_MEDIA` 테이블 | 내가 채우고 팀원2가 읽는다 |
+| `docs/spec/api-contract.md` 2장 요청/응답 | 팀원2가 쓰지만 내 데이터가 들어간다 |
 
 > 팀원2는 공공API를 직접 호출하지 않는다. 이 경계가 무너지면 **"AI가 지어낸 장소 금지"**(TTJ032·TTJ058)를 보장할 수 없고, 이는 심사기준 "데이터 활용 적절성"과 직결된다.
 
@@ -145,7 +166,7 @@ TTJ010 실행 중(2026-08-19)에는 아직 옛 곡성 코드(`46720`)로 남아 
 | ~~`PLACE` 스키마~~ **→ 2026-08-18 완료** (실데이터 435건) / ~~`PLACE_THEME` 스키마~~ **→ 2026-08-19 완료** (`app/places/models.py`, 실데이터 3,626행 · 5테마) | ~~P3 (TTJ010)~~ | TTJ038, 045, 047 — **둘 다 해제됨** |
 | 근거 패키지 실데이터 | P6 완료 시 | TTJ037~040 실측 (그전까지는 mock) |
 | `POST /api/opportunities/{id}/to-proposal` 응답 | P5 | TTJ024 |
-| 사진·다국어 매칭 (TTJ055, 056) | P7 | TTJ053-1, 054의 이미지·다국어 |
+| 사진·다국어 매칭 (TTJ055, 056) | P7 | TTJ053-1, 054의 이미지·다국어. **원본 데이터는 2026-08-19에 `PLACE_MEDIA`로 들어왔다**(TTJ011) — 남은 건 "관련성 확인"(`relevance_verified`)이고 그게 TTJ055다 |
 
 > **`evidence.py` 시그니처 하나가 병목이다.** 이것만 먼저 합의하면 팀원2는 내 진행과 무관하게
 > TTJ034~042를 끝까지 만들 수 있다. **구현보다 함수 정의를 먼저 내놓을 것.**
@@ -373,15 +394,93 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
       - A16은 **곡성 0건**이고 춘천도 75건 중 53건이 쇼핑(38)이다. `detailPetTour2`(동반 조건)는
         장소당 1콜이라 기본 비활성 — 필요할 때 `--pet-detail`
       - A8 코스는 144건·전부 걷기길이고(포털의 "284코스"와 다름) **좌표가 없다**(GPX 경로만)
-- [ ] **TTJ011 · 사진·다국어 정보 수집** (A9·A10·A12) — `PLACE_MEDIA`. 언어·촬영장소·키워드 메타데이터 포함
-      - A9에는 **`contentId`가 없다.** `galPhotographyLocation`·`galSearchKeyword` 문자열 매칭뿐 →
-        TTJ055 "관련성 미확인 사진 자동 선택 금지"가 구조적 필연이 된다
-      - A10 `contentTypeId`는 **국문과 코드가 다르다**(75/76/77…). 국문 코드를 넘기면 조용히 빈 결과가 온다
-      - **`cpyrhtDivCd`(저작권 구분) 필수 저장** — `Type3`는 크롭·합성 금지라 홍보물(TTJ053~057) 생성에 영향
+- [x] **TTJ011 · 사진·다국어 정보 수집** (A9·A10·A12) — `PLACE_MEDIA`. **완료 2026-08-19.**
+      `app/places/models.py::PlaceMedia` · `app/places/collect_media.py`
+      (마이그레이션 `20260819_0506_place_media_table.py`). 완료 기준(상품 장소와 일치하는
+      콘텐츠 후보를 조회할 수 있음) — 스크립트 말미의 자동 점검으로 확인: 사진 7,059(A9) ·
+      수상작 95(A12) · 다국어 107(A10), **출처 없는 행 0**. 대상 지역 장소 중 미디어 후보를
+      가진 곳은 춘천 30/338 · 곡성 7/97 (유명 장소에만 공식 사진이 있다 — 정상)
+      - ⚠️ **실측: 셋 다 `PLACE`에 ID로 안 붙는다. 이름이 유일한 연결 수단이다.**
+        A9는 장소 ID 자체가 없고(`galContentId`는 사진 ID), **A12 `contentId`(`"ZXTDwv"`)와
+        A10 `contentid`(숫자)는 A1과 별도 ID 공간**이다(교집합 0)
+      - 🚨 **실측: A10이 "국문과 같은 `contentId` 체계"라는 기존 기록이 틀렸다.**
+        `external-api-spec.md` 4·5·6장과 이 문서가 그렇게 적고 있었지만, 청평사(춘천)가
+        A1 `125762` / A10 `264164`이고 춘천 전량 교집합이 **0**이다. 교차 `detailCommon2`도
+        양방향 0건인데 **자기 서비스 ID로는 정상 응답하는 대조군을 함께 확인**했다 —
+        그게 없으면 "호출이 잘못됐다"와 구분되지 않는다. **A7 고캠핑 함정의 재발**이고,
+        이번엔 정본 문서까지 같은 오해를 담고 있어 더 위험했다. 대신 **영문 제목 괄호 안
+        국문명**으로 매칭한다(`naming.korean_in_parens`, 춘천 28/100 · 곡성 4/7이며 못 붙는
+        쪽은 대부분 `PLACE`가 안 담는 관광타입 — 춘천 100건 중 쇼핑 62 + 축제 2)
+      - ⚠️ **실측: A9는 목록과 검색이 사실상 다른 집합이라 둘 다 불러야 한다.**
+        `galleryList1`은 제목으로 그룹화된 대표 사진(전국 6,118)이고 `gallerySearchList1`은
+        그룹화 전 원본인데, **춘천 검색 709건 중 목록에 있는 건 35건뿐**이다(곡성 280중 13).
+        전국 목록만 받으면 대상 지역 사진의 95%를 잃는다
+      - ⚠️ **실측: 검색어는 시군구명이 아니라 접미사를 뗀 형태여야 한다** — `"곡성"` 280건 vs
+        `"곡성군"` **82건**. 처음에 `sigungu_name`을 그대로 넘겼다가 곡성 사진 70%를 놓쳤다
+      - ⚠️ **실측: A9 촬영장소는 시군구 접미사가 생략된 표기가 섞인다**(`"강원도 춘천"`).
+        TTJ010에서 A8이 **시도**를 약칭으로 쓴 것과 같은 문제가 **시군구**에서 재발했다.
+        이번엔 별칭 테이블을 늘리지 않고 `regions/service.py::RegionNameIndex`(정확 일치 →
+        접미사 생략형)로 풀었다 — 시군구 269개 × 표기 변형을 데이터로 쌓을 일이 아니다
+      - ⚠️ **실측: A9는 `cpyrhtDivCd`(저작권 구분) 필드가 아예 없다**(6,118건 전량).
+        `external-api-spec.md` 6장의 "A9도 필수 저장"을 정정했다. A12·A10은 준다.
+        **없는 값을 `Type3`로 채우지 않는다** — 원본에 없던 값이 근거처럼 보이게 된다
+      - ⚠️ **실측: A12 키워드 필드는 `koKeyWord`(대문자 W)**다. 매뉴얼 응답표는 `koKeyword`로
+        적어놨고 JSON 샘플만 대문자다 — 표를 믿었으면 오류 없이 항상 NULL이 됐을 자리
+      - ⚠️ **A9·A12는 전국 적재, A10만 `COLLECT_TARGET_REGIONS`를 지킨다.** 앞의 둘은 지역으로
+        좁힐 수단이 없거나(A9) 시도 2자리뿐(A12)이고 총량이 작다(6,118 / 95). **A12는
+        춘천·곡성 수상작이 0건**이라 대상 지역만 담으면 `award_photo`가 한 행도 안 생긴다
+      - `relevance_verified`는 **전부 false이고 true로 만드는 경로가 없다** — 셋 다 이름으로만
+        붙으므로 수집 단계에서 관련성을 확정할 근거가 없다. TTJ055가 판정한다
+      - A10 영문 개요(`detailCommon2`)는 장소당 1콜이라 기본 비활성 — `--eng-overview`
+        (검증 실행에서는 켜서 107건 전량 적재했다)
 
 ### P4 · 전처리
 
-- [ ] **TTJ013 · 관광지 중복 제거** — 콘텐츠 ID 우선, 명칭·좌표 유사도는 보조. **원본 ID 보존.** 완료 기준: 병합 내역 추적 가능
+- [x] **TTJ013 · 관광지 중복 제거** — `PLACE_MATCH_LOG` 신설. **완료 2026-08-19.**
+      `app/places/matching.py`(판정기) · `app/places/dedupe.py`(배치)
+      (마이그레이션 `20260819_0634_place_match_log_and_match_method_columns.py`).
+      완료 기준(병합 내역 추적 가능) — 첫 실행에서 `PLACE_MATCH_LOG` **608행**
+      (`merge` 2 + `link` 606), `run_id` 하나로 배치 전체를 조회 가능.
+      실행: `docker compose run --rm api python -m app.places.dedupe [--dry-run]`
+      - ⚠️ **한 요구사항 안에 성격이 다른 두 작업이 들어 있었다.** "중복 제거"라는 이름과
+        달리 **`PLACE` 자체의 중복은 435행 중 2쌍뿐**이고(`content_id`가 이미 UNIQUE라
+        F-D3 1번은 구조적으로 0건), 실제 무게는 **P3가 남긴 미매칭 FK 9,867건**에 있었다.
+        체크리스트 0장이 예상한 그대로다
+      - 📈 **재매칭 결과** — 중심 관광지 `PLACE_HUB` 36→45/100 · `PLACE_RELATION` 중심
+        1,088→1,347/1,566(69.5→86.0%) · 연관 559→713/1,566(35.7→45.5%) ·
+        `PLACE_THEME` 158→179 · `PLACE_MEDIA` 507→670
+      - ⚠️ **실측: TTJ009의 "25% 매칭 상한"은 커버리지 차이만이 아니었다.** 올라간 몫의
+        대부분이 **괄호 주석**(`청평사` ↔ `청평사(춘천)`, `보문각/[중식]` ↔ `[백년가게]보문각`)과
+        **지역명 접두**(`춘천수변공원` ↔ `춘천시 수변공원`)다 — 즉 **표기 차이인데 수집기가
+        정확 일치 하나만 보고 있었다.** 남은 미매칭은 여전히 A1에 없는 장소들이다
+      - 🚨 **실측: TTJ010의 "A7은 구조적으로 영원히 NULL"이 틀렸다.** ID 공간이 다른 건
+        맞지만 **이름으로는 붙는다** — A1이 고캠핑장을 `contentTypeId=32`(숙박)로 담고 있어
+        캠핑장 21곳이 연결됐다(`청평사 국민여가 캠핑장` 등, 좌표 대조 0~232 m).
+        "ID가 안 붙는다"에서 "연결할 수 없다"를 도출한 게 오류였다. **A8은 여전히 0**이다
+        (장소가 아니라 코스고 좌표도 없다)
+      - 🚨 **실측: 좌표는 매칭을 만들면 안 된다 — 기록·거부만 시킨다.** 미매칭 중심 관광지의
+        **최근접 `PLACE`가 0.8 m 떨어져 있어도 남남**이었고(`KT&G상상마당/춘천아트센터` →
+        `댄싱카페인`), `PLACE` 435행 중 **18행이 좌표가 완전히 같다**(남이섬 한 좌표에
+        `남이섬`·`아일래나라운지`·`스윙까페&베이커리`). 반대로 같은 곳인데 **4,060 m**
+        떨어진 쌍도 있다(`용화산자연휴양림` ↔ `국립 용화산자연휴양림`) — 좌표를 필수
+        조건으로 걸면 참 매칭이 떨어진다. 그래서 5 km 초과 거부 + 로그 기록으로만 쓴다
+      - ⚠️ **실측: 부분문자열 포함은 쓸 수 없고 어절 토큰 포함이어야 한다.**
+        문자열 포함으로 하면 `김유정역/폐역`(기차역) → `김유정역닭갈비`(음식점)가 125 m
+        거리라 좌표로도 못 걸린다. 토큰이면 `김유정역닭갈비`는 통째로 한 토큰이라 걸러진다.
+        **게다가 방향에 따라 요구 길이가 다르다** — `PLACE ⊆ 출처`(`짚와이어_남이섬` →
+        `남이섬`)는 3자로 충분하지만 `출처 ⊆ PLACE`는 4자를 요구해야 한다
+        (3자 허용 시 `닭갈비`·`막국수` 사진이 아무 가게에나 붙는다 — 실측 66건 중 49건)
+      - ⚠️ **실측: F-D3의 "필드 충돌은 `last_fetched_at` 최신인 쪽" 규칙은 실효가 없다.**
+        같은 배치로 받으면 **마이크로초 차이**다(`08:41:57.045375`/`.045567`) — "최신"이
+        아니라 적재 순서라 승자가 사실상 무작위가 된다. **`modified_time` 내림차순 →
+        `content_id` 오름차순**으로 정정했다(`functional-spec.md` F-D3 갱신)
+      - ⚠️ **병합은 FK를 먼저 옮기고 나서 삭제한다.** `place_id` 계열이 전부
+        `ondelete=SET NULL`이라 순서를 반대로 하면 **에러 없이 링크만 조용히 사라진다.**
+        실측에서 실제로 `place_theme` 1행이 그 경로였다(`PLACE_MATCH_LOG.detail.repointed_fk`)
+      - 흡수된 `content_id`는 `PLACE.merged_from_ids`에 남고 **GIN 인덱스**가 걸려 있다 —
+        **TTJ032는 이 컬럼도 함께 봐야 한다.** 안 보면 병합된 ID가 "존재하지 않는 장소"로
+        판정돼 실재하는 장소를 거부하게 된다
+      - 재실행 안전(2회차 실측: 병합 0 · 신규 연결 0 · 로그 0행). `--dry-run`은 아무것도 쓰지 않는다
 - [ ] **TTJ014 · 결측값 및 최신성 처리** — `정보없음` / `이용불가` / `수집실패`를 구분한다.
       완료 기준: **확인되지 않은 정보를 AI가 확정값으로 쓰지 않음**
 - [ ] **TTJ015 · 파생지표 계산** — 증감률·수요종합·다양성보완도·집중위험도·테마적합도 (계산식은 `functional-spec.md` F-D4).
@@ -457,8 +556,8 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
 | P1 기반 골격 | 9 | 8 (+1 부분) | TTJ005 |
 | P1-A 계정·권한 | 9 | 9 | TTJ067~071 |
 | P2 지역 마스터 | 5 | 4 (+1 부분) | TTJ002, 012 |
-| P3 공공API 수집 | 6 | 4 | TTJ006~011 |
-| P4 전처리 | 4 | 0 | TTJ013~016 |
+| P3 공공API 수집 | 6 | **6** | TTJ006~011 |
+| P4 전처리 | 4 | **1** | TTJ013~016 |
 | P5 선제형 기획 | 8 | 0 | TTJ017~023, 025 |
 | P6 RAG 검색 | 7 | 0 | TTJ026~030, 032, 033 |
 | P7 매칭·품질 | 3 | 0 | TTJ055, 056, 061 |

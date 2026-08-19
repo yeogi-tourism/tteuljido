@@ -1,8 +1,8 @@
 # 데이터 모델 / ERD (뜰지도)
 
 > **저장소: PostgreSQL + pgvector 단일 구성** (2026-08-09 확정, 6장 참고). 나머지 미확정 항목도 6장에.
-> `docs/backend-structure.md`가 "DB 확정 전이라 `model.py` 없음"으로 남겨둔 부분을 채우는 문서다.
-> 근거: `docs/requirements.md` TTJ001~066, `docs/api-contract.md`, `docs/screen-design.md`.
+> `docs/spec/backend-structure.md`가 "DB 확정 전이라 `model.py` 없음"으로 남겨둔 부분을 채우는 문서다.
+> 근거: `docs/requirements.md` TTJ001~066, `docs/spec/api-contract.md`, `docs/spec/screen-design.md`.
 > 작성일 2026-08-09.
 
 ---
@@ -43,6 +43,7 @@ erDiagram
     PLACE ||--o{ COURSE_ITEM : "일정에 배치"
     PLACE ||--o{ OPPORTUNITY_PLACE : "근거 장소"
     PLACE ||--o{ PLACE_MEDIA : "사진·다국어"
+    PLACE |o--o{ PLACE_MATCH_LOG : "병합·재매칭 내역 (TTJ013)"
 
     API_FETCH_LOG ||--o{ METRIC_SNAPSHOT : "수집 출처"
     API_FETCH_LOG ||--o{ EVIDENCE : "근거 출처"
@@ -171,7 +172,7 @@ TTJ009~011, TTJ013. `content_id`가 중복 제거 1순위 기준. **A1(국문 �
 | `first_image` / `cpyrht_div_cd` | varchar null | 목록이 주는 **대표 이미지 1장**과 그 저작권 구분. 사진 세트 전체는 `PLACE_MEDIA`(TTJ011) |
 | `lcls_systm1~3` | varchar null | 신분류체계. 구 `cat1~3`은 26년 폐기 예정이라 저장 안 함 |
 | `modified_time` | varchar(14) | 원본 문자열 그대로 — TTJ016 증분 갱신(`areaBasedSyncList2`)에 되돌려 보낼 값 |
-| `merged_from_ids` | jsonb | 병합된 원본 ID 보존 — 추적 가능해야 함 (TTJ013) |
+| `merged_from_ids` | jsonb | 병합으로 흡수된 쪽의 `content_id` 목록 (TTJ013). **GIN 인덱스가 걸려 있고 TTJ032가 이 컬럼도 함께 봐야 한다** — 병합된 ID를 "존재하지 않는 장소"로 판정하면 실재하는 장소를 거부하게 된다 |
 | `data_completeness` | numeric | 결측 정도 (TTJ014) |
 | `last_fetched_at` | timestamptz | 최신성 점수 산출 입력 + 같은 날 재수집 스킵 판정 |
 
@@ -186,7 +187,8 @@ TTJ009, TTJ021. **2026-08-18 신설.** `baseYm` 기준 그 시군구의 중심 �
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
 | `id` / `region_id` / `fetch_log_id` | PK / FK | |
-| `place_id` | FK **null 허용** | 명칭 매칭 성공 시에만 (실측 매칭률 35/100) |
+| `place_id` | FK **null 허용** | 명칭 매칭 성공 시에만. 수집 직후 36/100 → **TTJ013 재매칭 후 45/100** |
+| `match_method` | varchar(20) null | *2026-08-19 추가 (TTJ013).* 무엇으로 붙였는지 — `exact_name`·`alias_name`·`token_subset`·`similarity`. NULL이면 못 붙인 것 |
 | `base_ym` | varchar(6) | 유니크 키에 포함 — **덮어쓰지 않고 달마다 쌓는다.** 순위 변동이 TTJ021 입력 |
 | `hub_tats_cd` | varchar(32) | 티맵 POI 코드. 이 테이블의 사실상 식별자 |
 | `hub_name` / `hub_name_normalized` | varchar(200) | |
@@ -208,7 +210,8 @@ TTJ010, TTJ028. 장소:테마 = 다:다. **구현 완료 2026-08-19** (`app/plac
 |---|---|---|
 | `id` / `fetch_log_id` | PK / FK | |
 | `region_id` | FK **null 허용** | A7의 `sigunguNm` 결손 41/3,090 (세종 읍면동 표기 포함) |
-| `place_id` | FK **null 허용** | A6·A11·A16은 `contentId` 직결, **A7·A8은 항상 NULL** (아래) |
+| `place_id` | FK **null 허용** | A6·A11·A16은 `contentId` 직결, A8은 항상 NULL(코스라 장소가 없다). **A7은 "항상 NULL"이 아니었다** — 아래 |
+| `match_method` | varchar(20) null | *2026-08-19 추가 (TTJ013).* `content_id`(A6·A11·A16 직결) 또는 재매칭 규칙명 |
 | `theme` | enum | `웰니스` `반려동물` `무장애` `걷기` `캠핑` |
 | `source_api` | varchar(4) | `A6`/`A7`/`A8`/`A11`/`A16`. **테마마다 출처 필수** — 미확인 테마는 행 자체를 만들지 않음 (TTJ020, 038) |
 | `source_content_id` | varchar(40) | A6·A11·A16=`contentId` · A7=고캠핑 자체 ID · A8=`crsIdx`(코스) |
@@ -230,6 +233,13 @@ TTJ010, TTJ028. 장소:테마 = 다:다. **구현 완료 2026-08-19** (`app/plac
 > (3,090건 전량 미매칭) **A8은 장소가 아니라 코스**라, 이 둘은 구조적으로 영원히 NULL이다.
 > 그래서 A7·A8 행은 `source_name`·`lat`/`lng`·`detail`만으로 스스로 완결되게 저장한다.
 
+> 🚨 **"A7은 구조적으로 영원히 NULL"은 틀렸다** [실측 2026-08-19, TTJ013].
+> ID가 안 붙는 것은 맞지만 **이름으로는 붙는다.** A1은 고캠핑장을 `contentTypeId=32`(숙박)로
+> 담고 있어서, TTJ013 재매칭이 **A7 캠핑장 21곳을 `PLACE`에 연결**했다(`청평사 국민여가
+> 캠핑장`·`도림사오토캠핑리조트` 등, 좌표 대조 0~232 m). ID 공간이 다르다는 사실에서
+> "그러므로 연결할 수 없다"를 도출한 것이 오류였다 — **ID가 없으면 이름이 남는다.**
+> 반대로 A8은 여전히 구조적으로 0이다(장소가 아니라 코스이고 좌표도 없다).
+
 > **A7·A8·A11은 `COLLECT_TARGET_REGIONS`를 무시하고 전국을 적재한다.** 셋 다 지역
 > 파라미터가 없어 전국을 받아 거르는 구조라 **버려도 호출 수가 같고**, 총량도 작다
 > (3,090 / 144 / 169). 결정적인 이유는 따로 있다 — **춘천·곡성엔 두루누비 코스가 0건**이라
@@ -243,9 +253,9 @@ TTJ009, TTJ021. **방향이 있다** — `center` → `related`이고 역은 성
 | `id` / `region_id` / `fetch_log_id` | PK / FK | `region_id` = 중심 관광지가 속한 시군구(=조회한 지역) |
 | `base_ym` | varchar(6) | 유니크 키 포함 — 달마다 쌓는다 |
 | `center_tats_cd` / `center_name` / `center_name_normalized` | varchar | **원본이 정본.** 인덱스가 걸려 있어 PLACE 매칭과 무관하게 역추적된다 |
-| `center_place_id` | FK **null 허용** | 명칭 매칭 성공 시에만 |
+| `center_place_id` / `center_match_method` | FK **null 허용** / varchar(20) null | 명칭 매칭 성공 시에만. 수집 직후 1,088/1,566 → **TTJ013 후 1,347/1,566** |
 | `related_tats_cd` / `related_name` / `related_name_normalized` | varchar | |
-| `related_place_id` | FK **null 허용** | 〃 |
+| `related_place_id` / `related_match_method` | FK **null 허용** / varchar(20) null | 〃 559/1,566 → **713/1,566** |
 | `related_region_id` / `related_signgu_cd` | FK null / varchar(5) | **연관이 타 시군구인 경우가 많다** — 춘천 118/1,398, **곡성 101/168(60%)** |
 | `rank` | int | 1~50. **유형별이 아니라 중심별 통합 순위다** [실측 2026-08-18] |
 | `relation_type` | enum | `관광지` `음식` `숙박` — A5 `rlteCtgryLclsNm` 실측값 [확정 2026-08-17]. `관광` 아님 |
@@ -259,17 +269,79 @@ TTJ009, TTJ021. **방향이 있다** — `center` → `related`이고 역은 성
 > 카페·버스터미널)가 애초에 없는 것이다. NOT NULL로 잡으면 데이터의 3/4가 적재 단계에서
 > 사라지므로, **원본 코드·명칭을 함께 저장하고 FK는 붙는 것만 붙인다.** 매칭 로직이
 > 좋아지면(TTJ013) 재수집 없이 UPDATE로 채운다.
+>
+> **그 UPDATE를 2026-08-19에 실제로 돌렸다 (TTJ013).** 중심 69.5%→86.0%, 연관
+> 35.7%→45.5%. 올라간 몫의 대부분은 **`(춘천)`·`[백년가게]` 같은 괄호 주석**과
+> **지역명 접두**였다 — `청평사`↔`청평사(춘천)`, `춘천수변공원`↔`춘천시 수변공원`.
+> 즉 25% 상한의 일부는 커버리지 차이가 아니라 **표기 차이였고, 수집기가 정확 일치
+> 하나만 보고 있었다.** 남은 미매칭(연관 853건)은 여전히 A1에 없는 장소들이다.
 
 ### PLACE_MEDIA — 사진·다국어
-TTJ011, TTJ055, TTJ056.
+TTJ011, TTJ055, TTJ056. **구현 완료 2026-08-19** (`app/places/models.py::PlaceMedia`,
+마이그레이션 `20260819_0506_place_media_table.py`).
 
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
-| `place_id` | FK | |
-| `media_type` | enum | `photo` `award_photo` `multilingual` |
-| `lang` | varchar null | 다국어일 때만 |
-| `url` / `source` / `shot_location` | varchar | 출처·촬영장소 필수 표시 |
-| `relevance_verified` | bool | false면 자동 선택 금지 (TTJ055) |
+| `id` / `fetch_log_id` | PK / FK | |
+| `region_id` | FK **null 허용** | A9 촬영장소가 `"경북"`처럼 시도만 적힌 행이 있다 |
+| `place_id` | FK **null 허용** | **셋 다 이름 매칭이다** — ID로 붙는 출처가 하나도 없다 (아래) |
+| `media_type` | enum | `photo`(A9) `award_photo`(A12) `multilingual`(A10) |
+| `source_api` | varchar(4) | `A9`/`A12`/`A10`. **출처 없이 만들어지는 행은 없다** |
+| `source_content_id` | varchar(40) | A9=`galContentId`(사진 ID) · A12=`contentId`(`"ZXTDwv"` 6자리) · A10=`contentid`(숫자, **A1과 무관**) |
+| `lang` | varchar(5) null | `multilingual`만 (`en`). 언어마다 서비스가 달라 `source_api`가 갈린다 |
+| `title` / `title_normalized` | varchar(300) | A10은 **영문 제목 괄호 안 국문명**이 여기 들어간다 |
+| `title_en` | varchar(300) null | A12 `enTitle` · A10 영문 원제 |
+| `url` / `thumb_url` | varchar(500) null | A9 `galWebImageUrl` · A12 `orgImage`/`thumbImage` · A10 `firstimage` |
+| `source` | varchar(200) null | 촬영자 (A9 `galPhotographer` · A12 `koCmanNm`). TTJ055 출처 표시 요건 |
+| `shot_location` / `shot_location_en` | varchar null | A9 `galPhotographyLocation` · A12 `koFilmst`/`enFilmst` · A10 `addr1` |
+| `shot_month` | varchar(6) null | `YYYYMM` |
+| `keywords` / `keywords_en` | text null | 원문 그대로(쉼표 구분). A12는 **`koKeyWord`(대문자 W)**가 실제 필드명 |
+| `cpyrht_div_cd` | varchar(10) null | `Type3`는 크롭·합성 금지. **A9는 이 필드가 없어 항상 NULL** |
+| `source_area_name` / `source_sigungu_name` | varchar(50) null | 지역 매칭 실패해도 원본 표기 보존 |
+| `match_method` | varchar(20) null | **값이 두 계열 섞인다(의도적).** TTJ011 수집기 = 어느 **필드**로 붙였나(`title`/`korean_in_parens`/`shot_location`) · TTJ013 재매칭 = 어느 **규칙**으로 붙였나(`exact_name`/`alias_name`/`token_subset`/`similarity`). 한쪽으로 통일하면 반대쪽 정보가 사라진다 |
+| `relevance_verified` | bool | **기본 false이고 true로 만드는 경로가 없다** — 자동 선택 금지 (TTJ055) |
+| `detail` | JSONB null | 출처별 고유 속성(A12 수상내역, A10 영문 개요·관광타입 등) |
+
+유니크: `(media_type, source_api, source_content_id)` — `PLACE_THEME`과 같은 형태다.
+같은 사진이 여러 출처에 실릴 수 있어(A9 갤러리에 공모전 수상작이 섞여 온다) 장소가 아니라
+(종류, 출처, 출처 식별자)로 잡는다.
+
+> **`place_id`가 nullable인 이유가 `PLACE_THEME`과 또 다르다** [실측 2026-08-19].
+> `PLACE_THEME`은 A6·A11·A16이 A1과 같은 `contentId`라 ID 직결이었지만, **여기는 셋 다
+> ID로 안 붙는다.** A9는 장소 ID 자체가 없고(`galContentId`는 사진 ID), A12 `contentId`와
+> **A10 `contentid`는 A1과 별도 ID 공간**이다. A10은 매뉴얼과 `external-api-spec.md`가
+> "국문과 같은 체계"라고 적고 있었으나 실측 교집합이 0이다 — 청평사(춘천)가 A1 `125762`,
+> A10 `264164`. **A7 고캠핑 함정의 재발이며, 이번엔 정본 문서까지 같은 오해를 담고 있었다.**
+>
+> 그래서 `place_id`는 **확정이 아니라 후보 링크**다. 무엇으로 붙였는지를 `match_method`에
+> 남기고, "이 사진이 정말 그 장소의 것인가"는 `relevance_verified`가 따로 들고 있다 —
+> **TTJ055의 "관련성 미확인 사진 자동 선택 금지"가 정책이 아니라 이 스키마의 기본값이다.**
+
+> **A9·A12는 `COLLECT_TARGET_REGIONS`를 무시하고 전국을 적재한다. A10은 지킨다.**
+> A9는 지역 파라미터가 아예 없고 A12는 시도 2자리뿐이며, 전국 총량이 6,118건(7콜)·95건(1콜)이라
+> 받아놓고 버려도 호출 수가 같다. 게다가 **A12는 춘천·곡성 수상작이 0건**이라 대상 지역만
+> 저장하면 `award_photo`가 한 행도 안 생긴다 — A7·A8·A11 때와 같은 판단이다.
+
+### PLACE_MATCH_LOG — 병합·재매칭 내역
+TTJ013. **2026-08-19 신설** (`app/places/models.py::PlaceMatchLog`,
+마이그레이션 `20260819_0634_place_match_log_and_match_method_columns.py`).
+TTJ013의 완료 기준 "**병합 내역을 추적할 수 있다**"가 이 테이블이다.
+
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| `id` / `run_id` | PK / uuid | `run_id` = `python -m app.places.dedupe` 한 번의 실행. "이번 배치가 무엇을 바꿨나"를 이걸로 뽑는다 |
+| `action` | enum | `merge`(PLACE 행을 지웠다) / `link`(비어 있던 FK를 채웠다) |
+| `target_table` / `target_id` | varchar / uuid | 고쳐진 행. **`target_id`에 FK를 걸지 않는다** — `merge` 행은 방금 삭제한 `PLACE`를 가리키므로 FK를 걸면 가장 보존해야 할 기록이 함께 사라진다 |
+| `target_field` | varchar null | `link`일 때 채운 컬럼 (`place_id`/`center_place_id`/`related_place_id`) |
+| `target_source_id` / `target_name` | varchar null | 원본 식별자(`content_id`·`hub_tats_cd`·`source_content_id`)와 이름. **삭제 후에도 원본 ID로 추적**하기 위한 자리 (요구사항 "원본 ID 보존") |
+| `place_id` / `place_content_id` / `place_name` | FK null / varchar null | 붙은(=`link`) 또는 살아남은(=`merge`) `PLACE`. `place_id`는 `SET NULL`이라 콘텐츠 ID를 문자열로 함께 둔다 |
+| `method` / `score` | varchar / numeric null | 판정 규칙과 점수 (`app/places/matching.py`) |
+| `distance_m` | numeric null | 두 좌표의 직선거리. **매칭을 만들지는 않고 기록·거부만 한다** |
+| `detail` | JSONB null | `merge`일 때 흡수한 필드·유지한 충돌 필드·재지정한 FK 수 |
+
+> **`action`이 둘인 이유** — 이름은 "중복 제거"지만 실제로 하는 일이 둘이고, 둘 다
+> **되돌리려면 근거가 필요한 파괴적 변경**이다. `merge`는 행을 지우고, `link`는 FK를 쓴다.
+> 첫 실행(2026-08-19) 결과는 `merge` 2행 + `link` 606행이다.
 
 ### PLACE_CHUNK — RAG 청크
 TTJ026, TTJ027. 벡터는 pgvector 컬럼 or 외부 벡터DB에 `id`로 연결.
@@ -558,6 +630,6 @@ TTJ064, TTJ065.
 ---
 
 ## 참고
-- 폴더 구조: `docs/backend-structure.md` — DB 확정 시 `app/shared/db.py` + 도메인별 `model.py` 추가
-- API 계약: `docs/api-contract.md`
-- 화면 매핑: `docs/screen-design.md`
+- 폴더 구조: `docs/spec/backend-structure.md` — DB 확정 시 `app/shared/db.py` + 도메인별 `model.py` 추가
+- API 계약: `docs/spec/api-contract.md`
+- 화면 매핑: `docs/spec/screen-design.md`
