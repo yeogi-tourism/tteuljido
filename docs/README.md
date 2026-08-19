@@ -1,7 +1,10 @@
 # 뜰지도 설계문서 안내
 
-> 문서가 14개라 어디부터 봐야 할지 막히기 쉽다. **이 파일은 지도 역할만 한다** —
+> 문서가 15개(+ 원문 보관 `reference/`)라 어디부터 봐야 할지 막히기 쉽다. **이 파일은 지도 역할만 한다** —
 > 내용은 각 문서에 있고, 여기에 복사해 두지 않는다(복사본은 반드시 낡는다).
+>
+> **폴더 구조 (2026-08-19 정리):** 잘 안 바뀌는 설계 정본 10개는 `spec/` 아래로 모았다.
+> 매일 갱신되는 체크리스트류·팀 원본은 접근성을 위해 `docs/` 바로 밑에 그대로 둔다.
 
 ---
 
@@ -25,11 +28,11 @@
 | 기호 | 뜻 | 정의된 곳 |
 |---|---|---|
 | **TTJ001~071** | 요구사항 번호. "무엇을 만드는가 + 완료 조건" (067~071은 2026-08-14 신설된 계정·권한) | `requirements.md` 1장 |
-| **S0~S8, M1** | 화면 번호 (S0 로그인, S1 홈, S2 트렌드 레이더, S7 결과물, S8 조직 관리, M1 근거 모달) | `screen-design.md` |
-| **A1~A16** | 우리가 쓰는 **공공API 하나하나의 번호** (A1 국문 관광정보, A2 방문자수 …) | `external-api-spec.md` 1장 |
-| **F-A1, F-D1, F-O1 …** | 계산식·판정 규칙 번호. A=계정, D=데이터, O=기회감지, R=RAG검색, P=상품생성, E=코스편집, G=결과물, Q=품질 | `functional-spec.md` |
-| **PRM-01~08** | 프롬프트 번호 | `prompt-spec.md` |
-| **T-U/T-I/T-S/T-A/T-P/T-D/T-E** | 테스트 번호. U=단위, I=통합, S=보안(인젝션), A=계정·권한, P=성능, D=데이터품질, E=시연 시나리오 | `test-plan.md` |
+| **S0~S8, M1** | 화면 번호 (S0 로그인, S1 홈, S2 트렌드 레이더, S7 결과물, S8 조직 관리, M1 근거 모달) | `spec/screen-design.md` |
+| **A1~A16** | 우리가 쓰는 **공공API 하나하나의 번호** (A1 국문 관광정보, A2 방문자수 …) | `spec/external-api-spec.md` 1장 |
+| **F-A1, F-D1, F-O1 …** | 계산식·판정 규칙 번호. A=계정, D=데이터, O=기회감지, R=RAG검색, P=상품생성, E=코스편집, G=결과물, Q=품질 | `spec/functional-spec.md` |
+| **PRM-01~08** | 프롬프트 번호 | `spec/prompt-spec.md` |
+| **T-U/T-I/T-S/T-A/T-P/T-D/T-E** | 테스트 번호. U=단위, I=통합, S=보안(인젝션), A=계정·권한, P=성능, D=데이터품질, E=시연 시나리오 | `spec/test-plan.md` |
 | **P1~P10 / Q1~Q9** | 작업 단계 번호. P=팀원1, Q=팀원2. **각 체크리스트 안에서만 쓰는 순서 표시** | `checklist-team1.md` / `checklist-team2.md` |
 
 **자주 나오는 용어**
@@ -53,26 +56,26 @@
 | 문서 | 내용 |
 |---|---|
 | [requirements.md](requirements.md) | **모든 것의 기준.** 요구사항 66개(TTJ001~066)와 완료 조건, 팀 역할 분담 |
-| [screen-design.md](screen-design.md) | 화면설계서 — 화면별 구성·상태·API 연결 |
-| [functional-spec.md](functional-spec.md) | 기능 명세서 — 계산식·가중치·판정 기준·예외 처리 |
+| [screen-design.md](spec/screen-design.md) | 화면설계서 — 화면별 구성·상태·API 연결 |
+| [functional-spec.md](spec/functional-spec.md) | 기능 명세서 — 계산식·가중치·판정 기준·예외 처리 |
 
 ### 어떻게 만드는가
 
 | 문서 | 내용 |
 |---|---|
-| [api-contract.md](api-contract.md) | 프론트와 백엔드가 주고받는 요청·응답 형식 |
-| [data-model.md](data-model.md) | DB 테이블 구조(ERD) |
-| [external-api-spec.md](external-api-spec.md) | 공공API 연동 명세 + **A1~A16 목록** + 심사 제출용 매핑 |
-| [prompt-spec.md](prompt-spec.md) | AI에게 시키는 말(프롬프트) 전문과 검증·비용 관리 |
-| [backend-structure.md](backend-structure.md) | 백엔드 폴더 구조와 그 이유 |
-| [frontend-structure.md](frontend-structure.md) | 프론트 폴더 구조와 그 이유 |
+| [api-contract.md](spec/api-contract.md) | 프론트와 백엔드가 주고받는 요청·응답 형식 |
+| [data-model.md](spec/data-model.md) | DB 테이블 구조(ERD) |
+| [external-api-spec.md](spec/external-api-spec.md) | 공공API 연동 명세 + **A1~A16 목록** + 심사 제출용 매핑 |
+| [prompt-spec.md](spec/prompt-spec.md) | AI에게 시키는 말(프롬프트) 전문과 검증·비용 관리 |
+| [backend-structure.md](spec/backend-structure.md) | 백엔드 폴더 구조와 그 이유 |
+| [frontend-structure.md](spec/frontend-structure.md) | 프론트 폴더 구조와 그 이유 |
 
 ### 어떻게 확인하고 배포하는가
 
 | 문서 | 내용 |
 |---|---|
-| [test-plan.md](test-plan.md) | 테스트 계획 + 시연 시나리오 |
-| [deployment-spec.md](deployment-spec.md) | 배포 환경·비용·장애 대응·데모 체크리스트 |
+| [test-plan.md](spec/test-plan.md) | 테스트 계획 + 시연 시나리오 |
+| [deployment-spec.md](spec/deployment-spec.md) | 배포 환경·비용·장애 대응·데모 체크리스트 |
 
 ### 협업·진행 관리 (자주 바뀜)
 
@@ -88,19 +91,19 @@
 ## 4. 읽는 순서 — 목적별
 
 **서비스가 뭔지만 알고 싶다면**
-`../README.md` → 이 파일 1장 → `screen-design.md` 1장(화면 흐름도)
+`../README.md` → 이 파일 1장 → `spec/screen-design.md` 1장(화면 흐름도)
 
 **처음 합류한 개발자라면**
-`requirements.md` 1~2장 → `screen-design.md` → `api-contract.md` → 자기 담당 체크리스트 → `team-conventions.md`
+`requirements.md` 1~2장 → `spec/screen-design.md` → `spec/api-contract.md` → 자기 담당 체크리스트 → `team-conventions.md`
 
 **팀원1(데이터·RAG)로 작업을 시작한다면**
-`checklist-team1.md` → `external-api-spec.md` → `data-model.md` → `functional-spec.md` 1~3장
+`checklist-team1.md` → `spec/external-api-spec.md` → `spec/data-model.md` → `spec/functional-spec.md` 1~3장
 
 **팀원2(생성·문서)로 작업을 시작한다면**
-`checklist-team2.md` → `prompt-spec.md` → `functional-spec.md` 4~7장 → `api-contract.md` 2~3장
+`checklist-team2.md` → `spec/prompt-spec.md` → `spec/functional-spec.md` 4~7장 → `spec/api-contract.md` 2~3장
 
 **심사·발표 자료를 준비한다면**
-`external-api-spec.md` 9장(해시태그↔API 매핑) → `test-plan.md` 9장(데모 시나리오) → `requirements.md` 4.2(타깃 두 축)
+`spec/external-api-spec.md` 9장(해시태그↔API 매핑) → `spec/test-plan.md` 9장(데모 시나리오) → `requirements.md` 4.2(타깃 두 축)
 
 ---
 
@@ -109,5 +112,5 @@
 1. **문서는 `docs/` 한 곳에만 둔다.** 복사본을 만들면 반드시 낡고, 어느 쪽이 맞는지 아무도 모르게 된다.
 2. **내용이 겹치면 우선순위가 있다.** `team-conventions.md` 1장의 "진실의 원천" 표를 따른다.
 3. **문서끼리 어긋나면 문서를 먼저 고치고 나서 코드를 짠다.**
-4. **API 계약이 바뀌면 코드보다 `api-contract.md`를 먼저 고친다** (`team-conventions.md` 2장).
+4. **API 계약이 바뀌면 코드보다 `spec/api-contract.md`를 먼저 고친다** (`team-conventions.md` 2장).
 5. 작업이 끝나면 해당 체크리스트와 `frontend-progress.md`를 갱신한다.

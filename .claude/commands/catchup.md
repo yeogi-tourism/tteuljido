@@ -46,7 +46,7 @@ git log --oneline -10
 ### 4. 사람이 해줘야 진행되는 일
 
 ```bash
-grep -n '결정 필요\|미확정\|실측할 것\|승인 대기\|사람이' docs/external-api-spec.md docs/checklist-team1.md | head
+grep -n '결정 필요\|미확정\|실측할 것\|승인 대기\|사람이' docs/spec/external-api-spec.md docs/checklist-team1.md | head
 ```
 
 ## 보고 형식

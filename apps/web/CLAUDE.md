@@ -63,11 +63,11 @@ TTJ 완료 조건에 걸린 하드 룰. 어기면 심사 항목을 못 맞춘다
 
 | 문서 | 경로 |
 |---|---|
-| 화면설계서 | `../../docs/screen-design.md` |
-| API 계약 | `../../docs/api-contract.md` |
+| 화면설계서 | `../../docs/spec/screen-design.md` |
+| API 계약 | `../../docs/spec/api-contract.md` |
 | 요구사항·역할분담 | `../../docs/requirements.md` |
-| 외부 API | `../../docs/external-api-spec.md` |
-| 배포 | `../../docs/deployment-spec.md` |
+| 외부 API | `../../docs/spec/external-api-spec.md` |
+| 배포 | `../../docs/spec/deployment-spec.md` |
 | **팀 공통 규약** | `../../docs/team-conventions.md` (계약 변경 절차·용어·데모 데이터) |
 | 원본 기획서 | `../../../공고문/여기 뜰지도 서비스 기획서.pdf` (레포 밖) |
 

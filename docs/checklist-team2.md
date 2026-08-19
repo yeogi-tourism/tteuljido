@@ -44,13 +44,13 @@
 | `apps/api/app/rag/` | 팀원1 (TTJ026~033) — **`evidence.py`는 호출만 하고 내부 구현은 안 봐도 된다** |
 | `apps/api/app/shared/tour_api.py` | 팀원1 |
 | `apps/web/app/dashboard/`, `apps/web/components/dashboard/` | 팀원1 |
-| `docs/external-api-spec.md` | 팀원1 |
+| `docs/spec/external-api-spec.md` | 팀원1 |
 
 **공공API를 직접 호출하지 않는다.** `rag/evidence.py`가 조립해 준 근거 패키지만 쓴다.
 이 경계가 무너지면 **"AI가 지어낸 장소 금지"**(TTJ032·TTJ058)를 보장할 수 없다 — 심사기준 "데이터 활용 적절성"과 직결되는 부분이라 편의상 우회하지 말 것.
 
 **공용 (수정 전 통보):** `apps/api/app/main.py`, `config.py`, `apps/web/app/home/`,
-`apps/web/components/ui/`, `apps/web/lib/`, `docs/api-contract.md`, `docs/data-model.md`
+`apps/web/components/ui/`, `apps/web/lib/`, `docs/spec/api-contract.md`, `docs/spec/data-model.md`
 
 ---
 

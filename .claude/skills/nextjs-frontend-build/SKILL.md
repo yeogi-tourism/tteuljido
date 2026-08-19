@@ -9,7 +9,7 @@ description: "Next.js(App Router, TypeScript) 프로젝트 구조, 타입 안전
 
 ## 프로젝트 구조
 
-`app/`(라우팅)은 Next.js 컨벤션이라 그대로 유지한다. `components/`, `lib/`, `types/`는 백엔드(`docs/backend-structure.md`)와 대칭되게 **도메인별로 분리**한다 — 팀원1(선제형: 대시보드/기회카드)·팀원2(요청형: 조건입력/편집/결과물)가 각자 다른 파일만 건드리게 해 동시 수정 충돌을 줄인다. 상세 근거는 `docs/frontend-structure.md` 참고.
+`app/`(라우팅)은 Next.js 컨벤션이라 그대로 유지한다. `components/`, `lib/`, `types/`는 백엔드(`docs/spec/backend-structure.md`)와 대칭되게 **도메인별로 분리**한다 — 팀원1(선제형: 대시보드/기회카드)·팀원2(요청형: 조건입력/편집/결과물)가 각자 다른 파일만 건드리게 해 동시 수정 충돌을 줄인다. 상세 근거는 `docs/spec/frontend-structure.md` 참고.
 
 ```
 apps/web/
@@ -102,7 +102,7 @@ export function createProposal(conditions: unknown) {
 }
 ```
 
-- `lib/api/{도메인}.ts`는 반드시 백엔드 `docs/api-contract.md`(또는 실물 `_workspace/*_backend_api-contract.md`)의 실제 shape을 타입으로 옮긴다 — 배열이라고 추측해서 `ProposalCandidate[]`로 잘못 타이핑하면(실제로는 `{ candidates: [...] }`) 런타임에 `.filter is not a function` 류 에러가 난다
+- `lib/api/{도메인}.ts`는 반드시 백엔드 `docs/spec/api-contract.md`(또는 실물 `_workspace/*_backend_api-contract.md`)의 실제 shape을 타입으로 옮긴다 — 배열이라고 추측해서 `ProposalCandidate[]`로 잘못 타이핑하면(실제로는 `{ candidates: [...] }`) 런타임에 `.filter is not a function` 류 에러가 난다
 - 백엔드가 아직 없는 엔드포인트는 `lib/mocks/{도메인}.ts`에 동일 타입의 mock 데이터를 두고, 화면 완성 후 실제 `fetchJson` 호출로 교체. mock과 실제 호출이 뒤섞이지 않도록 교체 시 mock import를 반드시 지운다
 
 ## 화면별 구현 가이드

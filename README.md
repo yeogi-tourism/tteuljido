@@ -88,15 +88,15 @@ cd apps/web && npm install && npm run dev   # 프론트 :3000
 |---|---|
 | [docs/README.md](docs/README.md) | **문서 안내 — 기호 해설·읽는 순서** |
 | [requirements.md](docs/requirements.md) | 요구사항(TTJ001~066)·역할 분담 |
-| [screen-design.md](docs/screen-design.md) | 화면설계서 |
-| [functional-spec.md](docs/functional-spec.md) | 기능 명세 — 계산식·판정 기준 |
-| [api-contract.md](docs/api-contract.md) | API 계약 |
-| [data-model.md](docs/data-model.md) | DB 스키마 |
-| [external-api-spec.md](docs/external-api-spec.md) | 공공API 연동(A1~A12)·심사 제출 매핑 |
-| [prompt-spec.md](docs/prompt-spec.md) | 프롬프트 명세·LLM 비용 |
-| [backend-structure.md](docs/backend-structure.md) · [frontend-structure.md](docs/frontend-structure.md) | 폴더 구조 |
-| [test-plan.md](docs/test-plan.md) | 테스트 계획·데모 시나리오 |
-| [deployment-spec.md](docs/deployment-spec.md) | 배포 |
+| [screen-design.md](docs/spec/screen-design.md) | 화면설계서 |
+| [functional-spec.md](docs/spec/functional-spec.md) | 기능 명세 — 계산식·판정 기준 |
+| [api-contract.md](docs/spec/api-contract.md) | API 계약 |
+| [data-model.md](docs/spec/data-model.md) | DB 스키마 |
+| [external-api-spec.md](docs/spec/external-api-spec.md) | 공공API 연동(A1~A12)·심사 제출 매핑 |
+| [prompt-spec.md](docs/spec/prompt-spec.md) | 프롬프트 명세·LLM 비용 |
+| [backend-structure.md](docs/spec/backend-structure.md) · [frontend-structure.md](docs/spec/frontend-structure.md) | 폴더 구조 |
+| [test-plan.md](docs/spec/test-plan.md) | 테스트 계획·데모 시나리오 |
+| [deployment-spec.md](docs/spec/deployment-spec.md) | 배포 |
 | [team-conventions.md](docs/team-conventions.md) | 팀 공통 규약 |
 | [checklist-team1.md](docs/checklist-team1.md) · [checklist-team2.md](docs/checklist-team2.md) | 담당자별 할 일·순서 |
 | [frontend-progress.md](docs/frontend-progress.md) | 프론트 진행 상황·다음 할 일 |

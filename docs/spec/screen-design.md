@@ -2,7 +2,7 @@
 
 > 화면 목록·구성 항목·상태·API 매핑을 정의한다. 레이아웃은 ASCII 와이어프레임으로 대략만 잡고,
 > 실제 픽셀 단위 디자인은 구현 중 확정.
-> 근거: `docs/requirements.md` TTJ001~066, `docs/api-contract.md`, `docs/frontend-structure.md`.
+> 근거: `docs/requirements.md` TTJ001~066, `docs/spec/api-contract.md`, `docs/spec/frontend-structure.md`.
 > 작성일 2026-08-09.
 
 ---
@@ -513,7 +513,7 @@
 
 ## 5. API 계약 보완 — 처리 완료 (2026-08-09)
 
-이 설계서를 그리면서 화면은 있는데 대응 엔드포인트가 없던 6건이 드러났고, `docs/api-contract.md`에 반영했다.
+이 설계서를 그리면서 화면은 있는데 대응 엔드포인트가 없던 6건이 드러났고, `docs/spec/api-contract.md`에 반영했다.
 
 | # | 필요했던 것 | 쓰는 화면 | 결과 |
 |---|---|---|---|
@@ -530,5 +530,5 @@
 ---
 
 ## 참고
-- 폴더/컴포넌트 매핑: `docs/frontend-structure.md`
+- 폴더/컴포넌트 매핑: `docs/spec/frontend-structure.md`
 - 와이어프레임은 배치 합의용. 컴포넌트 분해는 `components/{dashboard,proposals,documents,ui}/` 규칙을 따른다.

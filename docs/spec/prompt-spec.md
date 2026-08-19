@@ -1073,8 +1073,8 @@ JSON만 출력한다.
 
 ## 참고
 
-- `docs/functional-spec.md` 4·6·7장 — 이 프롬프트들이 채우는 기능 규격
-- `docs/data-model.md` 5장 — PROMPT_TEMPLATE, LLM_RUN_LOG
-- `docs/api-contract.md` 2·3장 — 출력 스키마와 응답 shape의 대응
-- `docs/test-plan.md` 6장 — 인젝션 회귀 세트 T-S-01~13
+- `docs/spec/functional-spec.md` 4·6·7장 — 이 프롬프트들이 채우는 기능 규격
+- `docs/spec/data-model.md` 5장 — PROMPT_TEMPLATE, LLM_RUN_LOG
+- `docs/spec/api-contract.md` 2·3장 — 출력 스키마와 응답 shape의 대응
+- `docs/spec/test-plan.md` 6장 — 인젝션 회귀 세트 T-S-01~13
 - `.claude/skills/fastapi-backend-build/SKILL.md` — LLM 추상화 클라이언트 패턴

@@ -216,7 +216,7 @@
   "total": 12
 }
 ```
-- `status`: `draft` | `selected` | `editing` | `confirmed` (`docs/data-model.md` 4장 상태 전이)
+- `status`: `draft` | `selected` | `editing` | `confirmed` (`docs/spec/data-model.md` 4장 상태 전이)
 - 목록 선택 시 `GET /api/proposals/{id}`로 마지막 저장 버전을 불러온다 (TTJ003 완료 조건)
 
 ### GET `/api/proposals/{id}`
@@ -272,7 +272,7 @@
 }
 ```
 - 선정 규칙: 동일 `category` + 동일 지역 + `rerankScore` 상위 5개, 현재 코스에 이미 있는 장소 제외
-  (`docs/functional-spec.md` F-E1)
+  (`docs/spec/functional-spec.md` F-E1)
 - 교체 후보에도 근거·확인사항 필수 표시 (TTJ045 완료 조건)
 
 ### GET `/api/proposals/{id}/history`
@@ -435,7 +435,7 @@ TTJ067~071. 회사는 운영자가 DB에 시드하므로 **회사 생성 엔드�
 
 ### 2026-08-09 추가된 엔드포인트
 
-`docs/screen-design.md` 작성 중 화면은 있는데 대응 엔드포인트가 없던 6건을 반영:
+`docs/spec/screen-design.md` 작성 중 화면은 있는데 대응 엔드포인트가 없던 6건을 반영:
 
 | 항목 | 처리 |
 |---|---|

@@ -735,10 +735,10 @@ find ~/backup -name 'db-*.sql.gz' -mtime +7 -delete
 
 ## 참고
 
-- `docs/frontend-structure.md` — `fetchJson`의 `?? ""` 처리 (5-2, 반영 완료)
-- `docs/backend-structure.md` — FastAPI가 `/api` 프리픽스를 갖고 있음 (4-3 Caddy 설정과 직결)
-- `docs/external-api-spec.md` 3장 — 개발계정 1,000건/일 한도가 배치 설계를 규정
-- `docs/prompt-spec.md` 8장 — LLM 비용이 인프라 비용보다 큼
-- `docs/functional-spec.md` 8·9장 — 오류 처리 정책, 설정값 파라미터
-- `docs/test-plan.md` 6·9장 — 보안 회귀 세트, 데모 시나리오
+- `docs/spec/frontend-structure.md` — `fetchJson`의 `?? ""` 처리 (5-2, 반영 완료)
+- `docs/spec/backend-structure.md` — FastAPI가 `/api` 프리픽스를 갖고 있음 (4-3 Caddy 설정과 직결)
+- `docs/spec/external-api-spec.md` 3장 — 개발계정 1,000건/일 한도가 배치 설계를 규정
+- `docs/spec/prompt-spec.md` 8장 — LLM 비용이 인프라 비용보다 큼
+- `docs/spec/functional-spec.md` 8·9장 — 오류 처리 정책, 설정값 파라미터
+- `docs/spec/test-plan.md` 6·9장 — 보안 회귀 세트, 데모 시나리오
 - `.claude/skills/integration-qa/SKILL.md` — 환경변수 대조 절차 (5-3으로 축소됨)

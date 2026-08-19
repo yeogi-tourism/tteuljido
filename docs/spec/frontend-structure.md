@@ -1,7 +1,7 @@
 # 프론트엔드 폴더 구조 (`apps/web/`)
 
 > `app/`(라우팅)은 Next.js 컨벤션이라 그대로 유지. `components/`, `lib/`, `types/`만
-> 백엔드(`docs/backend-structure.md`)와 대칭되게 도메인별로 분리해 담당자 충돌을 줄인다.
+> 백엔드(`docs/spec/backend-structure.md`)와 대칭되게 도메인별로 분리해 담당자 충돌을 줄인다.
 > 근거: `docs/requirements.md` TTJ001~066, 2장 팀 역할 분담.
 >
 > **아래 트리는 2026-08-14 기준 실제 구현과 일치한다.** 최초 설계(2026-08-07) 이후 추가된 것:

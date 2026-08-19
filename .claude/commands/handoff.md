@@ -53,10 +53,10 @@ git -C . log --oneline -10
 
 | 내용 | 정본 |
 |---|---|
-| 공공API 동작·응답 필드 | `docs/external-api-spec.md` |
-| 테이블·컬럼 | `docs/data-model.md` |
-| 엔드포인트 요청/응답 | `docs/api-contract.md` (⚠️ 팀원2와 공유 — 바꾸면 알린다) |
-| 계산식·판정 규칙 | `docs/functional-spec.md` |
+| 공공API 동작·응답 필드 | `docs/spec/external-api-spec.md` |
+| 테이블·컬럼 | `docs/spec/data-model.md` |
+| 엔드포인트 요청/응답 | `docs/spec/api-contract.md` (⚠️ 팀원2와 공유 — 바꾸면 알린다) |
+| 계산식·판정 규칙 | `docs/spec/functional-spec.md` |
 | 두 사람이 지켜야 할 규약 | `docs/team-conventions.md` |
 
 ### 5. 커밋
