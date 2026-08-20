@@ -88,6 +88,21 @@ P3는 "필드 이름이 같다고 같은 ID 공간이 아니다"를 세 번(A7·
 (도심은 한 건물에 시설이 겹친다), 같은 곳인데 4 km 떨어진 쌍도 있다. 좌표는 **기록과
 거부**에만 쓴다 (`app/places/matching.py`).
 
+**TTJ013 이후 문서 정리 세션(2026-08-19, 같은 날 이어서 진행) — 코드 작업은 없고 문서만.**
+1. **경로 재구성**: 설계 정본 10개(`api-contract`·`backend-structure`·`frontend-structure`·
+   `data-model`·`deployment-spec`·`external-api-spec`·`functional-spec`·`prompt-spec`·
+   `screen-design`·`test-plan`)를 `docs/spec/`로 옮겼다. 이 체크리스트·`requirements.md`·
+   `team-conventions.md`는 안 옮겼다 — 세션마다 최우선으로 읽는 파일이라 경로 안정성이
+   접근성보다 중요하다고 판단. **앞으로 이 파일에서 스펙 문서를 인용할 땐 `docs/spec/` 접두어를 붙일 것.**
+2. **내용 감사** — 문서가 "구현 안 됨"이 아니라 "사실과 다른 것"만 골라 고쳤다. 제일 위험했던
+   3건: `SESSION_SECRET`(존재하지 않는 env var를 3개 문서가 필수라고 지시 — 실제 인증은
+   DB 세션 테이블), `TOUR_API_MOCK`(존재하지 않는 스위치를 `test-plan.md`가 재사용하라고
+   지시), `[체험 계정]` 버튼(보안상 이미 뺐는데 3개 문서가 만들라고 지시). 전부 지금 고쳐
+   놨으니 **이 항목들은 더 이상 안 막혀 있다** — 다만 다음에 배포·테스트 손대는 사람은
+   `deployment-spec.md`·`test-plan.md`를 예전 기억으로 짐작하지 말고 다시 읽을 것.
+   `data-model.md`에 `APP_SESSION`·`LOGIN_ATTEMPT` 테이블이 아예 빠져 있던 것도 이번에
+   채웠다. 자세한 근거는 `CLAUDE.md` 변경 이력.
+
 ⚠️ **미해결로 남은 것 (P4 이후 대상, 지금 막고 있는 건 없음)**
 - **TTJ032(생성 장소 검증)는 `PLACE.merged_from_ids`도 함께 조회해야 한다** *(2026-08-19 TTJ013에서 생김)*.
   병합으로 사라진 `content_id`를 "존재하지 않는 장소"로 판정하면 실재하는 장소를 거부하게 된다.
