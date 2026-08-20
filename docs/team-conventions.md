@@ -1,26 +1,30 @@
 # 팀 공통 규약
 
 > 두 사람이 다른 환경에서 병행 개발하면서 어긋나기 쉬운 것만 모았다.
-> 기능 명세가 아니라 **협업 규칙**이다. 기능은 `requirements.md`, 화면은 `screen-design.md`.
+> 기능 명세가 아니라 **협업 규칙**이다. 기능은 `requirements.md`, 화면은 `spec/screen-design.md`.
 >
-> 작성 2026-08-11
+> 작성 2026-08-11 · 개정 2026-08-19 (1장 문서 경로를 `spec/` 이동에 맞춰 정정, 5장에 LLM 키 항목 추가)
 
 ## 1. 진실의 원천 — 어느 문서를 믿나
 
 같은 내용이 두 곳에 있으면 아래 순서로 우선한다. 문서끼리 어긋나면 **고치고 나서 코드를 짠다.**
 
+> **경로 주의 [2026-08-19].** 잘 안 바뀌는 설계 정본 10개는 `docs/spec/` 아래로 옮겼다.
+> 매일 갱신되는 체크리스트류·팀 원본(`requirements` · `team-conventions` · `checklist-*` ·
+> `frontend-progress` · `README`)은 `docs/` 바로 밑에 그대로 있다. 아래 표의 경로가 정확한 위치다.
+
 | 주제 | 원본 |
 |---|---|
 | 무엇을 만드나 (수용기준) | `requirements.md` TTJ 항목 |
-| 화면 구성·상태·문구 | `screen-design.md` |
-| 계산식·가중치·판정 기준 | `functional-spec.md` |
-| 요청·응답 형식 | `api-contract.md` |
-| DB 스키마 | `data-model.md` |
-| 외부 API·키 | `external-api-spec.md` |
-| 프롬프트 원문·LLM 비용 | `prompt-spec.md` |
-| 테스트·데모 시나리오 | `test-plan.md` |
-| 배포·환경변수 | `deployment-spec.md` |
-| 폴더 구조 | `backend-structure.md` / `frontend-structure.md` |
+| 화면 구성·상태·문구 | `spec/screen-design.md` |
+| 계산식·가중치·판정 기준 | `spec/functional-spec.md` |
+| 요청·응답 형식 | `spec/api-contract.md` |
+| DB 스키마 | `spec/data-model.md` |
+| 외부 API·키 | `spec/external-api-spec.md` |
+| 프롬프트 원문·LLM 비용 | `spec/prompt-spec.md` |
+| 테스트·데모 시나리오 | `spec/test-plan.md` |
+| 배포·환경변수 | `spec/deployment-spec.md` |
+| 폴더 구조 | `spec/backend-structure.md` / `spec/frontend-structure.md` |
 | 프론트 코드 규칙 | `../apps/web/CLAUDE.md` |
 | 프론트 진행 상황 | `frontend-progress.md` |
 | 팀원1 할 일·순서 | `checklist-team1.md` |
@@ -30,7 +34,7 @@
 체크리스트 두 개는 **`requirements.md` 를 대체하지 않는다.** 수용기준이 어긋나면 언제나
 `requirements.md` 가 맞고, 체크리스트를 고친다. 체크리스트가 담는 것은 순서와 진행 상태뿐이다.
 
-**문서는 `docs/` 한 곳에만 둔다.** 복사본을 만들면 반드시 낡고, 어느 쪽이 맞는지 아무도 모르게 된다.
+**문서는 `docs/` 한 곳에만 둔다** (`docs/spec/` 포함). 복사본을 만들면 반드시 낡고, 어느 쪽이 맞는지 아무도 모르게 된다.
 
 ## 2. API 계약 변경 절차 ⚠️ 제일 중요
 
@@ -113,6 +117,12 @@ cp apps/web/.env.local.example apps/web/.env.local
 
 `SEED_ADMIN_PASSWORD` 를 비워두면 시드가 **거부한다.** 코드에 동작하는 기본 비밀번호를
 두지 않기 위해서다 — 그대로 배포되면 알려진 비밀번호로 관리자 계정이 만들어진다.
+
+**LLM 키는 안 넣어도 된다** *(2026-08-18 이후)*. `LLM_PROVIDER` 기본값이 `mock` 이라
+`shared/llm/mock_provider.py` 가 물리고, 전 구간 개발이 키 없이 돌아간다. 실제 Gemini 호출이
+필요할 때만 `LLM_PROVIDER=gemini` + `LLM_API_KEY`(`aistudio.google.com/apikey` 무료 발급)를 넣는다.
+**공공API 키(`TOUR_API_SERVICE_KEY`)는 Decoding 키다** — Encoding 키를 넣으면 이중 인코딩으로
+오류코드 30(미등록 키)이 난다.
 
 ### 매번
 

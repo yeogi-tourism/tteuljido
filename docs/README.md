@@ -55,7 +55,7 @@
 
 | 문서 | 내용 |
 |---|---|
-| [requirements.md](requirements.md) | **모든 것의 기준.** 요구사항 66개(TTJ001~066)와 완료 조건, 팀 역할 분담 |
+| [requirements.md](requirements.md) | **모든 것의 기준.** 요구사항 71개(TTJ001~071)와 완료 조건, 팀 역할 분담 |
 | [screen-design.md](spec/screen-design.md) | 화면설계서 — 화면별 구성·상태·API 연결 |
 | [functional-spec.md](spec/functional-spec.md) | 기능 명세서 — 계산식·가중치·판정 기준·예외 처리 |
 

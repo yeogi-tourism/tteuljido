@@ -16,7 +16,7 @@ import { areaCodeOf, type Region } from "@/types/regions";
  * 헤더 셀렉터에서 바꾸면 트렌드 레이더 지표가 같은 지역으로 갱신된다 — TTJ017 완료 조건.
  *
  * 선택값은 **법정동 시군구 5자리 하나**다. 예전에는 `(areaCode, sigunguCode)` 두 값이었는데,
- * 법정동은 앞 2자리가 곧 시도라 쪼갤 이유가 없다 (`docs/external-api-spec.md` 5장).
+ * 법정동은 앞 2자리가 곧 시도라 쪼갤 이유가 없다 (`docs/spec/external-api-spec.md` 5장).
  *
  * 세션 유지는 sessionStorage. 로그인이 붙으면 사용자 설정으로 옮긴다.
  */

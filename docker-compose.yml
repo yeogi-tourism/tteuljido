@@ -2,7 +2,7 @@
 # 프론트는 호스트에서 `cd apps/web && npm run dev` 로 띄운다 (HMR 때문에).
 #
 # demo 배포 구성은 다르다 — Caddy + web + api + db 4서비스에 프론트 빌드 산출물을
-# 얹는 형태다. `docs/deployment-spec.md` 4-3 참고.
+# 얹는 형태다. `docs/spec/deployment-spec.md` 4-3 참고.
 
 services:
   db:

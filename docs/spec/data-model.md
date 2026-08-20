@@ -1,8 +1,10 @@
 # 데이터 모델 / ERD (뜰지도)
 
 > **저장소: PostgreSQL + pgvector 단일 구성** (2026-08-09 확정, 6장 참고). 나머지 미확정 항목도 6장에.
-> `docs/spec/backend-structure.md`가 "DB 확정 전이라 `model.py` 없음"으로 남겨둔 부분을 채우는 문서다.
-> 근거: `docs/requirements.md` TTJ001~066, `docs/spec/api-contract.md`, `docs/spec/screen-design.md`.
+> ~~`backend-structure.md`가 "DB 확정 전이라 `model.py` 없음"으로 남겨둔 부분을 채운다~~ →
+> **그 문구는 사라졌다** (2026-08-19). DB는 구축까지 끝났고 마이그레이션도 적용돼 있다.
+> 이 문서는 이제 **실제 스키마의 정본**이며, 어긋나면 문서를 먼저 고치고 마이그레이션을 만든다.
+> 근거: `docs/requirements.md` TTJ001~071, `docs/spec/api-contract.md`, `docs/spec/screen-design.md`.
 > 작성일 2026-08-09.
 
 ---
@@ -24,6 +26,7 @@
 erDiagram
     ORGANIZATION ||--o{ APP_USER : "소속"
     ORGANIZATION ||--o{ PROPOSAL : "회사 데이터"
+    APP_USER ||--o{ APP_SESSION : "로그인 세션"
     APP_USER ||--o{ PROPOSAL : "작성자"
     APP_USER ||--o{ PROPOSAL_VERSION : "변경자"
 
@@ -113,6 +116,36 @@ TTJ068~070.
 
 > **비밀번호 해시는 어떤 조회 API로도 나가지 않는다.** 스키마 정의 단계에서 응답 모델을 분리해 둘 것 —
 > ORM 객체를 그대로 반환하는 실수가 이 필드에서 가장 치명적이다.
+
+### APP_SESSION — 로그인 세션 *(2026-08-19 문서 반영 — 구현은 진작 있었다)*
+TTJ068, F-A2.
+
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| `token_hash` | varchar(64) **PK** | 토큰 **원문을 저장하지 않는다.** `secrets.token_urlsafe(32)`(256비트 난수)의 sha256 |
+| `user_id` | FK → `APP_USER` (idx) | `ondelete=CASCADE` |
+| `created_at` / `expires_at` | timestamptz | 유효기간 12시간 (`SESSION_TTL_HOURS`) |
+
+> **서명 쿠키가 아니라 서버측 테이블인 이유는 회수 가능성이다.** 계정을 중지시키면 기존 세션도 즉시
+> 끊어야 하는데(T-A-13), 서명 쿠키는 만료 전까지 회수할 방법이 없다. **그래서 `SESSION_SECRET` 같은
+> 서명 키가 이 서비스에는 존재하지 않는다** — 여러 문서가 한동안 그 환경변수를 실재하는 것처럼
+> 적고 있었다(2026-08-19 일괄 정정).
+>
+> 해시로 저장하는 이유는 비밀번호와 같다 — DB가 새도 그 값으로는 로그인할 수 없다. 다만 매 요청
+> 조회하므로 bcrypt는 너무 느리고, 토큰 자체가 난수라 sha256으로 충분하다.
+
+### LOGIN_ATTEMPT — 연속 실패 잠금 *(2026-08-19 문서 반영)*
+F-A1.
+
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| `id` | PK | |
+| `org_code` / `login_id` | varchar | 유니크 `(org_code, login_id)` |
+| `failed_count` | int | `LOGIN_LOCK_THRESHOLD`(10) 도달 시 잠금 |
+| `locked_until` | timestamptz null | `LOGIN_LOCK_MINUTES`(10) 뒤 해제 |
+
+> **계정이 없어도 행을 만든다.** 존재하는 계정만 잠기면 "잠겼다"는 사실 자체가 계정 존재를 알려준다.
+> 그래서 `APP_USER`를 FK로 걸지 않고 `(org_code, login_id)` 문자열 쌍으로 센다.
 
 ---
 

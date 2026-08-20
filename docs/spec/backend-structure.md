@@ -3,7 +3,7 @@
 > 팀원1(선제형/데이터·RAG축) · 팀원2(요청형/생성형AI·문서화축) 병행 개발을 전제로 설계.
 > 도메인별 최상위 분리 = 담당자별 폴더 소유 → 동시 수정 충돌 최소화.
 > 폴더명은 `docs/spec/api-contract.md`의 섹션 구성과 1:1 대응.
-> 근거: `docs/requirements.md` TTJ001~066, 2장 팀 역할 분담.
+> 근거: `docs/requirements.md` TTJ001~071, 2장 팀 역할 분담.
 
 ```
 apps/api/
@@ -78,13 +78,26 @@ apps/api/
 │       │   ├── factory.py         # 환경변수(LLM_PROVIDER) 기반 프로바이더 선택
 │       │   ├── mock_provider.py   # LLM_PROVIDER=mock(기본값) — 실키 없이 개발
 │       │   └── gemini_provider.py
+│       ├── db.py                  # SQLAlchemy 엔진·세션 (repository 계층 대신)
+│       ├── fetch_log.py           # API_FETCH_LOG 어댑터 — 공공API 원본 응답 보존
 │       ├── evidence_schema.py     # 공통 Evidence 객체 (api-contract.md 0장)
 │       └── exceptions.py
 │
+├── migrations/                    # Alembic. 컨테이너 기동 시 `alembic upgrade head`
+├── scripts/                       # 수동 실행 확인용 (배치 아님)
+│   ├── tour_api_smoke.py          # 공공API 연동 점검
+│   └── llm_smoke.py               # LLM 프로바이더 점검
 ├── .env.example
-├── .python-version
+├── .python-version                # 3.14 — Dockerfile·실행과 항상 같이 바꾼다
+├── Dockerfile
 └── requirements.txt
 ```
+
+> **빈 파일이 많다 [2026-08-19].** 위 트리는 **폴더 소유권 설계**를 보여주는 것이고 구현 상태와는 다르다.
+> 지금 내용이 있는 것은 `auth/` · `regions/` · `metrics/` · `places/` · `shared/`(`rag/evidence.py`·`schema.py` 포함)까지고,
+> **`trends/` · `opportunities/` · `proposals/` · `documents/`의 6개 파일과 `rag/`의 `chunking`·`embedding`·`search`·`rerank`는
+> 0바이트다.** 파일을 미리 만들어 둔 것은 담당 경계를 먼저 못박기 위해서지 구현됐다는 뜻이 아니다.
+> 진행 상태의 원본은 `checklist-team1.md` 0장 · `checklist-team2.md` 0장.
 
 ## 설계 이유
 
@@ -102,7 +115,12 @@ apps/api/
 - **`shared/`엔 진짜 범용 것만.** 공공API 클라이언트, LLM 추상화, 공통 Evidence 스키마, 예외. 도메인 로직은 못 들어옴 — 여기 도메인 로직이 섞이기 시작하면 잘못된 신호.
 - **폴더명 = `docs/spec/api-contract.md` 섹션명과 1:1.** `/api/trends` ↔ `trends/`, `/api/proposals` ↔ `proposals/` — 문서와 코드가 어긋나지 않게.
 
-## 라우터 등록 (`main.py`)
+## 라우터 등록 (`main.py`) — **최종 형태**
+
+> **지금 `main.py`에 실제로 등록된 것은 `auth_router` · `org_router` · `regions_router` 셋뿐이다**
+> [2026-08-19]. 아래 4개(`trends`·`opportunities`·`proposals`·`documents`)는 `router.py`가 빈 파일이라
+> import하면 그 자리에서 기동이 실패한다. **각 도메인을 구현하는 사람이 자기 줄을 추가한다.**
+> 그때 `regions_router`(`prefix="/api/regions"`)와 `GET /api/health`도 이미 등록돼 있다는 것을 알고 있으면 된다.
 
 ```python
 from fastapi import FastAPI

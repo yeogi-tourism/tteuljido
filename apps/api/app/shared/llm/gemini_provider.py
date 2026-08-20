@@ -1,4 +1,4 @@
-"""Google Gemini 어댑터 (`docs/prompt-spec.md` 0-1장 계약 구현).
+"""Google Gemini 어댑터 (`docs/spec/prompt-spec.md` 0-1장 계약 구현).
 
 SDK 패키지·호출 문법은 추측하지 않고 2026-08-18 Google 공식 문서(quickstart,
 api-key, structured-output, interactions-api reference)를 실측해 확정했다 —

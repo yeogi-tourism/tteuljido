@@ -47,11 +47,19 @@ TTJ067~071. 설계 배경은 `requirements.md` 5장.
 |---|---|
 | 방식 | 서버 발급 세션 ID를 **HttpOnly + Secure + SameSite=Lax 쿠키**로 |
 | 유효기간 | 12시간. 요청이 있으면 연장 |
-| 저장 | 서버측 세션 테이블 또는 서명된 쿠키. **비밀키는 `SESSION_SECRET` 환경변수** |
+| 저장 | **서버측 세션 테이블 `APP_SESSION`으로 확정** [2026-08-19 구현 확인]. 토큰은 `secrets.token_urlsafe(32)`(256비트 난수)이고 **sha256 해시로만 저장**한다 |
 | 로그아웃 | 세션 무효화 + 쿠키 만료 |
 
+> **~~비밀키는 `SESSION_SECRET` 환경변수~~ — 그런 환경변수는 없다** [2026-08-19 정정].
+> 원문은 "세션 테이블 **또는** 서명된 쿠키"라고 둘을 열어 뒀는데, 구현은 **세션 테이블** 쪽으로 갔다.
+> 서명 쿠키가 아니므로 서명할 비밀키도 필요 없다. `config.py`에 `SESSION_SECRET`은 존재하지 않는다.
+> **토큰을 원문이 아니라 해시로 저장하는 이유**는 DB가 유출돼도 세션을 재현할 수 없게 하기 위해서다.
+> 비밀번호와 달리 매 요청 조회하므로 bcrypt는 너무 느리고, 토큰 자체가 256비트 난수라 sha256으로 충분하다
+> (`app/auth/security.py`).
+
 > **localStorage에 두지 않는다.** 스크립트가 읽을 수 있으면 XSS 한 번에 세션이 통째로 털린다.
-> 지금 프론트(`lib/sessionContext.tsx`)가 localStorage를 쓰고 있는데, 이건 인증이 아닌 임시 구현이라 함께 교체된다.
+> ~~지금 프론트가 localStorage를 쓰고 있다~~ → **교체 완료.** `lib/sessionContext.tsx`는 서버 쿠키 기준으로
+> 동작하고, `lib/api/auth.ts`가 모든 호출에 `credentials: "include"`를 붙인다.
 
 ### F-A3. 임시 비밀번호 (TTJ069, TTJ070)
 
@@ -521,10 +529,12 @@ confirmed 전이 허용 조건:
 | `SUMMARY_MAX_CHARS` | `1200` | F-G1 |
 | `PROMO_CHANNELS` | `instagram, blog, press, sms` | F-G2-a |
 | `PROMO_CHANNEL_LIMITS` | `150 / 800 / 1000 / 45`자 | F-G2-a |
-| `COLLECT_TARGET_REGIONS` | 데모 대상 시군구 3~5개 | `external-api-spec.md` 3장 — 데모 범위 한정(수집 시간 단축용). 한도는 API별이라 전국 수집도 A5·A1 외에는 가능 |
+| `COLLECT_TARGET_REGIONS` | `51110,12720` (춘천·곡성) | `external-api-spec.md` 3장 — 데모 범위 한정(수집 시간 단축용). 한도는 API별이라 **A3(집중률 예측) 외에는 전국 수집이 가능하다** [2026-08-17 정정 — 원래 `A5·A1`이 병목이라고 적혀 있었으나 매뉴얼 실측으로 뒤집혔다] |
 | `DAILY_API_CALL_BUDGET` | `1000` (**API 1종당** 기본값) | **API별 카운터.** 해당 API 80% 도달 시 그 수집 작업만 중단 (`external-api-spec.md` 3장) |
 | `TIMEOUT_GENERATION_SEC` | `30` | F-Q4 |
-| `SESSION_SECRET` | (환경변수, 커밋 금지) | F-A2 |
+| ~~`SESSION_SECRET`~~ | **삭제 — 존재하지 않는다** (F-A2 경고 참고. 세션은 DB 테이블이라 서명 키가 없다) |
+| `SESSION_COOKIE_NAME` | `tj_session` | F-A2 |
+| `SEED_ADMIN_PASSWORD` | (환경변수, **기본값 없음** — 비면 시드 거부) | F-A3 |
 | `SESSION_TTL_HOURS` | `12` | F-A2 |
 | `LOGIN_LOCK_THRESHOLD` / `LOGIN_LOCK_MINUTES` | `10` / `10` | F-A1 |
 | `PASSWORD_MIN_LENGTH` | `8` | F-A3 |
@@ -543,6 +553,6 @@ confirmed 전이 허용 조건:
 ---
 
 ## 참고
-- 요구사항 원본: `docs/requirements.md` (TTJ001~066)
+- 요구사항 원본: `docs/requirements.md` (TTJ001~071)
 - 엔티티·컬럼: `docs/spec/data-model.md`
 - 엔드포인트: `docs/spec/api-contract.md` — 6장에 계약 보완 항목 6건 (처리 완료) (`docs/spec/screen-design.md` 5장에서 도출)

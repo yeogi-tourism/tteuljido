@@ -72,7 +72,7 @@ from typing import Any, Callable, Iterable
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.places.matching import PlaceMatchIndex, haversine_m
+from app.places.matching import _SIMILARITY_MIN, PlaceMatchIndex, haversine_m
 from app.places.models import (
     Place,
     PlaceHub,
@@ -90,8 +90,9 @@ from app.shared.fetch_log import ApiFetchLog  # noqa: F401
 
 # F-D3 2·3번의 거리 조건. 병합은 링크와 달리 **행을 지우는** 일이라 훨씬 좁게 잡는다.
 _MERGE_MAX_DISTANCE_M = 100.0
-# F-D3 3번(명칭 유사도). `matching.py` 의 링크 임계값과 같은 0.90 이다
-_MERGE_SIMILARITY_MIN = 0.90
+# F-D3 3번(명칭 유사도). `matching.py`의 링크 임계값을 그대로 가져다 쓴다 — 따로
+# 0.90을 하드코딩하면 한쪽만 바뀌고 한쪽은 안 바뀌는 식으로 갈라질 수 있다.
+_MERGE_SIMILARITY_MIN = _SIMILARITY_MIN
 
 # 흡수된 행에서 살아남은 행의 빈 칸을 채울 수 있는 필드 (F-D3: 충돌 시 승자 값 유지)
 _FILLABLE_FIELDS = (
@@ -127,14 +128,19 @@ def _similarity(a: str, b: str) -> float:
     return difflib.SequenceMatcher(None, a, b).ratio()
 
 
-def _merge_sort_key(place: Place) -> tuple[str, str]:
-    """승자 정렬 키 — `modified_time` 내림차순, 같으면 `content_id` 오름차순.
+def _merge_sort_key(place: Place) -> str:
+    """`modified_time` — 승자 정렬의 1순위 키. 내림차순으로 쓴다.
 
     `last_fetched_at` 을 쓰지 않는 이유는 모듈 docstring 참고 (같은 배치면 마이크로초
     차이라 사실상 무작위다). 문자열 그대로 비교해도 `YYYYMMDDHHMMSS` 는 사전순 =
     시간순이다.
+
+    `content_id` 타이브레이크(오름차순)는 별도 키다 — 두 필드를 한 튜플로 묶어
+    `reverse=True`를 걸면 튜플 전체가 뒤집혀서 `content_id`까지 내림차순이 된다
+    [코드 리뷰 발견, 2026-08-19]. 안정 정렬을 두 번 걸어 우선순위를 분리한다
+    (`_find_merge_groups` 호출부).
     """
-    return ("" if place.modified_time is None else place.modified_time, place.content_id)
+    return "" if place.modified_time is None else place.modified_time
 
 
 def _find_merge_groups(db: Session) -> list[_MergeGroup]:
@@ -185,6 +191,10 @@ def _find_merge_groups(db: Session) -> list[_MergeGroup]:
     for members in clusters.values():
         if len(members) < 2:
             continue
+        # 안정 정렬 두 번 — 먼저 타이브레이크(content_id 오름차순)로 정렬해 두면,
+        # 그 다음 modified_time 내림차순 정렬에서 동점자끼리는 앞선 순서(오름차순)가
+        # 그대로 유지된다. 튜플 하나에 reverse=True 를 걸면 둘 다 뒤집힌다 — 그게 버그였다.
+        members.sort(key=lambda p: p.content_id)
         members.sort(key=_merge_sort_key, reverse=True)
         member_ids = {m.id for m in members}
         method, score, distance = next(

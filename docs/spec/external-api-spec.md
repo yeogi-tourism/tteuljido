@@ -719,7 +719,7 @@ REGION.ldong_code = "11110"          # 정본 (법정동 시군구 5자리)
 | `api-contract.md` | `/api/regions` 응답, `/api/trends?regionCode=`, `/api/places`, 로그인 `org.ldongCode` |
 | `apps/api` | `auth/models.py` `auth/schema.py` `auth/service.py` `seeds.py` `rag/schema.py` `.env.example` |
 | `apps/web` | `types/regions.ts`(+`areaCodeOf()`) `lib/regionContext.tsx` `lib/koreaProvinces.ts` 외 12개 |
-| 데모 지역 | 곡성군 `38/7` → **`46720`**, 춘천시 `32/1` → **`51110`** (공식 코드표 실측) |
+| 데모 지역 | 곡성군 `38/7` → `46720` → **`12720`**, 춘천시 `32/1` → **`51110`** (공식 코드표 실측). 곡성은 2026-08-18 실시간 호출에서 광주·전남 통합이 드러나 한 번 더 옮겼다 — 5장 참고 |
 
 **지도(`koreaProvinces.ts`)의 시도 코드도 함께 옮겼다** (서울 `1`→`11`, 강원 `32`→`51`, 전북 `37`→`52` 등 17개).
 `Region.ldongCode` 앞 2자리와 같은 값이라 이제 변환 없이 비교된다.

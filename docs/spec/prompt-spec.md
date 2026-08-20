@@ -6,6 +6,8 @@
 >
 > 관련: `api-contract.md`(경계면) · `data-model.md`(PROMPT_TEMPLATE, LLM_RUN_LOG) · `functional-spec.md`(4·6·7장) · `test-plan.md`(6장 T-S)
 > 작성일 2026-08-10. 담당: 팀원2(전 프롬프트), 팀원1(근거 패키지 공급 · PRM-08 협업).
+> 개정 2026-08-19 — 0-1·5-2·8-2·10·11장을 **Gemini 확정(2026-08-18)과 `shared/llm/` 실물**에 맞춰 정정.
+> 프롬프트 원문(2~4장)은 프로바이더 중립이라 손대지 않았다.
 
 ---
 
@@ -13,7 +15,10 @@
 
 ### 0-1. 프로바이더 중립
 
-LLM 프로바이더 미확정(`CLAUDE.md` 확정사항). 이 문서의 프롬프트 원문은 **프로바이더 중립 텍스트**로 쓰고, 프로바이더별 차이는 `app/shared/llm/` 어댑터가 흡수한다.
+**프로바이더는 Google Gemini로 확정됐다 (2026-08-18, `CLAUDE.md` 확정사항).** 그래도 이 문서의
+프롬프트 원문은 계속 **프로바이더 중립 텍스트**로 쓴다 — 프로바이더별 차이는 `app/shared/llm/`
+어댑터가 흡수하고, 도메인 코드는 `LLMClient`만 안다. 중립을 유지하는 이유는 미정이라서가 아니라
+교체 비용을 0으로 두기 위해서다.
 
 | 개념 | 이 문서 표기 | 어댑터가 매핑할 것 |
 |---|---|---|
@@ -22,29 +27,37 @@ LLM 프로바이더 미확정(`CLAUDE.md` 확정사항). 이 문서의 프롬프
 | 구조화 출력 | `SCHEMA` | JSON Schema 강제 기능 또는 도구 호출 |
 | 추론 깊이 | `깊이` 컬럼 | 프로바이더별 reasoning/effort 파라미터 |
 
-**어댑터 인터페이스(`shared/llm/base.py`) 최소 계약:**
+**어댑터 인터페이스(`shared/llm/base.py`) 최소 계약** — 아래는 **구현된 실물과 일치한다** [2026-08-19 대조]:
 
 ```python
+StopReason = Literal["complete", "max_tokens", "refusal", "error"]
+Profile = Literal["strict", "balanced", "creative"]
+
 class LLMClient(Protocol):
     def generate(
         self,
         system: str,              # SYSTEM 블록 (프로바이더 system 슬롯으로)
         user: str,                # DATA + 지시 (구분자 포함 완성본)
         schema: dict | None,      # JSON Schema. None이면 자유 텍스트
-        profile: str,             # "strict" | "balanced" | "creative" (5장)
+        profile: Profile,         # "strict" | "balanced" | "creative" (5장)
         max_output_tokens: int,
     ) -> LLMResult: ...
 
 @dataclass
 class LLMResult:
     text: str
-    parsed: dict | None          # schema 있으면 파싱 결과
+    parsed: dict | None          # schema 있으면 파싱 결과 (파싱 실패 시 None, text는 원문 유지)
     input_tokens: int
     output_tokens: int
-    stop_reason: str             # "complete" | "max_tokens" | "refusal" | "error"
+    stop_reason: StopReason
     model: str
     latency_ms: int
 ```
+
+**구현 상태 (2026-08-18 완료):** `base.py`(계약) · `factory.py`(`get_llm_client()` — 도메인 코드가 부르는
+유일한 진입점) · `mock_provider.py` · `gemini_provider.py` · `preamble.py`(SP-CORE 상수). 실키 스모크
+테스트 통과(`scripts/llm_smoke.py`). **`profile`·`stop_reason`은 `str`이 아니라 `Literal`이다** —
+오타가 런타임이 아니라 타입 검사에서 걸리게 한 것이다.
 
 > **`stop_reason`을 반드시 확인한 뒤 `text`를 읽는다.** 거절·토큰초과 시 본문이 비었거나 잘려 있고, 이걸 그대로 파싱하면 F-Q2 재시도 카운터만 소모한다.
 
@@ -856,23 +869,24 @@ JSON만 출력한다.
 
 프로바이더별 실제 파라미터 매핑은 `shared/llm/{provider}_provider.py` 에 둔다. **프롬프트 명세는 프로필명까지만 안다.**
 
-### 5-2. 모델 선택 [미확정 — 결정 시 이 표를 채운다]
+### 5-2. 모델 선택 [확정 2026-08-18 — Google Gemini]
 
-| 프로필 | Claude 후보 | OpenAI 후보 | 비고 |
+| 프로필 | 모델 | 환경변수 | 비고 |
 |---|---|---|---|
-| `strict` | `claude-sonnet-5` | 미조사 | 구조 추출은 상위 모델 불필요 |
-| `balanced` | `claude-opus-5` | 미조사 | 3안 생성 품질이 서비스 핵심 |
-| `creative` | `claude-haiku-4-5` | 미조사 | 짧은 카피 — 최저가 모델로 충분 |
+| `strict` | `gemini-3.7-flash` | `LLM_MODEL_STRICT` | |
+| `balanced` | `gemini-3.7-flash` | `LLM_MODEL_BALANCED` | |
+| `creative` | `gemini-3.7-flash` | `LLM_MODEL_CREATIVE` | |
 
-**Claude 기준 참고 단가** (1M 토큰당, 2026-08 시점):
+**셋이 같은 값인 것은 실수가 아니다.** Gemini 무료 티어에서 실제로 쓸 수 있는 것이 Flash 계열
+하나뿐이라 지금은 프로필별로 갈릴 모델이 없다. 그래도 **환경변수는 3개로 분리해 둔다** — 나중에
+프로필별로 달라져도 코드를 안 고치기 위해서다. 프로필→모델 매핑은 `gemini_provider.py::_PROFILE_MODEL`.
 
-| 모델 | 입력 | 출력 |
-|---|---|---|
-| `claude-opus-5` | $5.00 | $25.00 |
-| `claude-sonnet-5` | $3.00 | $15.00 |
-| `claude-haiku-4-5` | $1.00 | $5.00 |
-
-> 이 표는 **비용 추정용 참고값**이다. 프로바이더 확정 전까지 코드에 모델명을 하드코딩하지 않는다 — 환경변수 `LLM_MODEL_STRICT` / `LLM_MODEL_BALANCED` / `LLM_MODEL_CREATIVE`.
+> **모델 ID는 2026-08-18 Google 공식 문서 실측값이다.** 학습 시점 지식(`gemini-2.0-flash` 등)과
+> 다르고, SDK 호출 표면도 `client.interactions.create()`로 바뀌어 있었다 — 추측대로 짰으면
+> 조용히 틀렸을 것이다. 경위는 `gemini_provider.py` 상단 주석.
+>
+> **무료 티어(카드 등록 불필요)를 고른 이유**는 학생팀이라 결제 수단을 걸지 않기 위해서다.
+> 따라서 아래 8장의 달러 비용 추정은 **유료 프로바이더를 가정한 상한선**으로 읽는다.
 
 ### 5-3. 출력 후 검사 (①단계, TTJ060)
 
@@ -964,7 +978,7 @@ JSON만 출력한다.
 
 **풀코스 1건 합계 추정: 입력 ~50K, 출력 ~30K 토큰.**
 
-### 8-2. 비용 추정 (Claude 기준, 5-2 프로필 배정)
+### 8-2. 비용 추정 (유료 프로바이더 가정 — **상한선**)
 
 | 시나리오 | 추정 비용 |
 |---|---|
@@ -972,7 +986,13 @@ JSON만 출력한다.
 | 데모 리허설 10회 × 시나리오 2개 | 약 **$12 ~ $20** |
 | 개발 중 시행착오 포함 월간 | **$50 ~ $150** 예상 |
 
-> **이 프로젝트의 인프라 비용보다 LLM 비용이 크다.** AWS 프리티어 EC2는 사실상 $0인데 LLM은 위 수준이 나온다. 8-3 절감 대책을 개발 초기부터 적용한다.
+> **실제로는 이보다 훨씬 적게 나온다.** 2026-08-18 확정한 Gemini 무료 티어는 카드 등록 없이
+> 쓰므로 데모 규모에서는 사실상 $0이다. 위 표는 **유료 프로바이더로 갈아탈 경우의 상한선**으로
+> 남겨 둔다 — 실제 요금이 걸리는 순간 무엇이 비싼지 알아야 하고, 그건 프로바이더가 바뀌어도 같다.
+> 무료 티어는 대신 **분·일 단위 호출 수 제한(rate limit)** 이 실질적 상한이라, 8-4의 `LLM_DAILY_CALL_BUDGET`은
+> 비용이 아니라 **한도 소진 방지** 목적으로 계속 유효하다.
+>
+> **어느 쪽이든 인프라 비용보다 LLM 쪽이 먼저 문제가 된다.** AWS 프리티어 EC2는 사실상 $0이다. 8-3 절감 대책을 개발 초기부터 적용한다.
 
 ### 8-3. 절감 대책 (우선순위 순)
 
@@ -1047,10 +1067,10 @@ JSON만 출력한다.
 
 | 파라미터 | 초기값 | 관련 |
 |---|---|---|
-| `LLM_PROVIDER` | `mock` | 요구사항 4.3 — 개발 중 mock |
-| `LLM_MODEL_STRICT` / `_BALANCED` / `_CREATIVE` | 미확정 | 5-2 |
+| `LLM_PROVIDER` | `mock` (`mock`\|`gemini`) | 요구사항 4.3 — 개발 중 mock |
+| `LLM_MODEL_STRICT` / `_BALANCED` / `_CREATIVE` | `gemini-3.7-flash` (셋 다) | 5-2 |
 | `LLM_DAILY_CALL_BUDGET` | `300` | 8-4 |
-| `LLM_DAILY_COST_ALERT_USD` | `5` | 8-4 |
+| `LLM_DAILY_COST_ALERT_USD` | `5` | 8-4 — **`config.py`에 아직 없다** (`deployment-spec.md` 5-1) |
 | `MAX_OUTPUT_TOKENS_{PRM_ID}` | 3장 각 항목 | |
 | `PROMO_CHANNELS` / `PROMO_CHANNEL_LIMITS` | 기존 | PRM-06 |
 | `CANDIDATE_TYPE_HINTS` | 3장 PRM-02 표 | |
@@ -1063,9 +1083,9 @@ JSON만 출력한다.
 
 | # | 항목 | 결정 시점 |
 |---|---|---|
-| 1 | LLM 프로바이더 (Claude / OpenAI) | 1차 통합 테스트 전. 그때까지 mock |
+| 1 | ~~LLM 프로바이더~~ | **확정 2026-08-18 — Google Gemini** (`gemini-3.7-flash`). 개발 기본값은 여전히 `mock` |
 | 2 | PRM-08 도입 여부 (F-Q1 룰 vs LLM) | TTJ062 평가 후 (`functional-spec.md` 10장 #3과 동일 항목) |
-| 3 | 프롬프트 캐싱 실제 적용 범위 | 프로바이더 확정 후 — 캐시 최소 토큰 요건이 프로바이더·모델별로 다름 |
+| 3 | 프롬프트 캐싱 실제 적용 범위 | **Gemini 캐싱 API 실측 후.** 프로바이더는 정해졌지만 캐시 최소 토큰 요건은 아직 확인하지 않았다 — 확인 전까지 8-3 #2는 "배치 순서만 지켜 둔 상태"다 |
 | 4 | Few-shot 도입 여부 | TTJ063 A/B 결과 |
 | 5 | 생성 결과 캐시(8-3 #6) 키 설계 | 데모 리허설 시작 시점 |
 

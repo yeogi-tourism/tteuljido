@@ -15,7 +15,7 @@
 
 | 기호 | 뜻 | 정의된 곳 |
 |---|---|---|
-| **TTJ001~066** | 요구사항 번호. "무엇을 만들어야 하는가 + 완료 조건" | `requirements.md` 1장 |
+| **TTJ001~071** | 요구사항 번호. "무엇을 만들어야 하는가 + 완료 조건" (067~071은 2026-08-14 신설된 계정·권한) | `requirements.md` 1장 |
 | **P0~P10** | **이 문서에서만 쓰는 작업 단계(Phase) 번호.** "몇 번째로 만드나"를 뜻하며 요구사항 번호와 무관하다. P0은 아래 1장, P1~P10은 4장. 팀원2 문서는 같은 역할로 Q1~Q9를 쓴다 | 1장 · 4장 |
 | **A1~A16** | 한국관광공사가 제공하는 **공공API 하나하나에 붙인 번호** | `external-api-spec.md` 1장 (아래에 요약) |
 | **S1~S7** | 화면 번호 (S1 홈, S2 트렌드 레이더 …) | `screen-design.md` |
@@ -62,7 +62,7 @@
 |---|---|
 | 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
 | 백엔드 (`apps/api`) | **P1·P1-A·P2·P3 완료 + P4 착수(TTJ013 완료).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics`·`places` 동작. `shared/llm/`도 완료(아래 LLM 행). 도메인 라우터(`trends`·`opportunities`·`proposals`·`documents`)는 아직 빈 파일 |
-| DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 9개 적용됨(`organization`·`app_user`·`region`·`region_alias`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·**`place_match_log`**). P3·TTJ013에서 만들 테이블은 전부 생겼다 |
+| DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **8개** 적용됨. 테이블 14개 — `organization`·`app_user`·**`app_session`**·**`login_attempt`**·`region`·`region_alias`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·**`place_match_log`**. P3·TTJ013에서 만들 테이블은 전부 생겼다 [2026-08-19 `migrations/versions/` 대조 — 종전 "9개" 및 세션 테이블 2종 누락 정정] |
 | REGION | **269개 시군구 실시간 시드 완료** (2026-08-18, `ldongCode2` API). 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 걸 이때 발견 — 곡성 데모 코드 `46720`→`12720`. **별칭에 시도 17종 약칭 추가**(2026-08-19, A8이 약칭만 쓰기 때문 — TTJ010) |
 | 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집: 16종 전량 완료(TTJ006~011, 2026-08-19).** 남은 건 수집이 아니라 전처리(P4)다 |
 | 전처리 (P4) | **TTJ013 완료**(2026-08-19). `PLACE` 중복 2쌍 병합 + **미매칭 FK 606건 신규 연결**(`place_relation` 중심 69.5→86.0%, 연관 35.7→45.5%). 내역은 `PLACE_MATCH_LOG` 608행. 남은 것: TTJ015 파생지표 → TTJ014 결측·최신성 → TTJ016 스케줄링 |

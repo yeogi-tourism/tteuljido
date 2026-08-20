@@ -1,4 +1,4 @@
-"""전 프롬프트 공통 시스템 프리앰블 (`docs/prompt-spec.md` 0-2장, SP-CORE).
+"""전 프롬프트 공통 시스템 프리앰블 (`docs/spec/prompt-spec.md` 0-2장, SP-CORE).
 
 `functional-spec.md` 0장 R1~R6 을 프롬프트 레이어로 옮긴 것. 모든 프롬프트의 SYSTEM
 블록에 이 상수를 그대로 포함한다 — 여기 한 곳에서 관리해야 규칙 수정이 8개 프롬프트에

@@ -1,4 +1,4 @@
-"""LLM 어댑터 최소 계약 (`docs/prompt-spec.md` 0-1장).
+"""LLM 어댑터 최소 계약 (`docs/spec/prompt-spec.md` 0-1장).
 
 프롬프트 원문은 프로바이더 중립으로 쓰고, 프로바이더별 차이는 이 인터페이스를 구현하는
 어댑터(`mock_provider.py`, `gemini_provider.py`)가 흡수한다. 도메인 코드(`proposals/`,
