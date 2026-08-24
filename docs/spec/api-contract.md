@@ -100,13 +100,38 @@
 ```json
 {
   "region": { "ldongCode": "51110", "name": "춘천시" },
-  "visitorTrend": { "changeRate": 12.4, "unit": "%", "evidence": { "sourceApi": "지역별 방문자 수", "fetchedAt": "..." } },
-  "demandScore": { "value": 78, "evidence": { "...": "..." } },
-  "diversityScore": { "value": 61, "evidence": { "...": "..." } },
-  "concentration30d": [{ "date": "2026-08-08", "value": 0.42 }],
-  "asOf": "2026-08-06"
+  "visitorTrend": {
+    "status": "ok", "statusLabel": "정상", "value": 12.19, "asOf": "2026-07-01",
+    "ageDays": 6, "freshness": "fresh", "freshnessScore": 0.87,
+    "note": "(46,532.50 − 41,475.00) / 41,475.00 × 100 = 12.19%  [2026-07 vs 2025-07, 양쪽 모두 적재된 3일 합계]"
+  },
+  "demandScore": { "status": "ok", "value": 78.2, "asOf": "2026-07-01", "...": "나머지 필드는 위와 동일 shape" },
+  "diversityGap": { "status": "ok", "value": -0.12, "asOf": "2026-07-01", "...": "..." },
+  "concentrationRisk": {
+    "status": "no_data", "statusLabel": "정보없음", "value": null, "asOf": "2026-08-24",
+    "ageDays": null, "freshness": null, "freshnessScore": null,
+    "note": "이 지역엔 KT 이동통신 집중률 집계 대상 관광지가 없음 (A3 응답 0건, 2026-08-24 기준 재확인)"
+  }
 }
 ```
+
+> **각 지표 필드는 `MetricSnapshot`을 그대로 노출하지 않는다** — `app/metrics/service.py::to_api_metric()`
+> 하나로 정규화한 shape이다(TTJ014, 2026-08-24). `status`는 `ok`/`no_data`/`unavailable`/
+> `fetch_failed` 4종, 한글 라벨은 `statusLabel`(정상/정보없음/이용불가/수집실패)로 같이 준다.
+> **`status != "ok"`면 `value`는 항상 `null`이다** — 0이나 평균 같은 대체값을 넣지 않는다
+> (F-D3-2 R4, "결측을 0으로 취급 금지"). 프론트는 `value`를 그리기 전에 반드시 `status`부터
+> 본다. `note`는 `ok`일 땐 산출 근거(F-D4 완료조건 — 화면에 그대로 노출), 아니면 결측
+> 사유다. `ageDays`/`freshness`/`freshnessScore`는 `status == "ok"`일 때만 채워진다.
+> 상세 근거·계산식은 `docs/spec/functional-spec.md` F-D3-2.
+>
+> 이 지역 목록엔 화성 분구·인천 재획정 8곳처럼 `visitorTrend`가 **영구** `no_data`인 지역이
+> 있다 — `note`가 "아직 안 모임"이 아니라 "행정구역 개편으로 구조적 매핑 불가"를 명시한다.
+> 프론트는 이 문구를 그대로 보여주면 되고, 재시도 안내(새로고침 유도 등)를 붙이면 안 된다.
+>
+> **테마 관련 지표(`theme_fit`)는 이 엔드포인트에 없다** — S2가 아니라 테마 화면(TTJ020
+> 계열) 몫이다. 그 화면은 `PLACE` 수집 대상(`app/metrics/service.py::is_place_collected()`,
+> 지금은 춘천·곡성)으로 지역 선택 자체를 제한한다 — 그 밖의 지역은 애초에 고를 수 없게 해서
+> `unavailable`이 화면에 나타나지 않게 한다(TTJ014 결정).
 
 ### GET `/api/trends/compare?regionCodes={code1},{code2},{code3}`
 최대 3개 지역 비교, 정규화된 값. TTJ018.

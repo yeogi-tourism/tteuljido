@@ -26,6 +26,14 @@
    않는다 — 잘못 추정하면 매번 빈 응답에 호출만 낭비한다. 날짜는 항상 명시로 받는다.
    실제 배치 주기·재시도 정책은 TTJ016(수집 스케줄링)에서 다룬다 — 이 스크립트는
    "한 번 부르면 정확히 되는" 최소 단위만 책임진다.
+5. **지역 매칭에 `REGION_LEGACY_CODE` 폴백을 추가했다** (TTJ014, 2026-08-24). 2026년
+   행정구역 개편 이전(예: 2025-07) 데이터는 옛 코드로 온다 — `REGION`엔 새 코드만 있어
+   그대로면 조용히 버려진다(실측: 곡성 등 35개 지역의 `visitor_change_rate`가 전부
+   `no_data`). 이 스크립트가 성공적으로 매칭시킨 옛 코드는 그 사실이 곧 "이 지역은
+   전년 비교가 가능하다"는 정보라, `region_map`과 `legacy_map`을 합쳐서 찾는다.
+   화성 분구·인천 재획정 8곳은 애초에 `REGION_LEGACY_CODE`에 없어 여전히
+   `unmatched_codes`로 남는다 — 그게 맞다(구조적으로 매핑 불가, `legacy_codes.py`).
+   이미 받아 둔 옛 데이터를 다시 호출 없이 재반영하려면 `backfill_legacy_visitor.py`.
 """
 
 from __future__ import annotations
@@ -39,7 +47,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.metrics.models import MetricSnapshot
-from app.regions.models import Region
+from app.regions.models import Region, RegionLegacyCode
 from app.shared.db import SessionLocal
 from app.shared.fetch_log import record_fetch
 from app.shared.tour_api import ApiCode, TourApiClient, TourApiResult
@@ -55,10 +63,83 @@ def _daterange(start: date, end: date):
         d += timedelta(days=1)
 
 
-def _load_region_map(db: Session) -> dict[str, object]:
+def load_region_map(db: Session) -> dict[str, object]:
     """`ldong_code` -> `Region.id`. 269건이라 한 번에 메모리에 올려도 부담 없다."""
     rows = db.scalars(select(Region)).all()
     return {r.ldong_code: r.id for r in rows}
+
+
+def load_legacy_map(db: Session) -> dict[str, object]:
+    """옛 법정동코드 -> `Region.id` (TTJ014, `REGION_LEGACY_CODE`).
+
+    전남+광주 통합으로 시도 코드만 바뀐 27곳만 있다 — 화성 분구·인천 재획정 8곳은
+    구조적으로 여기 없다(`app/regions/legacy_codes.py`).
+    """
+    rows = db.scalars(select(RegionLegacyCode)).all()
+    return {r.legacy_ldong_code: r.region_id for r in rows}
+
+
+def write_visitor_rows(
+    db: Session,
+    log_id: object,
+    items: list[dict],
+    region_map: dict[str, object],
+    legacy_map: dict[str, object],
+) -> tuple[int, set[str]]:
+    """A2 원본 item 리스트를 `MetricSnapshot`으로 upsert한다.
+
+    실시간 수집(`collect_one_day`)과 과거 로그 재처리(`backfill_legacy_visitor.py`)가
+    이 함수 하나를 공유한다 — 파싱 규칙이 두 곳에서 갈라지면 조용히 어긋나기 쉽다.
+    반환값은 (반영 건수, 끝까지 못 찾은 코드 집합).
+    """
+    matched = 0
+    unmatched_codes: set[str] = set()
+    for item in items:
+        if item.get("touDivCd") != _TOU_DIV_OUTSIDER:
+            continue
+        ldong_code = str(item.get("signguCode", ""))
+        region_id = region_map.get(ldong_code) or legacy_map.get(ldong_code)
+        if region_id is None:
+            unmatched_codes.add(ldong_code)
+            continue
+
+        ymd = item.get("baseYmd")
+        try:
+            target_date = datetime.strptime(str(ymd), "%Y%m%d").date()
+        except (ValueError, TypeError):
+            continue
+        try:
+            value = Decimal(str(item["touNum"]))
+        except (InvalidOperation, KeyError):
+            continue
+
+        existing = db.scalar(
+            select(MetricSnapshot).where(
+                MetricSnapshot.region_id == region_id,
+                MetricSnapshot.metric_type == METRIC_TYPE,
+                MetricSnapshot.base_date == target_date,
+                MetricSnapshot.target_date == target_date,
+            )
+        )
+        if existing is not None:
+            existing.value = value
+            existing.status = "ok"
+            existing.fetch_log_id = log_id
+        else:
+            db.add(
+                MetricSnapshot(
+                    region_id=region_id,
+                    fetch_log_id=log_id,
+                    metric_type=METRIC_TYPE,
+                    base_date=target_date,
+                    target_date=target_date,
+                    value=value,
+                    status="ok",
+                )
+            )
+        matched += 1
+
+    return matched, unmatched_codes
 
 
 def _already_collected(db: Session, target: date, expected_count: int) -> bool:
@@ -77,6 +158,7 @@ async def collect_one_day(
     db: Session,
     target: date,
     region_map: dict[str, object],
+    legacy_map: dict[str, object],
 ) -> str:
     """반환값은 사람이 읽는 한 줄 요약 — 자동화 판단에는 안 쓴다."""
     if _already_collected(db, target, len(region_map)):
@@ -95,48 +177,7 @@ async def collect_one_day(
     if result.status == "fetch_failed":
         return f"{target} — fetch_failed: {result.error_message}"
 
-    matched = 0
-    unmatched_codes: set[str] = set()
-    for item in result.items:
-        if item.get("touDivCd") != _TOU_DIV_OUTSIDER:
-            continue
-        ldong_code = str(item.get("signguCode", ""))
-        region_id = region_map.get(ldong_code)
-        if region_id is None:
-            unmatched_codes.add(ldong_code)
-            continue
-
-        try:
-            value = Decimal(str(item["touNum"]))
-        except (InvalidOperation, KeyError):
-            continue
-
-        existing = db.scalar(
-            select(MetricSnapshot).where(
-                MetricSnapshot.region_id == region_id,
-                MetricSnapshot.metric_type == METRIC_TYPE,
-                MetricSnapshot.base_date == target,
-                MetricSnapshot.target_date == target,
-            )
-        )
-        if existing is not None:
-            existing.value = value
-            existing.status = "ok"
-            existing.fetch_log_id = log.id
-        else:
-            db.add(
-                MetricSnapshot(
-                    region_id=region_id,
-                    fetch_log_id=log.id,
-                    metric_type=METRIC_TYPE,
-                    base_date=target,
-                    target_date=target,
-                    value=value,
-                    status="ok",
-                )
-            )
-        matched += 1
-
+    matched, unmatched_codes = write_visitor_rows(db, log.id, result.items, region_map, legacy_map)
     db.commit()
 
     summary = f"{target} — {matched}개 지역 반영"
@@ -149,12 +190,13 @@ async def run(start: date, end: date) -> None:
     client = TourApiClient()
     db = SessionLocal()
     try:
-        region_map = _load_region_map(db)
+        region_map = load_region_map(db)
         if not region_map:
             raise SystemExit("REGION 테이블이 비어있다 — 먼저 app.regions.seed 를 돌려라.")
+        legacy_map = load_legacy_map(db)
 
         for target in _daterange(start, end):
-            print(await collect_one_day(client, db, target, region_map))
+            print(await collect_one_day(client, db, target, region_map, legacy_map))
     finally:
         db.close()
 

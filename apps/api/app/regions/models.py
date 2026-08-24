@@ -58,3 +58,24 @@ class RegionAlias(Base):
     source_api: Mapped[str] = mapped_column(String(8))  # "A7" | "A8" — 어느 API에서 온 표기인지
 
     region: Mapped[Region] = relationship(back_populates="aliases")
+
+
+class RegionLegacyCode(Base):
+    """2026 행정구역 개편 이전 법정동코드 → 현재 `REGION` 대응표 (TTJ014).
+
+    같은 시군구 단위를 유지한 채 상위 시도만 바뀐 **27곳만** 담는다(전남+광주 통합).
+    화성시 분구(옛 1개→새 4개)·인천 구역 재획정(옛 3개→새 4개)은 경계 자체가 바뀌어
+    1:1 매핑이 존재하지 않는다 — 여기 넣지 않는다. 상세 근거는 `app/regions/legacy_codes.py`.
+
+    용도는 옛 코드로 온 과거 데이터(A2 2025-07 등)를 지금 `REGION`에 재귀속시키는 것
+    하나뿐이다 — `RegionAlias`(이름 표기 차이 흡수)와는 목적이 다르다.
+    """
+
+    __tablename__ = "region_legacy_code"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    legacy_ldong_code: Mapped[str] = mapped_column(String(5), unique=True, index=True)
+    legacy_name: Mapped[str] = mapped_column(String(50))
+    region_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("region.id", ondelete="CASCADE"), index=True)
+    note: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

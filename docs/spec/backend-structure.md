@@ -20,20 +20,24 @@ apps/api/
 │   │   ├── router.py              # /api/auth/*, /api/org/*
 │   │   └── schema.py
 │   │
-│   ├── regions/                   # 팀원1 — 지역 마스터 (TTJ002,012)
-│   │   ├── models.py              # REGION, REGION_ALIAS
+│   ├── regions/                   # 팀원1 — 지역 마스터 (TTJ002,012,014)
+│   │   ├── models.py              # REGION, REGION_ALIAS, REGION_LEGACY_CODE
 │   │   ├── seed.py                # ldongCode2 실시간 호출 시드 (xlsx 파싱 아님)
+│   │   ├── seed_legacy_codes.py   # REGION_LEGACY_CODE 시드 — 공공API 미호출, 하드코딩 표 (TTJ014)
+│   │   ├── legacy_codes.py        # 2026 행정구역 개편 옛↔새 코드 대응표(27건) + 구조적 매핑불가(8건)
 │   │   ├── router.py              # GET /api/regions
 │   │   ├── service.py
 │   │   └── schema.py
 │   │
-│   ├── metrics/                   # 팀원1 — 지표 수집·파생 (TTJ006~008, 015)
+│   ├── metrics/                   # 팀원1 — 지표 수집·파생·결측 (TTJ006~008, 014, 015)
 │   │   ├── models.py              # METRIC_SNAPSHOT
-│   │   ├── collect_visitor.py     # A2  — 지역별 방문자 수
+│   │   ├── collect_visitor.py     # A2  — 지역별 방문자 수 (REGION_LEGACY_CODE 폴백 포함)
 │   │   ├── collect_demand.py      # A13·A14·A15 — 수요·강도·다양성
-│   │   ├── collect_concentration.py  # A3 — 30일 집중률 예측
+│   │   ├── collect_concentration.py  # A3 — 30일 집중률 예측 (no_data 도 행으로 남김, TTJ014)
+│   │   ├── backfill_legacy_visitor.py  # 옛 코드 A2 로그 재반영 — 공공API 재호출 없음 (TTJ014)
 │   │   ├── derive.py              # F-D4 계산식 5종 — DB 를 모르는 순수 함수 + formula 문자열
-│   │   └── derive_metrics.py      # 파생지표 배치 (공공API 를 부르지 않는 유일한 배치)
+│   │   ├── derive_metrics.py      # 파생지표 배치 (공공API 를 부르지 않는 유일한 배치)
+│   │   └── service.py             # MetricSnapshot → API 응답 정규화 + 최신성 점수 (TTJ014)
 │   │
 │   ├── places/                    # 팀원1 — 장소 수집·전처리 (TTJ009~011,013)
 │   │   ├── models.py              # PLACE, PLACE_HUB, PLACE_RELATION, PLACE_THEME, PLACE_MEDIA, PLACE_MATCH_LOG

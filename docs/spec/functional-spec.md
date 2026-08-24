@@ -149,6 +149,97 @@ A7(고캠핑 `doNm`·`sigunguNm`)·A8(두루누비 `sigun`) 전용**이다:
 매칭은 **항상 시군구 안에서만** 한다. 지역을 모르는 행(`region_id IS NULL`)은 시도하지 않는다.
 모든 병합·연결은 `PLACE_MATCH_LOG`에 남는다 (완료 기준: 병합 내역 추적 가능).
 
+### F-D3-2. 결측·최신성 처리 (TTJ014 · 2026-08-24 구현)
+
+TTJ015가 만든 `METRIC_SNAPSHOT` 382행(`no_data` 35 · `unavailable` 347)의 유형별 처리
+방침. `status` 3분(R4)은 이미 TTJ006~008·TTJ015가 정확히 채워 두었으므로, 이 절이
+정하는 건 **판정 로직이 아니라 3유형 각각의 운영 방침**과, 그걸 API 응답으로 어떻게
+드러내는가다.
+
+**유형 1 — 행정구역 개편으로 전년 비교 불가 (`visitor_change_rate` `no_data` 35건).**
+2026년 개편 중 **전남+광주 통합(27곳)** 은 시군구 단위가 유지된 채 시도 코드만
+바뀐 진짜 1:1 리네임이라 대응표를 만들 수 있다 — 반면 **화성시 분구(1→4)·인천 구역
+재획정(3→4)(8곳)** 은 경계 자체가 바뀌어 옛 데이터를 나눌 근거가 없다. 그래서 방침을
+둘로 쪼갰다:
+
+- 27곳: `REGION_LEGACY_CODE` 대응표(`data-model.md` 신설 엔티티) + `app/regions/legacy_codes.py`
+  하드코딩 표(코드가 아니라 **이름**으로 매핑 — TTJ015가 "코드 규칙으로 풀면 안 된다"고
+  이미 실측 확인). `collect_visitor.py`의 지역 매칭이 `REGION` 다음으로 이 표를 폴백으로
+  본다. 옛 코드로 온 2025-07 원본은 이미 `API_FETCH_LOG.raw_response`에 보존돼 있어
+  **공공API를 다시 부르지 않고** `backfill_legacy_visitor.py`로 재반영했다 — 결과 27곳이
+  `no_data` → `ok`로 전환됨(실측, 아래 표).
+- 8곳: **영구 `no_data`.** `STRUCTURAL_REORG_UNMAPPABLE`(같은 모듈)에 사유를 박아 두고,
+  `derive_visitor_change_rate`가 이 목록에 있는 지역은 "아직 안 모임"이 아니라 "구조적으로
+  영구 없음"이라는 별도 사유 문장을 `formula`에 남긴다 — 화면·LLM이 "곧 채워짐"으로
+  오독하지 않게(R2).
+
+| 시점 | `visitor_change_rate` `no_data` |
+|---|---|
+| TTJ015 직후(2026-08-20) | 35건 |
+| TTJ014 이후(2026-08-24, 실측) | **8건** (구조적으로 영구) |
+
+**유형 2 — `PLACE` 미수집 지역의 `theme_fit` (`unavailable` 347건).** 테마 API
+(A6·A7·A8·A11·A16)는 전국이 들어오지만 `PLACE`(A1·A4·A5)는 데모 대상
+(`COLLECT_TARGET_REGIONS`, 지금 춘천·곡성) 두 곳만 수집돼 있다 — 나머지 지역은
+`theme_fit`의 분모(`지역 총 장소 수`)를 만들 수 없다. **`PLACE` 수집을 전국으로 넓히는
+대신, 테마 화면 노출 범위를 수집 지역으로 제한하는 쪽을 택했다** — 공모전 데모
+범위·API 일일 한도(`external-api-spec.md` 3장, A3가 이미 절반을 쓴다)를 감안하면 전국
+확장은 비현실적이고, `unavailable` 자체가 이미 "왜 없는지"를 정확히 말해 주는 값이라
+데이터를 늘리지 않아도 R2를 어기지 않는다. 구현: `app/metrics/service.py::is_place_collected()`
+— 지역 선택 UI(TTJ017 이후)가 이 함수로 테마 관련 지표를 노출할 지역을 미리 좁힌다.
+**값은 그대로 347건 `unavailable`로 남는다** — 이건 고쳐야 할 결측이 아니라 정확한 신호다.
+
+**유형 3 — 모니터링 관광지 없는 지역의 집중률 (`concentration_30d`/`concentration_risk`,
+곡성 등).** TTJ008 원 구현은 "관광지 모니터링 자체가 없으면 행을 안 쓴다"였는데,
+그 결과 곡성은 `concentration_30d`도 `concentration_risk`도 **행이 통째로 없었다** —
+`no_data` 상태조차 없이 존재 자체가 없어서, 화면이 "관측 안 됨"과 "아직 계산 안 함"을
+구분할 근거가 없었다(TTJ015가 만든 "계산 실패도 행으로 남긴다" 원칙이 원본 수집
+단계에선 지켜지지 않고 있었던 것). 두 가지 응답 형태를 실측으로 확인했다 — A3가
+`resultCode`로 진짜 NO_DATA를 주는 날도 있고, `resultCode`는 정상인데 `items`가 빈
+배열로 오는 날도 있다(2026-08-24, 곡성). **둘 다 `concentration_30d` `no_data` 행 1건
+(`value=NULL`)으로 남기도록 고쳤다** — `derive_concentration_risk`가 이미 "포인트가
+비면 `no_data`"로 처리하는 로직을 갖고 있어서, 원본만 채우면 파생도 자동으로 맞았다.
+구현: `app/metrics/collect_concentration.py` (설계결정 4).
+
+**API 응답에서 결측 3종 노출 (`정보없음`/`이용불가`/`수집실패`).** `app/metrics/service.py::to_api_metric()`
+하나로 통일한다 — 라우터마다 이 매핑을 따로 짜면 화면별로 다르게 오독할 문법이 생긴다.
+
+```json
+{
+  "status": "no_data",
+  "statusLabel": "정보없음",
+  "value": null,
+  "asOf": "2026-08-24",
+  "ageDays": null,
+  "freshness": null,
+  "freshnessScore": null,
+  "note": "이 지역엔 KT 이동통신 집중률 집계 대상 관광지가 없음 (A3 응답 0건, 2026-08-24 기준 재확인)"
+}
+```
+
+`status` ↔ 한글 라벨: `ok`→정상, `no_data`→**정보없음**, `unavailable`→**이용불가**,
+`fetch_failed`→**수집실패**. `value`는 `status != "ok"`면 항상 `null`이다 — 0이나
+평균 같은 대체값을 넣지 않는다(R4 "셋 다 0으로 취급 금지"). `note`는 `ok`일 땐
+`METRIC_SNAPSHOT.formula`(F-D4가 요구하는 산출 근거), 그 외엔 결측 사유를 그대로 옮긴다.
+
+**최신성 점수 (신설 — `requirements.md` TTJ014가 요구했으나 이전까지 식이 없었다).**
+
+```
+ageDays = (오늘 − base_date).days
+freshnessScore = clamp(1 − ageDays / STALE_DAYS, 0, 1)
+freshness = "fresh"(ageDays ≤ FRESH_DAYS) | "aging"(≤ STALE_DAYS) | "stale"(초과)
+```
+
+임계값은 `app/config.py`의 `METRIC_FRESHNESS_FRESH_DAYS`(14)·`METRIC_FRESHNESS_STALE_DAYS`(45)
+— A2 방문자수의 실측 발행 지연이 한 달 안팎이라(`collect_visitor.py`) 그보다 타이트하게
+잡으면 정상 데이터도 상시 `stale`로 보인다. **기준은 `target_date`가 아니라 `base_date`다**
+— `concentration_risk` 같은 예측형 지표는 `target_date`가 예측창 마지막 날, 즉 **미래**라
+(`target_date`로 재면 `ageDays`가 음수가 나온다, 실측) `base_date`(계산·수집 시점)를 써야
+한다. `status != "ok"`인 값은 신선도 자체를 말할 대상이 아니라서 `ageDays`/`freshness`/
+`freshnessScore` 전부 `null`이다.
+
+---
+
 ### F-D4. 파생지표 계산식 (TTJ015) — **구현 완료 2026-08-20, 실측으로 3건 정정**
 
 > 완료 조건이 "화면의 모든 파생지표에 산출 근거 표시"이므로, 각 식은 `METRIC_SNAPSHOT.formula`에 **변수에 값이 대입된 문자열**로 함께 저장한다. 구현: `app/metrics/derive.py`(순수 계산) + `app/metrics/derive_metrics.py`(배치). **`formula` 문자열은 화면에 그대로 노출할 수 있는 형태**로 만든다.

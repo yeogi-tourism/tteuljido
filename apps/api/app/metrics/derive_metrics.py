@@ -40,6 +40,7 @@ from app.metrics import derive
 from app.metrics.derive import Derived
 from app.metrics.models import MetricSnapshot
 from app.places.models import Place, PlaceTheme
+from app.regions.legacy_codes import STRUCTURAL_REORG_UNMAPPABLE
 from app.regions.models import Region
 from app.shared.db import SessionLocal
 # `METRIC_SNAPSHOT.fetch_log_id` 의 FK 대상 테이블. 이 배치는 로그를 쓰지 않지만 import 를
@@ -122,7 +123,11 @@ class Writer:
 def derive_visitor_change_rate(db: Session, regions: dict, writer: Writer) -> str:
     """대상 지역 = **당월 `visitor_count` 가 하나라도 있는 지역.**
 
-    전년 동월이 없는 지역은 그 사실 자체가 정보라 `no_data` 행으로 남긴다.
+    전년 동월이 없는 지역은 그 사실 자체가 정보라 `no_data` 행으로 남긴다. 단, 그
+    "없음"이 두 가지로 갈린다(TTJ014, R2 미확인 보존) — `REGION_LEGACY_CODE` 백필
+    (`backfill_legacy_visitor.py`)로 언젠가 채워질 수 있는 "아직 안 모임"과, 화성
+    분구·인천 재획정처럼 경계 자체가 바뀌어 **영원히 채워지지 않는** 것은 사유를
+    다르게 남긴다 — 프론트·LLM이 "곧 채워짐"으로 오독하면 안 된다.
     """
     latest = db.scalar(
         select(func.max(MetricSnapshot.target_date)).where(
@@ -167,12 +172,15 @@ def derive_visitor_change_rate(db: Session, regions: dict, writer: Writer) -> st
 
         shared = sorted(set(curr_days) & set(prev_days))
         if not shared:
-            result = Derived(
-                None,
-                f"전년 동월({prev_label}) 방문자 수 없음 — 증감률 산출 불가"
-                f" (당월 {len(curr_days)}일 적재, 전년 {len(prev_days)}일 적재)",
-                derive.STATUS_NO_DATA,
-            )
+            structural_reason = STRUCTURAL_REORG_UNMAPPABLE.get(region.ldong_code)
+            if structural_reason is not None:
+                reason = f"전년 비교 영구 불가 — {structural_reason}"
+            else:
+                reason = (
+                    f"전년 동월({prev_label}) 방문자 수 없음 — 증감률 산출 불가"
+                    f" (당월 {len(curr_days)}일 적재, 전년 {len(prev_days)}일 적재)"
+                )
+            result = Derived(None, reason, derive.STATUS_NO_DATA)
         else:
             result = derive.visitor_change_rate(
                 current_total=sum(curr_days[d] for d in shared),

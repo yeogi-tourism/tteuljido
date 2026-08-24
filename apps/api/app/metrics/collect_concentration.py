@@ -30,6 +30,14 @@
    KT 이동통신 집계 대상 관광지가 아예 없을 수 있다(실측 2026-08-18: 응답 0건, 오류
    아님). 이런 지역에 억지로 0을 채워 넣지 않는다 — "관측 안 됨"과 "혼잡도 0"은
    다르다(TTJ014 R4).
+4. **`no_data`도 `METRIC_SNAPSHOT` 행으로 남긴다** (TTJ014, 2026-08-24 수정). 원래는
+   설계결정 3의 "억지로 0을 채우지 않는다"를 "아무 행도 안 쓴다"로 구현했는데, 그러면
+   `derive_concentration_risk`(TTJ015)가 이 지역을 아예 모른다 — 곡성은
+   `concentration_30d`도 `concentration_risk`도 행이 하나도 없어서, 화면이 "관측
+   안 됨"과 "계산을 아직 안 함"을 구분할 근거 자체가 없었다(실측: 곡성 `concentration_risk`
+   0행, 춘천만 1행). 이제 `result.status == "no_data"` 여도 `value=NULL`·`status=no_data`
+   행을 하나 쓴다 — 값은 여전히 안 채운다(R4 그대로), 다만 "시도했고 없었다"는 사실은
+   남긴다.
 """
 
 from __future__ import annotations
@@ -80,8 +88,6 @@ async def collect_one_region(
     log = record_fetch(db, result)
     db.commit()
 
-    if result.status == "no_data":
-        return f"{region.ldong_code} {region.sigungu_name} — no_data (모니터링 관광지 없음일 수 있음)"
     if result.status == "fetch_failed":
         return f"{region.ldong_code} {region.sigungu_name} — fetch_failed: {result.error_message}"
     if result.total_count and len(result.items) < result.total_count:
@@ -99,6 +105,41 @@ async def collect_one_region(
         except (InvalidOperation, KeyError, TypeError):
             continue
         by_date[ymd].append(rate)
+
+    if result.status == "no_data" or not by_date:
+        # **두 경로 모두 "모니터링 대상 관광지 없음"으로 귀결된다** (TTJ014, 설계결정 4).
+        # 포털이 이걸 신호하는 방식이 하나가 아니다 — 실측(2026-08-24, 곡성군)으로 드러난
+        # 것: `resultCode`가 진짜 NO_DATA(03)로 오는 날도 있고, `resultCode`는 정상(00)인데
+        # `items`가 빈 배열(`totalCount=0`)로 오는 날도 있다. 후자를 놓치면 `result.status
+        # == "no_data"` 체크만으로는 다시 조용히 아무 행도 안 쓰는 예전 버그가 재발한다.
+        reason = (
+            "이 지역엔 KT 이동통신 집중률 집계 대상 관광지가 없음"
+            f" (A3 응답 0건, {today:%Y-%m-%d} 기준 재확인)"
+        )
+        existing = db.scalar(
+            select(MetricSnapshot).where(
+                MetricSnapshot.region_id == region.id,
+                MetricSnapshot.metric_type == METRIC_TYPE,
+                MetricSnapshot.base_date == today,
+                MetricSnapshot.target_date == today,
+            )
+        )
+        if existing is not None:
+            existing.value = None
+            existing.status = "no_data"
+            existing.formula = reason
+            existing.fetch_log_id = log.id
+        else:
+            db.add(
+                MetricSnapshot(
+                    region_id=region.id, fetch_log_id=log.id,
+                    metric_type=METRIC_TYPE,
+                    base_date=today, target_date=today,
+                    value=None, status="no_data", formula=reason,
+                )
+            )
+        db.commit()
+        return f"{region.ldong_code} {region.sigungu_name} — no_data 행 기록 (모니터링 관광지 없음)"
 
     written = 0
     for ymd, rates in by_date.items():

@@ -61,56 +61,23 @@
 | 영역 | 상태 |
 |---|---|
 | 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
-| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3 완료 + P4 착수(TTJ013 완료).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics`·`places` 동작. `shared/llm/`도 완료(아래 LLM 행). 도메인 라우터(`trends`·`opportunities`·`proposals`·`documents`)는 아직 빈 파일 |
-| DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **9개** 적용됨. 테이블 14개 — `organization`·`app_user`·**`app_session`**·**`login_attempt`**·`region`·`region_alias`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·**`place_match_log`**. P3·TTJ013에서 만들 테이블은 전부 생겼다 [2026-08-19 `migrations/versions/` 대조 — 종전 "9개" 및 세션 테이블 2종 누락 정정 / **2026-08-20 TTJ015가 9번째 추가** — 새 테이블이 아니라 `metric_snapshot.fetch_log_id`를 nullable 로 푸는 마이그레이션] |
-| REGION | **269개 시군구 실시간 시드 완료** (2026-08-18, `ldongCode2` API). 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 걸 이때 발견 — 곡성 데모 코드 `46720`→`12720`. **별칭에 시도 17종 약칭 추가**(2026-08-19, A8이 약칭만 쓰기 때문 — TTJ010) |
+| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3 완료 + P4 진행 중(TTJ013·TTJ015·TTJ014 완료).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics`·`places` 동작. `shared/llm/`도 완료(아래 LLM 행). 도메인 라우터(`trends`·`opportunities`·`proposals`·`documents`)는 아직 빈 파일 |
+| DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **10개** 적용됨. 테이블 15개 — `organization`·`app_user`·`app_session`·`login_attempt`·`region`·`region_alias`·**`region_legacy_code`**·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·`place_match_log`. [2026-08-24 TTJ014가 10번째 추가 — `region_legacy_code` 신규 테이블] |
+| REGION | **269개 시군구 실시간 시드 완료** (2026-08-18, `ldongCode2` API). 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 걸 이때 발견 — 곡성 데모 코드 `46720`→`12720`. **별칭에 시도 17종 약칭 추가**(2026-08-19, A8이 약칭만 쓰기 때문 — TTJ010). **옛 코드 대응표(`region_legacy_code`) 27건 시드 완료**(2026-08-24, TTJ014 — `app/regions/seed_legacy_codes.py`) |
 | 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집: 16종 전량 완료(TTJ006~011, 2026-08-19).** 남은 건 수집이 아니라 전처리(P4)다 |
-| 전처리 (P4) | **TTJ013·TTJ015 완료.** TTJ013(2026-08-19): `PLACE` 중복 2쌍 병합 + **미매칭 FK 606건 신규 연결**(`place_relation` 중심 69.5→86.0%, 연관 35.7→45.5%), 내역은 `PLACE_MATCH_LOG` 608행. TTJ015(2026-08-20): 파생지표 5종 계산·저장, `METRIC_SNAPSHOT`에 파생 **1,135행**(`ok` 753 · `no_data` 35 · `unavailable` 347), 전 행에 `formula` 산출 근거 문자열. 남은 것: **TTJ014 결측·최신성 → TTJ016 스케줄링** |
+| 전처리 (P4) | **TTJ013·TTJ015·TTJ014 완료.** TTJ013(2026-08-19): `PLACE` 중복 2쌍 병합 + **미매칭 FK 606건 신규 연결**. TTJ015(2026-08-20): 파생지표 5종 계산·저장, 파생 1,135행(`ok` 753 · `no_data` 35 · `unavailable` 347). **TTJ014(2026-08-24)**: 결측 3유형 처리 완료 — `visitor_change_rate` `no_data` 35→**8**(전남+광주 27곳은 `region_legacy_code` 백필로 복구, 화성·인천 8곳은 구조적 영구), `theme_fit` `unavailable` 347은 정책상 유지(테마 화면을 수집 지역으로 제한하기로 결정), 곡성 `concentration_risk`는 행 자체가 없던 것을 `no_data` 1행으로 고침. API 응답 정규화 `app/metrics/service.py::to_api_metric()` + 최신성 점수 신규 정의. 남은 것: **TTJ016 스케줄링** |
 | LLM | **Google Gemini 확정, 완료** (2026-08-18). `shared/llm/`(base·factory·mock·gemini provider) + 실키 스모크 테스트 성공. `LLM_PROVIDER=mock`이 기본값이라 팀원2는 키 없이도 개발 가능 |
 
 담당 항목 수: **팀원1 단독 31개** · 두 사람 공동 7개(TTJ001, 024, 031, 047, 058, 064, 066) · 팀원2 단독 29개.
 
-**다음 세션이 바로 이어갈 것**: **TTJ014(결측값·최신성 처리).** P4 순서
-(TTJ013 → TTJ015 → **TTJ014** → TTJ016)에서 앞의 둘이 끝났다. TTJ014를 여기 둔 이유가
-TTJ015를 돌려 보니 더 분명해졌다 — **파생지표 1,135행 중 382행이 값 없이 나왔고
-(`no_data` 35 · `unavailable` 347), 그 사유가 전부 `formula` 컬럼에 문장으로 남아 있다.**
-즉 TTJ014는 이제 "어떤 결측이 있을지 상상해서 설계"하는 일이 아니라 **이미 나와 있는
-382건을 유형별로 처리 방침만 정하는 일**이다. 아래 「TTJ015가 남긴 것」의 3개 유형이
-그대로 입력이다.
-
-```sql
--- 다음 세션이 제일 먼저 볼 것: 결측 382건의 유형별 분포
-select metric_type, status, count(*), min(formula)
-from metric_snapshot where fetch_log_id is null and status <> 'ok'
-group by 1,2 order by 1,2;
-```
-
-**TTJ015가 남긴 것 — 결측 3유형 (TTJ014 입력)**
-
-| 유형 | 건수 | 무슨 일인가 | TTJ014가 정할 것 |
-|---|---|---|---|
-| **행정구역 개편으로 전년 비교 불가** | `visitor_change_rate` `no_data` **35** | 아래 ⚠️ 항목 참고 | 구·신 코드 대응표를 둘지, 그 지역은 증감률을 영구 미표시할지 |
-| **`PLACE` 미수집 지역의 `theme_fit`** | `unavailable` **347** | 테마 API는 전국이 오는데 `PLACE`는 데모 2개 지역만 수집돼 분모가 0 | `PLACE` 수집을 넓힐지, 테마 화면을 수집 지역으로 제한할지 |
-| **모니터링 관광지 없는 지역의 집중률** | `concentration_30d` `no_data`(곡성) | KT 집계 대상 관광지가 없는 소규모 군 (TTJ008 기록) | "혼잡도 0"으로 오독되지 않게 화면에서 어떻게 비울지 |
-
-⚠️ **가장 위험한 발견 — 2026년 행정구역 개편이 전년 동월 비교를 조용히 끊는다.**
-A2에서 **2025-07 데이터는 옛 코드로, 2026-07 데이터는 새 코드로** 온다. `REGION`은 새
-체계만 갖고 있으므로 옛 코드 행 30건이 **에러 없이 그냥 버려진다**(수집기 경고에만 남음).
-결과적으로 **곡성군을 포함한 35개 지역의 증감률이 통째로 `no_data`** — 데모 대상 2곳 중
-1곳이 여기 걸린다.
-
-| 개편 | 옛 코드 | 새 코드 | 비고 |
-|---|---|---|---|
-| 전남 + 광주 통합 | `46xxx`(전남) `29xxx`(광주) | `12xxx` | 27곳 |
-| 인천 분구·개칭 | `28110`중구 `28140`동구 `28260`서구 | `28125`제물포구 `28155`영종구 `28275`서해구 `28290`검단구 | 4곳, **경계가 1:1이 아니다** |
-| 화성시 분구 | `41590` | `41591`만세구 `41593`효행구 `41595`병점구 `41597`동탄구 | 4곳 |
-
-**여기서 함정 하나 — 접미사가 보존된다고 믿으면 안 된다.** 곡성군은 `46720` → `12720`
-으로 뒤 세 자리가 그대로라 "접두어만 갈면 되겠네"처럼 보이는데, **같은 전남 안에서도
-광양시는 `46230` → `12190`, 고흥군은 `46770` → `12740`으로 어긋난다.** 데모 지역
-하나로 규칙을 확인하면 맞아 보이고 나머지 20여 곳이 조용히 틀린 지역에 붙는다.
-대응표를 만든다면 **코드가 아니라 시군구 이름**으로 맞춰야 한다.
-인천은 경계 자체가 바뀌어(중구+동구→제물포구) 애초에 1:1 대응이 없다 — **매핑하면 안 된다.**
+**다음 세션이 바로 이어갈 것**: **TTJ016(수집 작업 스케줄링).** P4 순서
+(TTJ013 → TTJ015 → TTJ014 → **TTJ016**)에서 앞의 셋이 끝났다. TTJ014가 결측 3유형
+(행정구역 개편·`PLACE` 미수집·모니터링 관광지 없음)을 전부 처리했다 — 상세 판단·수치는
+위 0장 「전처리 (P4)」행과 `docs/spec/functional-spec.md` F-D3-2, 아래 TTJ014 체크박스
+항목 참고. **TTJ016 착수 시 반드시 먼저 처리할 것 — `derive_theme_fit`이 매일 새 행을
+쌓는다**(TTJ014 검증 중 발견: 2026-08-20 353행 + 2026-08-24 353행 = 706행, upsert가
+아니라 순수 추가였다). 스케줄러가 이 배치를 매일 돌리면 `theme_fit` 행이 무한히
+누적된다 — `base_date=target_date=오늘`을 키로 쓰는 게 원인(`app/metrics/derive_metrics.py::derive_theme_fit`).
 
 ⚠️ **min-max 정규화가 실데이터에서 사실상 붕괴한다** (TTJ019 착수 전 첫 결정).
 `demand_score` 중앙값이 100점 만점에 **14.35**, 256곳 중 **180곳이 20점 미만**이다.
@@ -155,6 +122,11 @@ P3는 "필드 이름이 같다고 같은 ID 공간이 아니다"를 세 번(A7·
   한 번 더 돌리는 것으로 같은 결과가 되므로 급하지 않다
 - `GET /api/regions`의 "수집된 지역만 노출" 필터 — P3가 끝나 이제 판단 근거가 생겼다(P2 마지막 항목)
 - `InMemoryQuotaTracker` → `API_FETCH_LOG` 집계 교체 (P1 마지막 항목). 재시작하면 카운트가 0으로 돌아간다
+- **`derive_theme_fit`이 매일 새 행을 쌓는다** *(2026-08-24 TTJ014 검증 중 발견)*. `theme_fit`은
+  `base_date=target_date=계산 시점(오늘)`을 유니크 키로 쓰는데 `PLACE_THEME`엔 날짜 차원이
+  없어서, 스케줄러(TTJ016)가 이 배치를 매일 돌리면 upsert가 아니라 매번 신규 353행이
+  추가된다(실측: 2026-08-20 353 + 2026-08-24 353 = 706행). TTJ016 착수 시 최우선으로 고칠 것 —
+  키를 "오늘 날짜"가 아니라 "값 변경 여부"나 고정 슬롯으로 바꿔야 한다
 - 프론트 지도·mock이 광주·전남 통합(코드 `12`)을 반영 못 해 곡성 등 27개 시군구 카드가 안 뜨는 문제
   (`docs/frontend-progress.md`, 2026-08-18 커밋 `d6c5629`). 프론트 담당 작업이라 손대지 않았다
 
@@ -539,13 +511,42 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
         **TTJ032는 이 컬럼도 함께 봐야 한다.** 안 보면 병합된 ID가 "존재하지 않는 장소"로
         판정돼 실재하는 장소를 거부하게 된다
       - 재실행 안전(2회차 실측: 병합 0 · 신규 연결 0 · 로그 0행). `--dry-run`은 아무것도 쓰지 않는다
-- [ ] **TTJ014 · 결측값 및 최신성 처리** — `정보없음` / `이용불가` / `수집실패`를 구분한다.
-      완료 기준: **확인되지 않은 정보를 AI가 확정값으로 쓰지 않음**
-      - **TTJ015가 대상을 이미 만들어 놨다** — `METRIC_SNAPSHOT`에 값 없는 파생 **382행**
-        (`no_data` 35 · `unavailable` 347)이 사유 문장과 함께 들어 있다. 상상해서 설계하지 말고
-        `select metric_type, status, count(*), min(formula) from metric_snapshot
-        where fetch_log_id is null and status <> 'ok' group by 1,2;` 부터 볼 것.
-        3개 유형과 각각 정할 것은 0장 「TTJ015가 남긴 것」 표에 정리돼 있다
+- [x] **TTJ014 · 결측값 및 최신성 처리** — `정보없음` / `이용불가` / `수집실패`를 구분한다.
+      완료 기준: **확인되지 않은 정보를 AI가 확정값으로 쓰지 않음.** **완료 2026-08-24.**
+      - **유형 1(행정구역 개편, `visitor_change_rate` `no_data`) — 35건 → 8건으로 감소.**
+        27곳(전남+광주 통합)은 시군구 단위가 유지된 진짜 1:1 리네임이라
+        `REGION_LEGACY_CODE`(신규 테이블, `region`·`legacy_ldong_code`·`legacy_name`·`note`)
+        + `app/regions/legacy_codes.py`(코드가 아니라 **이름**으로 만든 하드코딩 대응표)로
+        매핑했다. 옛 코드로 온 2025-07 원본은 이미 `API_FETCH_LOG.raw_response`에 보존돼
+        있어 **공공API를 다시 부르지 않고** `backfill_legacy_visitor.py`로 재반영 —
+        1,509→1,590행(27곳×3일), 재계산 후 `visitor_change_rate` `ok` 234→261.
+        나머지 화성 분구(1→4)·인천 재획정(3→4) **8곳은 구조적으로 영구 매핑 불가**
+        (경계 자체가 바뀌어 옛 값을 나눌 근거가 없음) — `no_data`로 남기되
+        `STRUCTURAL_REORG_UNMAPPABLE`로 "아직 안 모임"과 다른 사유 문장을 붙였다.
+      - **유형 2(`PLACE` 미수집 지역의 `theme_fit`, `unavailable` 347건) — 그대로 둔다.**
+        `PLACE` 수집을 전국으로 넓히는 대신(데모 범위·API 일일 한도 감안 비현실적)
+        **테마 화면 노출을 수집 지역(`COLLECT_TARGET_REGIONS`)으로 제한**하는 쪽으로 결정.
+        `app/metrics/service.py::is_place_collected()`. `unavailable` 347건은 고쳐야 할
+        결측이 아니라 정확한 신호라 값을 안 건드렸다.
+      - **유형 3(모니터링 관광지 없는 지역의 집중률, 곡성 등) — 행 자체가 없던 문제를 고쳤다.**
+        원래 곡성은 `concentration_30d`·`concentration_risk` 둘 다 **행이 하나도 없었다**
+        (`no_data` 상태조차 없음). `collect_concentration.py`가 A3 응답이 비었을 때
+        (`resultCode` NO_DATA든, 정상 코드에 빈 배열이든 — 실측으로 둘 다 나옴)
+        `no_data` 행(`value=NULL`)을 쓰도록 고쳤다. 재실행 결과 곡성
+        `concentration_risk` 0행 → `no_data` 1행, `derive_concentration_risk`가 자동으로
+        따라와 대상 지역 1개 → 2개(춘천 `ok` + 곡성 `no_data`).
+      - **API 응답 정규화**: `app/metrics/service.py::to_api_metric()` — `status`/`statusLabel`
+        (정상/정보없음/이용불가/수집실패)/`value`/`asOf`/`ageDays`/`freshness`/
+        `freshnessScore`/`note` 로 통일. `status != "ok"`면 `value`는 항상 `null`(R4).
+        **최신성 점수는 이번에 처음 정의**(`requirements.md`엔 요구만 있고 식이 없었다) —
+        `ageDays = 오늘 − base_date`(⚠️ `target_date` 아님 — 예측형 지표는 그게 미래라
+        음수가 나온다, 실측), `freshnessScore = clamp(1 − ageDays/45, 0, 1)`, 임계값은
+        `app/config.py`. 상세 근거·JSON 예시는 `docs/spec/functional-spec.md` F-D3-2.
+      - **부수 발견(고치지 않음, 다음 세션 참고)**: `derive_theme_fit`이 `base_date=target_date=오늘`을
+        키로 써서, 배치를 다른 날 다시 돌리면 upsert가 아니라 **새 행이 또 쌓인다**
+        (실측: 2026-08-20 353행 + 2026-08-24 353행, 총 706행 — 이번 재실행으로 직접 확인).
+        `PLACE_THEME`에 날짜 차원이 없어 나온 설계라 TTJ015 때는 안 드러났는데, 스케줄링이
+        들어가는 TTJ016에서 반드시 짚어야 한다 — 지금처럼 두면 매일 350여 행씩 무한히 쌓인다.
 - [x] **TTJ015 · 파생지표 계산** — 증감률·수요종합·다양성보완도·집중위험도·테마적합도. **완료 2026-08-20.**
       `app/metrics/derive.py`(순수 계산·DB 모름) · `app/metrics/derive_metrics.py`(배치)
       (마이그레이션 `20260820_0600_metric_snapshot_fetch_log_nullable.py`).

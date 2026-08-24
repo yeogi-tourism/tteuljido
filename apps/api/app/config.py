@@ -67,6 +67,14 @@ class Settings(BaseSettings):
     def collect_target_region_list(self) -> list[str]:
         return [r.strip() for r in self.COLLECT_TARGET_REGIONS.split(",") if r.strip()]
 
+    # ---- 결측·최신성 (TTJ014, F-D3-2) ----
+    # `asOf`(지표의 대상일)로부터 오늘까지 며칠 지났는지로 신선도를 매긴다.
+    # FRESH 이하는 "fresh", STALE 이하는 "aging", 그보다 오래되면 "stale".
+    # A2(방문자수)의 실측 발행 지연이 한 달 안팎이라(`collect_visitor.py` 설계결정 4),
+    # 그보다 타이트하게 잡으면 정상 데이터도 상시 "stale"로 보인다 — 그 지연을 반영했다.
+    METRIC_FRESHNESS_FRESH_DAYS: int = 14
+    METRIC_FRESHNESS_STALE_DAYS: int = 45
+
     # ---- LLM (TTJ031, `prompt-spec.md`) ----
     # 2026-08-18 확정: Google Gemini (무료 티어, 카드 등록 불필요 — 공모전 학생팀 적합).
     # `mock`이 기본값이라 실키 없이도 전 구간 개발 가능 (`shared/llm/mock_provider.py`).
