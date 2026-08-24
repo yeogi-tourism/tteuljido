@@ -18,14 +18,14 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.metrics import derive
 from app.metrics.models import MetricSnapshot
 from app.metrics.service import to_api_metric
 from app.regions.models import Region
-from app.shared.exceptions import NotFound
+from app.shared.exceptions import NotFound, ValidationFailed
 
 _METRIC_TYPES = (
     derive.MT_VISITOR_CHANGE_RATE,
@@ -33,6 +33,17 @@ _METRIC_TYPES = (
     derive.MT_DIVERSITY_GAP,
     derive.MT_CONCENTRATION_RISK,
 )
+
+# metric_type → 응답 키. `TrendsResponse`(TTJ017)와 동일 이름을 그대로 쓴다 — 비교 화면과
+# 단일 화면이 같은 지표를 다른 이름으로 부르면 프론트가 매핑 표를 하나 더 들고 있어야 한다.
+_METRIC_KEY_MAP = {
+    derive.MT_VISITOR_CHANGE_RATE: "visitorTrend",
+    derive.MT_DEMAND_SCORE: "demandScore",
+    derive.MT_DIVERSITY_GAP: "diversityGap",
+    derive.MT_CONCENTRATION_RISK: "concentrationRisk",
+}
+
+_MAX_COMPARE_REGIONS = 3
 
 
 def _find_region(db: Session, ldong_code: str) -> Region:
@@ -75,4 +86,103 @@ def get_trends(db: Session, ldong_code: str) -> dict:
         "demandScore": to_api_metric(snapshots[derive.MT_DEMAND_SCORE]),
         "diversityGap": to_api_metric(snapshots[derive.MT_DIVERSITY_GAP]),
         "concentrationRisk": to_api_metric(snapshots[derive.MT_CONCENTRATION_RISK]),
+    }
+
+
+def _national_range(db: Session, metric_type: str) -> tuple[float | None, float | None, int]:
+    """`metric_type`의 **전국** 최신값(지역별 1개, `status == "ok"`) 분포에서 최솟값·최댓값·표본수.
+
+    비교 화면(S3)도 `derive.minmax_norm()`을 반드시 이 범위로 쓴다(F-D4 각주 — "화면마다
+    다른 정규화를 쓰면 같은 지역의 같은 지표가 화면에 따라 다른 값으로 보인다"). "최신"의
+    기준은 `_latest_snapshot()`과 동일하게 지역별 `base_date` 내림차순 1건이다 — 그 최신
+    행이 `ok`가 아니면(결측) 그 지역은 전국 분포에서 빠진다(값이 없으니 최솟값·최댓값
+    계산에 넣을 수 없다).
+
+    실측(2026-08-24): `demand_score` 표본 256개(전국), `concentration_risk` 표본 **1개**
+    (A3가 `COLLECT_TARGET_REGIONS` 대상만 수집해서다 — TTJ008). 표본이 1개면
+    `minmax_norm()`이 `hi <= lo` 분기로 50.0을 반환한다 — "정규화됐다"가 아니라 "비교 기준
+    자체가 없다"는 뜻이라 `nationalCount`를 응답에 그대로 노출한다(아래 `compare_regions`).
+    """
+    latest = (
+        select(
+            MetricSnapshot.region_id,
+            MetricSnapshot.value,
+            MetricSnapshot.status,
+            func.row_number()
+            .over(
+                partition_by=MetricSnapshot.region_id,
+                order_by=(MetricSnapshot.base_date.desc(), MetricSnapshot.target_date.desc()),
+            )
+            .label("rn"),
+        )
+        .where(MetricSnapshot.metric_type == metric_type)
+        .subquery()
+    )
+    lo, hi, count = db.execute(
+        select(func.min(latest.c.value), func.max(latest.c.value), func.count(latest.c.value))
+        .select_from(latest)
+        .where(latest.c.rn == 1, latest.c.status == "ok")
+    ).one()
+    return (
+        float(lo) if lo is not None else None,
+        float(hi) if hi is not None else None,
+        int(count or 0),
+    )
+
+
+def compare_regions(db: Session, ldong_codes: list[str]) -> dict:
+    """`GET /api/trends/compare?regionCodes=` 응답 조립 (TTJ018).
+
+    구조: `get_trends()`를 지역별로 반복 호출(체크리스트가 예견한 그대로 재사용 가능했다)
+    + 지표별 전국 분포로 `derive.minmax_norm()`을 얹어 `normalized`(0~100) 필드를 더한다.
+    지역코드 하나라도 `REGION`에 없으면 `get_trends()`가 그대로 404를 던진다 — TTJ017과
+    동일하게 "이 지역은 데이터가 없다"와 "지역코드 자체가 틀렸다"를 구분한다.
+    """
+    if not ldong_codes:
+        raise ValidationFailed("비교할 지역을 1개 이상 지정해 주세요.", field="regionCodes")
+    if len(ldong_codes) > _MAX_COMPARE_REGIONS:
+        raise ValidationFailed(
+            f"비교 가능한 지역은 최대 {_MAX_COMPARE_REGIONS}개입니다.", field="regionCodes"
+        )
+
+    region_payloads = [get_trends(db, code) for code in ldong_codes]
+
+    ranges = {metric_type: _national_range(db, metric_type) for metric_type in _METRIC_TYPES}
+
+    for payload in region_payloads:
+        for metric_type, key in _METRIC_KEY_MAP.items():
+            metric = payload[key]
+            lo, hi, _count = ranges[metric_type]
+            if metric["status"] == "ok" and metric["value"] is not None and lo is not None:
+                metric["normalized"] = derive.minmax_norm(metric["value"], lo, hi)
+            else:
+                metric["normalized"] = None
+
+    normalization_ranges = [
+        {
+            "metric": key,
+            "nationalCount": ranges[metric_type][2],
+            "min": ranges[metric_type][0],
+            "max": ranges[metric_type][1],
+        }
+        for metric_type, key in _METRIC_KEY_MAP.items()
+    ]
+
+    return {
+        "regions": region_payloads,
+        "normalizationRanges": normalization_ranges,
+        "normalizationNote": (
+            "각 지표는 전국 지역의 최신 계산값 분포(최솟값~최댓값)를 기준으로 min-max "
+            "정규화되어 0~100 사이 값(normalized)으로 함께 제공됩니다 — 0은 전국 최하위, "
+            "100은 전국 최상위입니다. 원본 값(value)의 단위가 서로 달라(증감률 %, 배수, "
+            "−1~1 등) 그대로는 지표 간 비교가 어려워 도입했습니다. 표본 지역 수가 1곳뿐인 "
+            "지표(normalizationRanges.nationalCount 확인)는 비교 기준 자체가 없어 50.0으로 "
+            "고정 표시됩니다 — 그 지역이 우수하거나 부족하다는 뜻이 아닙니다."
+        ),
+        "comparisonBasis": (
+            "선택한 지역(최대 3개)의 방문자 증감률·수요 종합점수·다양성 보완도·30일 집중 "
+            "위험도를 같은 정규화 기준으로 비교합니다. 일부 지표가 no_data/unavailable인 "
+            "지역은 그 지표만 비교에서 제외되고(normalized: null), 나머지 지표는 그대로 "
+            "비교됩니다."
+        ),
     }

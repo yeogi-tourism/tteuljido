@@ -4,8 +4,8 @@
 > 두 사람의 분담은 프론트/백엔드가 아니라 **도메인** 기준이다 — 각자 자기 도메인의 화면과 서버를 모두 만든다 (`requirements.md` 2장).
 >
 > **⚠️ 여기 적힌 엔드포인트 대부분은 아직 서버에 없다** [2026-08-24 코드 확인].
-> 실제로 도는 것은 **`GET /api/regions`(1장) · `GET /api/trends`(1장, TTJ017, 아래 절 참고) ·
-> 4장 계정 엔드포인트 전부 · `GET /api/health`** 네 묶음뿐이고,
+> 실제로 도는 것은 **`GET /api/regions`(1장) · `GET /api/trends`·`GET /api/trends/compare`(1장,
+> TTJ017·TTJ018, 아래 절 참고) · 4장 계정 엔드포인트 전부 · `GET /api/health`** 네 묶음뿐이고,
 > `app/opportunities/` · `app/proposals/` · `app/documents/` 의 `router.py`는 **빈 파일**이다
 > (`main.py`에도 등록돼 있지 않다). 나머지는 "구현 전 합의된 설계"로 읽는다 — 진행 상태는
 > `checklist-team1.md` 0장 · `checklist-team2.md` 0장이 원본이다.
@@ -147,10 +147,59 @@
 > `regionCode` 누락은 `400 VALIDATION_FAILED`(`field: "regionCode"`). `org_id` 격리는
 > 걸지 않는다(`METRIC_SNAPSHOT`도 `REGION`처럼 전 회사 공용 데이터).
 
-### GET `/api/trends/compare?regionCodes={code1},{code2},{code3}`
+### GET `/api/trends/compare?regionCodes={code1},{code2},{code3}` ✅ 구현됨 (2026-08-24)
 최대 3개 지역 비교, 정규화된 값. TTJ018.
 
-응답: `{ "regions": [ { ...위와 동일 구조, "normalizedScore": 0..1 } ] }`
+응답:
+```json
+{
+  "regions": [
+    {
+      "region": { "ldongCode": "51110", "name": "춘천시" },
+      "visitorTrend": { "status": "ok", "statusLabel": "정상", "value": 10.16, "asOf": "2026-07-01",
+                         "ageDays": 54, "freshness": "stale", "freshnessScore": 0.0,
+                         "note": "...(위 /api/trends와 동일 shape)...", "normalized": 36.99 },
+      "demandScore": { "...": "...", "value": 31.85, "normalized": 34.90 },
+      "diversityGap": { "...": "...", "value": -0.0375, "normalized": 91.53 },
+      "concentrationRisk": { "...": "...", "value": 1.5657, "normalized": 50.0 }
+    },
+    { "region": { "ldongCode": "12720", "name": "곡성군" }, "...": "동일 구조" }
+  ],
+  "normalizationRanges": [
+    { "metric": "visitorTrend", "nationalCount": 261, "min": -17.5854, "max": 57.425 },
+    { "metric": "demandScore", "nationalCount": 256, "min": 2.5632, "max": 86.4734 },
+    { "metric": "diversityGap", "nationalCount": 256, "min": -0.9483, "max": 0.0517 },
+    { "metric": "concentrationRisk", "nationalCount": 1, "min": 1.5657, "max": 1.5657 }
+  ],
+  "normalizationNote": "각 지표는 전국 지역의 최신 계산값 분포(최솟값~최댓값)를 기준으로 min-max 정규화되어 0~100 사이 값(normalized)으로 함께 제공됩니다 — 0은 전국 최하위, 100은 전국 최상위입니다. ... 표본 지역 수가 1곳뿐인 지표(normalizationRanges.nationalCount 확인)는 비교 기준 자체가 없어 50.0으로 고정 표시됩니다 — 그 지역이 우수하거나 부족하다는 뜻이 아닙니다.",
+  "comparisonBasis": "선택한 지역(최대 3개)의 방문자 증감률·수요 종합점수·다양성 보완도·30일 집중 위험도를 같은 정규화 기준으로 비교합니다. 일부 지표가 no_data/unavailable인 지역은 그 지표만 비교에서 제외되고(normalized: null), 나머지 지표는 그대로 비교됩니다."
+}
+```
+
+> **각 지역의 지표 객체는 `GET /api/trends`(위)의 지표 shape에 `normalized` 필드 하나만 더한 것**이다
+> (`app/trends/schema.py::CompareMetricOut(TrendMetricOut)`) — 새 모양을 만들지 않고 상속으로 확장했다.
+> `normalized`는 **전국** 분포(선택한 지역이 아니라 전 지역 중 그 지표가 `ok`인 최신 스냅샷) 기준
+> `derive.minmax_norm(value, 전국lo, 전국hi)` → 0~100. `status != "ok"`거나 전국 표본이 0곳이면 `null`.
+>
+> **완료 기준 "정규화 방식을 도움말로 제공"은 `normalizationNote`(방식 설명)·`comparisonBasis`(비교 기준
+> 설명)·`normalizationRanges`(지표별 전국 표본수·최솟값·최댓값 — 도움말의 근거 수치) 세 필드로 충족한다.**
+> 프론트는 `normalizationRanges[].nationalCount`가 작은(특히 1) 지표는 `normalized` 옆에 "비교 기준 부족"
+> 배지를 붙이는 걸 권장 — `concentrationRisk`가 지금 그 경우다(아래 참고).
+>
+> `regionCodes`는 **쉼표 구분 단일 쿼리파라미터**(`?regionCodes=51110,12720,11140`, 배열 반복 아님), 1~3개.
+> 0개나 4개 이상은 `400 VALIDATION_FAILED`(`field: "regionCodes"`). 지역코드 중 하나라도 `REGION`에 없으면
+> `GET /api/trends`와 동일하게 `404 NOT_FOUND`(전체 요청이 실패 — 일부만 응답하지 않는다). `org_id` 격리 없음
+> (위와 동일 판단).
+>
+> ⚠️ **실측(2026-08-24) — min-max 붕괴가 비교 화면에서 재현됨, `functional-spec.md` 10장 미확정 #1의 근거 보강.**
+> 중위권 지역 3곳(청주 청원구 `43114` demand_score 14.36 / 담양군 `12710` 14.33 / 오산시 `41370` 14.29 — 전국
+> 중앙값 14.35 부근)을 비교하면 `normalized`가 **14.06 / 14.03 / 13.98**로 사실상 겹친다 — 서로 다른 지역인데
+> 비교 화면이 차이를 못 보여준다. **`diversity_gap`도 반대쪽 끝에서 같은 패턴**(같은 세 지역 `normalized`
+> 94.95 / 97.95 / 94.93) — 원인은 두 지표 모두 A15 극단 이상치가 전국 범위 한쪽 끝을 끌어당겨서다(`demand_score`는
+> 하단에, `diversity_gap`은 상단에 뭉친다). **`concentrationRisk`는 별개 문제**로, A3가 `COLLECT_TARGET_REGIONS`만
+> 수집해(TTJ008) 전국 `ok` 표본이 **1곳**뿐이라 `minmax_norm()`의 `hi<=lo` 분기(F-D4 각주)가 걸려 값과 무관하게
+> 항상 `50.0`이 나온다. **정규화 방식을 바꾸는 결정은 TTJ019 몫**이라 여기서 임의로 고치지 않았다 — 위 세 필드로
+> 현상을 투명하게 노출하는 선에서 마무리했다.
 
 ### GET `/api/opportunities?regionCode=&theme=&format=&minScore=&unreadOnly=`
 기회 카드 목록/필터. TTJ019~023.

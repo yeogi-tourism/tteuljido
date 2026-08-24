@@ -9,7 +9,7 @@ from fastapi import APIRouter, Query
 
 from app.auth.deps import CurrentUser, DbSession
 from app.trends import service
-from app.trends.schema import TrendsResponse
+from app.trends.schema import CompareResponse, TrendsResponse
 
 trends_router = APIRouter(tags=["trends"])
 
@@ -21,3 +21,17 @@ def get_trends(
     region_code: str = Query(..., alias="regionCode", description="법정동 시군구 5자리"),
 ) -> TrendsResponse:
     return TrendsResponse(**service.get_trends(db, region_code))
+
+
+@trends_router.get("/compare", response_model=CompareResponse)
+def get_trends_compare(
+    ctx: CurrentUser,
+    db: DbSession,
+    region_codes: str = Query(
+        ...,
+        alias="regionCodes",
+        description="쉼표로 구분한 법정동 시군구 5자리, 최대 3개 (예: 51110,12720,11140)",
+    ),
+) -> CompareResponse:
+    codes = [c.strip() for c in region_codes.split(",") if c.strip()]
+    return CompareResponse(**service.compare_regions(db, codes))
