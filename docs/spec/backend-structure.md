@@ -27,11 +27,13 @@ apps/api/
 │   │   ├── service.py
 │   │   └── schema.py
 │   │
-│   ├── metrics/                   # 팀원1 — 지표 수집 (TTJ006~008)
+│   ├── metrics/                   # 팀원1 — 지표 수집·파생 (TTJ006~008, 015)
 │   │   ├── models.py              # METRIC_SNAPSHOT
 │   │   ├── collect_visitor.py     # A2  — 지역별 방문자 수
 │   │   ├── collect_demand.py      # A13·A14·A15 — 수요·강도·다양성
-│   │   └── collect_concentration.py  # A3 — 30일 집중률 예측
+│   │   ├── collect_concentration.py  # A3 — 30일 집중률 예측
+│   │   ├── derive.py              # F-D4 계산식 5종 — DB 를 모르는 순수 함수 + formula 문자열
+│   │   └── derive_metrics.py      # 파생지표 배치 (공공API 를 부르지 않는 유일한 배치)
 │   │
 │   ├── places/                    # 팀원1 — 장소 수집·전처리 (TTJ009~011,013)
 │   │   ├── models.py              # PLACE, PLACE_HUB, PLACE_RELATION, PLACE_THEME, PLACE_MEDIA, PLACE_MATCH_LOG

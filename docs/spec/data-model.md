@@ -48,7 +48,7 @@ erDiagram
     PLACE ||--o{ PLACE_MEDIA : "사진·다국어"
     PLACE |o--o{ PLACE_MATCH_LOG : "병합·재매칭 내역 (TTJ013)"
 
-    API_FETCH_LOG ||--o{ METRIC_SNAPSHOT : "수집 출처"
+    API_FETCH_LOG |o--o{ METRIC_SNAPSHOT : "수집 출처 (파생지표는 없음)"
     API_FETCH_LOG ||--o{ EVIDENCE : "근거 출처"
 
     OPPORTUNITY_CARD ||--o{ OPPORTUNITY_PLACE : "근거"
@@ -392,15 +392,28 @@ TTJ006~008, TTJ015. 원본과 파생을 한 테이블에 `metric_type`으로 구
 
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
-| `id` / `region_id` / `fetch_log_id` | PK / FK | |
-| `metric_type` | enum | `visitor_count`(A2) `concentration_30d`(A3, P3) / A13~A15 원본은 `"11"`~`"33"` 7종 코드값 그대로(**`demand`·`demand_intensity`·`diversity`라는 이름은 아직 안 씀** — A13이 11·12, A14가 21·22, A15가 31·32·33 두세 개 값을 각각 내놓아서, 하나로 합치기 전엔 저 이름을 붙일 근거가 없다. 합치는 건 TTJ015 몫) / 파생(TTJ015 산출): `visitor_change_rate` `demand_score` `diversity_gap` `concentration_risk` `theme_fit` |
-| `base_date` | date | 예측 기준일 (집중률용) |
+| `id` / `region_id` | PK / FK | |
+| `fetch_log_id` | FK **null** | **파생지표(TTJ015)는 항상 `NULL`.** 파생은 공공API를 부르지 않고 이미 적재된 원본 행을 읽어 계산하므로 가리킬 수집 이력이 없다 — 아무 로그나 붙이면 "이 값이 저 호출에서 나왔다"는 거짓말이 DB에 남는다. 파생의 출처는 `formula`가 대신한다 [2026-08-20 `NOT NULL` → nullable, 마이그레이션 `20260820_0600_*`] |
+| `metric_type` | enum | **원본:** `visitor_count`(A2) `concentration_30d`(A3) / A13~A15 원본은 `"11"`~`"33"` 7종 코드값 그대로(**`demand`·`demand_intensity`·`diversity`라는 이름은 안 쓴다** — A13이 11·12, A14가 21·22, A15가 31·32·33 두세 개 값을 각각 내놓아서, 하나로 합치기 전엔 저 이름을 붙일 근거가 없다. TTJ015가 이 7개를 3그룹으로 축약하되 **원본 행은 그대로 두고** 파생 행을 새로 만든다)<br>**파생(TTJ015):** `visitor_change_rate` `demand_score` `diversity_gap` `concentration_risk` / **`theme_fit:{테마명}`** — `theme_fit`만 접미사가 붙는다 |
+| `base_date` | date | 예측 기준일 (집중률용). 예측이 아닌 지표는 `= target_date` |
 | `target_date` | date | 예측 대상일 — 기준일≠대상일 구분 저장 (TTJ008) |
-| `value` | numeric | |
-| `formula` | text null | 파생지표일 때 계산식 — 화면에 산출 근거 표시 (TTJ015) |
+| `value` | numeric null | `status != 'ok'` 이면 `NULL` |
+| `formula` | varchar(500) null | 파생지표의 산출식 — **변수명이 아니라 값이 대입된 문자열**(`(283,843.00 − 257,659.50) / 257,659.50 × 100 = 10.16%`). 화면에 그대로 노출한다 (TTJ015 완료 조건). 계산 실패 시엔 **사유 문자열**이 들어간다(`METRIC_SNAPSHOT`에 `note` 컬럼이 없어 이 컬럼이 겸한다) |
 | `status` | enum | `ok` `no_data` `unavailable` `fetch_failed` — **세 가지 결측을 구분** (TTJ014) |
 
-유니크: `(region_id, metric_type, base_date, target_date)` → 재수집 시 upsert, 중복 없음 (TTJ006)
+유니크: `(region_id, metric_type, base_date, target_date)` → 재수집·재계산 시 upsert, 중복 없음 (TTJ006, TTJ015)
+
+> **`theme_fit`만 `metric_type`에 테마명을 붙이는 이유** (2026-08-20).
+> 이 테이블엔 테마 차원이 없는데 F-O2가 "지역별 `theme_fit` 내림차순 상위 3개 테마"를
+> 요구한다 — 지역당 값이 하나면 그 정렬 자체가 불가능하다. 컬럼을 새로 다는 대신
+> `metric_type`에 담은 건, 파생지표가 이미 이 컬럼으로 구분되고 `PLACE_THEME.theme`가
+> varchar(10)이라 `theme_fit:` 접두어를 붙여도 varchar(32) 안에 들어가기 때문이다
+> (`theme_fit:반려동물` = 13자). 조회는 `metric_type LIKE 'theme_fit:%'`.
+
+> **계산 실패도 행으로 남긴다** (TTJ015). 값이 안 나온 지역을 그냥 건너뛰면 화면이
+> "지표가 없는 지역"과 "아직 계산 안 한 지역"을 구분할 수 없다. `status`와 사유가 담긴
+> `formula`가 함께 있어야 TTJ014(결측 처리)가 판단할 근거가 생긴다.
+> 첫 실행(2026-08-20) 결과: `ok` 753행 · `no_data` 35행 · `unavailable` 347행.
 
 ### API_FETCH_LOG — 수집 이력
 TTJ006, TTJ016.
@@ -632,7 +645,7 @@ TTJ064, TTJ065.
 | # | 항목 | 선택지 | 영향 |
 |---|---|---|---|
 | 2 | EVIDENCE 다형 참조 | **단일 다형 테이블**(권장) vs owner별 분리 | FK 무결성 vs 조회 코드 중복. MVP는 전자 |
-| 5 | METRIC_SNAPSHOT 파생지표 | **같은 테이블 metric_type 구분**(권장) vs 별도 테이블 | 원본·파생 조회 패턴이 같아 통합이 단순 |
+| ~~5~~ | ~~METRIC_SNAPSHOT 파생지표~~ | **확정 (2026-08-20, TTJ015 구현)** — 같은 테이블 `metric_type` 구분 | 실제로 구현해 보니 통합 비용은 `fetch_log_id`를 nullable로 푸는 것 하나였고(파생은 수집 이력이 없다), 대가로 대시보드가 원본·파생을 **한 번의 조회로** 가져간다. `theme_fit`만 테마 차원이 없어 `metric_type`에 접미사를 붙였다 |
 
 ### 확정 (2026-08-14) — 결정 #4 뒤집힘
 

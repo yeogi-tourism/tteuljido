@@ -29,11 +29,13 @@ apps/api/
 │   │   ├── seed.py                # ldongCode2 실시간 호출 시드 (xlsx 파싱 아님)
 │   │   └── router.py / service.py / schema.py  # GET /api/regions
 │   │
-│   ├── metrics/                   # 팀원1 — 지표 수집 배치 (TTJ006~008, 완료)
+│   ├── metrics/                   # 팀원1 — 지표 수집·파생 배치 (TTJ006~008, 015, 완료)
 │   │   ├── models.py              # METRIC_SNAPSHOT
 │   │   ├── collect_visitor.py     # A2 — 지역별 방문자 수
 │   │   ├── collect_demand.py      # A13·A14·A15 — 수요·강도·다양성
-│   │   └── collect_concentration.py  # A3 — 30일 집중률 예측
+│   │   ├── collect_concentration.py  # A3 — 30일 집중률 예측
+│   │   ├── derive.py              # F-D4 계산식 5종 — 순수 함수. 값과 함께 formula 문자열을 만든다
+│   │   └── derive_metrics.py      # 파생지표 배치 (TTJ015 진입점)
 │   │
 │   ├── places/                    # 팀원1 — 장소 수집·전처리 배치 (TTJ009~011,013, 완료)
 │   │   ├── models.py              # PLACE, PLACE_HUB, PLACE_RELATION, PLACE_THEME, PLACE_MEDIA, PLACE_MATCH_LOG
