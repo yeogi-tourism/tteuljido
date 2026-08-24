@@ -3,9 +3,10 @@
 > 이 문서는 팀원1(데이터·RAG·선제형 축)·팀원2(생성형AI·요청형·문서화 축)가 각자 개발 시작 전에 맞춰야 할 **공통 계약**이다.
 > 두 사람의 분담은 프론트/백엔드가 아니라 **도메인** 기준이다 — 각자 자기 도메인의 화면과 서버를 모두 만든다 (`requirements.md` 2장).
 >
-> **⚠️ 여기 적힌 엔드포인트 대부분은 아직 서버에 없다** [2026-08-19 코드 확인].
-> 실제로 도는 것은 **`GET /api/regions`(1장) · 4장 계정 엔드포인트 전부 · `GET /api/health`** 세 묶음뿐이고,
-> `app/trends/` · `app/opportunities/` · `app/proposals/` · `app/documents/` 의 `router.py`는 **빈 파일**이다
+> **⚠️ 여기 적힌 엔드포인트 대부분은 아직 서버에 없다** [2026-08-24 코드 확인].
+> 실제로 도는 것은 **`GET /api/regions`(1장) · `GET /api/trends`(1장, TTJ017, 아래 절 참고) ·
+> 4장 계정 엔드포인트 전부 · `GET /api/health`** 네 묶음뿐이고,
+> `app/opportunities/` · `app/proposals/` · `app/documents/` 의 `router.py`는 **빈 파일**이다
 > (`main.py`에도 등록돼 있지 않다). 나머지는 "구현 전 합의된 설계"로 읽는다 — 진행 상태는
 > `checklist-team1.md` 0장 · `checklist-team2.md` 0장이 원본이다.
 >
@@ -93,7 +94,7 @@
 > 프론트 `lib/api/health.ts`가 쓴다. **공공API 연결 상태까지 담는 것이 최종 형태**이지만(P9),
 > 지금은 서버가 살아 있는지만 알려준다 (`app/main.py`). 인증을 요구하지 않는 유일한 엔드포인트다.
 
-### GET `/api/trends?regionCode={ldongCode}`
+### GET `/api/trends?regionCode={ldongCode}` ✅ 구현됨 (2026-08-24)
 지역 현황 대시보드 — 방문자 변화, 수요강도, 다양성, 30일 집중률. TTJ017.
 
 응답:
@@ -132,6 +133,19 @@
 > 계열) 몫이다. 그 화면은 `PLACE` 수집 대상(`app/metrics/service.py::is_place_collected()`,
 > 지금은 춘천·곡성)으로 지역 선택 자체를 제한한다 — 그 밖의 지역은 애초에 고를 수 없게 해서
 > `unavailable`이 화면에 나타나지 않게 한다(TTJ014 결정).
+>
+> **실제 구현과 일치 확인** [2026-08-24, TTJ017] — `app/trends/{router,service,schema}.py`.
+> 위 예시 응답이 그대로 나온다(실측: 춘천 `51110` — `visitorTrend` `stale`/`10.16%`,
+> `concentrationRisk` `fresh`/`1.5657`; 종로구 `11110`처럼 A3 미수집 지역은
+> `concentrationRisk`만 `no_data`로 조용히 갈린다). 4개 지표 각각 "가장 최근에 계산된
+> 행 하나"를 `MetricSnapshot.base_date` 내림차순으로 고른다(`app/trends/service.py`) —
+> `concentration_risk`는 예측형이라 `target_date`가 미래로 계속 밀리므로 "언제 계산됐는가"
+> 기준인 `base_date`로 정렬해야 방금 계산된 값을 고른다(`target_date`로 정렬해도 이
+> 지표는 결과가 같지만 의미상 맞는 컬럼을 명시했다). `regionCode`가 `REGION`에 없으면
+> `404 NOT_FOUND` — 유효하지 않은 지역코드를 지표 4개 `no_data`로 조용히 응답하면
+> "이 지역은 데이터가 없다"와 "지역코드 자체가 틀렸다"를 프론트가 구분할 수 없다.
+> `regionCode` 누락은 `400 VALIDATION_FAILED`(`field: "regionCode"`). `org_id` 격리는
+> 걸지 않는다(`METRIC_SNAPSHOT`도 `REGION`처럼 전 회사 공용 데이터).
 
 ### GET `/api/trends/compare?regionCodes={code1},{code2},{code3}`
 최대 3개 지역 비교, 정규화된 값. TTJ018.

@@ -53,9 +53,9 @@ apps/api/
 │   │   └── collect.py             # `python -m app.jobs.collect` — cron 03:00 진입점.
 │   │                               # 6개 수집기 + derive_metrics 를 주기별로 순서대로 호출
 │   │
-│   ├── trends/                    # 팀원1 — 대시보드/비교지역 (TTJ017,018)
-│   │   ├── router.py
-│   │   ├── service.py
+│   ├── trends/                    # 팀원1 — 대시보드/비교지역 (TTJ017 완료 2026-08-24, TTJ018 미착수)
+│   │   ├── router.py              # GET /api/trends?regionCode=
+│   │   ├── service.py             # metrics/service.py::to_api_metric() 재사용, base_date 내림차순으로 "최신" 선택
 │   │   └── schema.py
 │   │
 │   ├── opportunities/             # 팀원1 — 기회시그널/기회카드/알림 (TTJ019~025)
@@ -104,10 +104,12 @@ apps/api/
 └── requirements.txt
 ```
 
-> **빈 파일이 많다 [2026-08-19].** 위 트리는 **폴더 소유권 설계**를 보여주는 것이고 구현 상태와는 다르다.
-> 지금 내용이 있는 것은 `auth/` · `regions/` · `metrics/` · `places/` · `shared/`(`rag/evidence.py`·`schema.py` 포함)까지고,
-> **`trends/` · `opportunities/` · `proposals/` · `documents/`의 6개 파일과 `rag/`의 `chunking`·`embedding`·`search`·`rerank`는
-> 0바이트다.** 파일을 미리 만들어 둔 것은 담당 경계를 먼저 못박기 위해서지 구현됐다는 뜻이 아니다.
+> **빈 파일이 많다 [2026-08-24 갱신].** 위 트리는 **폴더 소유권 설계**를 보여주는 것이고 구현 상태와는 다르다.
+> 지금 내용이 있는 것은 `auth/` · `regions/` · `metrics/` · `places/` · `jobs/` · **`trends/`**(TTJ017, 2026-08-24) ·
+> `shared/`(`rag/evidence.py`·`schema.py` 포함)까지고,
+> **`opportunities/` · `proposals/` · `documents/`의 4개 파일(각 `router.py`·`service.py`·`schema.py` 중 이미
+> 채워진 `trends/`를 뺀 나머지)과 `rag/`의 `chunking`·`embedding`·`search`·`rerank`는 0바이트다.** 파일을 미리
+> 만들어 둔 것은 담당 경계를 먼저 못박기 위해서지 구현됐다는 뜻이 아니다.
 > 진행 상태의 원본은 `checklist-team1.md` 0장 · `checklist-team2.md` 0장.
 
 ## 설계 이유
@@ -128,15 +130,17 @@ apps/api/
 
 ## 라우터 등록 (`main.py`) — **최종 형태**
 
-> **지금 `main.py`에 실제로 등록된 것은 `auth_router` · `org_router` · `regions_router` 셋뿐이다**
-> [2026-08-19]. 아래 4개(`trends`·`opportunities`·`proposals`·`documents`)는 `router.py`가 빈 파일이라
+> **지금 `main.py`에 실제로 등록된 것은 `auth_router` · `org_router` · `regions_router` · `trends_router` 넷이다**
+> [2026-08-24, TTJ017]. 아래 3개(`opportunities`·`proposals`·`documents`)는 `router.py`가 빈 파일이라
 > import하면 그 자리에서 기동이 실패한다. **각 도메인을 구현하는 사람이 자기 줄을 추가한다.**
-> 그때 `regions_router`(`prefix="/api/regions"`)와 `GET /api/health`도 이미 등록돼 있다는 것을 알고 있으면 된다.
+> 그때 `regions_router`(`prefix="/api/regions"`)·`trends_router`(`prefix="/api/trends"`)와
+> `GET /api/health`도 이미 등록돼 있다는 것을 알고 있으면 된다.
 
 ```python
 from fastapi import FastAPI
 from app.auth.router import auth_router, org_router   # /api/auth/*, /api/org/*
-from app.trends.router import router as trends_router
+from app.regions.router import regions_router
+from app.trends.router import trends_router            # 실제 구현 — 변수명은 router 가 아니라 도메인명_router
 from app.opportunities.router import router as opportunities_router
 from app.proposals.router import router as proposals_router
 from app.documents.router import router as documents_router
@@ -144,6 +148,7 @@ from app.documents.router import router as documents_router
 app = FastAPI()
 app.include_router(auth_router, prefix="/api/auth")
 app.include_router(org_router, prefix="/api/org")
+app.include_router(regions_router, prefix="/api/regions", tags=["regions"])
 app.include_router(trends_router, prefix="/api/trends", tags=["trends"])
 app.include_router(opportunities_router, prefix="/api/opportunities", tags=["opportunities"])
 app.include_router(proposals_router, prefix="/api/proposals", tags=["proposals"])

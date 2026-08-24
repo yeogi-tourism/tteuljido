@@ -61,24 +61,26 @@
 | 영역 | 상태 |
 |---|---|
 | 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
-| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료.** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics`·`places`·**`jobs`** 동작. `shared/llm/`도 완료(아래 LLM 행). 도메인 라우터(`trends`·`opportunities`·`proposals`·`documents`)는 아직 빈 파일 |
+| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5 착수(TTJ017).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics`·`places`·`jobs`·**`trends`** 동작. `shared/llm/`도 완료(아래 LLM 행). 도메인 라우터(`opportunities`·`proposals`·`documents`)는 아직 빈 파일 |
 | DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **11개** 적용됨. 테이블 16개 — `organization`·`app_user`·`app_session`·`login_attempt`·`region`·`region_alias`·`region_legacy_code`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·`place_match_log`·**`job_run`**. [2026-08-24 TTJ016이 11번째 마이그레이션 추가 — `job_run` 신규 테이블] |
 | REGION | **269개 시군구 실시간 시드 완료** (2026-08-18, `ldongCode2` API). 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 걸 이때 발견 — 곡성 데모 코드 `46720`→`12720`. **별칭에 시도 17종 약칭 추가**(2026-08-19, A8이 약칭만 쓰기 때문 — TTJ010). **옛 코드 대응표(`region_legacy_code`) 27건 시드 완료**(2026-08-24, TTJ014 — `app/regions/seed_legacy_codes.py`) |
 | 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집: 16종 전량 완료(TTJ006~011, 2026-08-19).** **2026-08-24부터 `app.jobs.collect`로 스케줄 실행**(아래 TTJ016 행) |
 | 전처리·스케줄링 (P4) | **TTJ013·TTJ015·TTJ014·TTJ016 전부 완료 — P4 종료.** TTJ013(2026-08-19): `PLACE` 중복 2쌍 병합 + 미매칭 FK 606건 신규 연결. TTJ015(2026-08-20): 파생지표 5종 계산·저장. **TTJ014(2026-08-24)**: 결측 3유형 처리 — `visitor_change_rate` `no_data` 35→**8**. **TTJ016(2026-08-24)**: `app/jobs/{models,collect}.py` — 6개 수집기 + `derive_metrics`를 갱신 주기별(일간/주간/월간)로 묶는 진입점 `python -m app.jobs.collect` 완성, `JOB_RUN` 테이블로 job 단위 성공/실패·마지막 성공 시각 기록. 실제 배치 대상 지역으로 전량 실행 검증(7개 job 전부 success, 약 52초) + 주기 게이팅 재실행 검증. 착수 전 `derive_theme_fit` 중복 누적 버그(706행) 선결 완료. 상세는 아래 TTJ016 체크박스, `docs/spec/functional-spec.md` F-D5 |
 | LLM | **Google Gemini 확정, 완료** (2026-08-18). `shared/llm/`(base·factory·mock·gemini provider) + 실키 스모크 테스트 성공. `LLM_PROVIDER=mock`이 기본값이라 팀원2는 키 없이도 개발 가능 |
+| P5 (선제형 기획 API) | **TTJ017 완료(2026-08-24), 나머지 미착수.** `app/trends/{router,service,schema}.py` — `GET /api/trends?regionCode=`. `app/metrics/service.py::to_api_metric()`(TTJ014)을 그대로 재사용, 안 맞는 부분 없어 고칠 것 없었음. 실제 DB(로컬 `tteuljido_pgdata` 볼륨)로 실측 검증 완료. 상세는 아래 TTJ017 체크박스 |
 
 담당 항목 수: **팀원1 단독 31개** · 두 사람 공동 7개(TTJ001, 024, 031, 047, 058, 064, 066) · 팀원2 단독 29개.
 
-**다음 세션이 바로 이어갈 것**: **P5(선제형 기획 API) 착수, 첫 항목 TTJ017(지역 현황
-대시보드 — `GET /api/trends`).** P4(TTJ013 → TTJ015 → TTJ014 → TTJ016)가 전부 끝나
-백엔드 데이터·수집·전처리·스케줄링 축은 완료 상태다. `trends/router.py`·`service.py`·
-`schema.py`가 지금 빈 파일 — `METRIC_SNAPSHOT`(원본+파생)을 프론트가 쓰기 편한 shape으로
-정규화하는 `app/metrics/service.py::to_api_metric()`(TTJ014에서 이미 만들어짐)을 그대로
-쓸 수 있는지부터 확인할 것. P5 나머지 순서는 P4와 달리 이 문서에 고정 순서가 없다 —
-TTJ018(비교 지역)·TTJ019(기회 시그널, min-max 정규화 재검토 포함)·TTJ020~023·TTJ025 중
-착수 시점에 종속성 보고 정할 것(TTJ019는 TTJ017 데이터 위에서 점수를 매기므로 최소
-TTJ017 이후).
+**다음 세션이 바로 이어갈 것**: **P5 나머지 — TTJ018(비교 지역) 먼저 권장.**
+TTJ017로 `trends/` 도메인 골격(라우터·`to_api_metric()` 재사용 패턴)이 이미 서 있어
+`GET /api/trends/compare?regionCodes=`는 TTJ017 서비스 함수를 지역별로 반복 호출 +
+`derive.minmax_norm()`(F-D4에 이미 구현됨, TTJ017의 min-max 문제와 별개로 재사용 가능)로
+정규화만 얹으면 되는 구조라 **막고 있는 결정이 없다.** 반대로 **TTJ019(기회 시그널)는
+아직 착수 조건이 안 갖춰졌다** — `functional-spec.md` 10장 미확정 #1(min-max 정규화가
+`demand_score` 중앙값 14.35/100로 붕괴하는 문제)을 먼저 결정해야 F-O1 가중합산 점수가
+의미를 가진다. **TTJ018을 먼저 하면 그 비교 화면(S3)에서 같은 min-max 붕괴가 실측으로
+한 번 더 드러날 가능성이 높다** — TTJ019 결정에 쓸 근거가 하나 더 쌓이는 셈이라 순서상
+자연스럽다. TTJ020~023·TTJ025는 TTJ019 이후 순서 그대로 유효.
 
 ⚠️ **min-max 정규화가 실데이터에서 사실상 붕괴한다** (TTJ019 착수 전 첫 결정).
 `demand_score` 중앙값이 100점 만점에 **14.35**, 256곳 중 **180곳이 20점 미만**이다.
@@ -610,7 +612,28 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
 
 "사용자가 요청하기 전에 시스템이 먼저 기회를 찾아 보여주는" 쪽 기능이다.
 
-- [ ] **TTJ017 · 지역 현황 대시보드** — `GET /api/trends`. 지표마다 **기준일과 출처 표시**. 완료 기준: 지역을 바꾸면 전 지표가 함께 갱신
+- [x] **TTJ017 · 지역 현황 대시보드** — `GET /api/trends`. 지표마다 **기준일과 출처 표시**. 완료 기준: 지역을 바꾸면 전 지표가 함께 갱신.
+      **완료 2026-08-24.** `app/trends/{router,service,schema}.py` + `main.py` 등록 (신규 파일, 마이그레이션 없음
+      — 새 테이블 없이 기존 `MetricSnapshot`만 읽는다). 요청대로 `app/metrics/service.py::to_api_metric()`(TTJ014)을
+      그대로 재사용했다 — 안 맞는 부분이 없어 고칠 것이 없었다. 이 라우터가 새로 짠 로직은 "4개 파생지표
+      (`visitor_change_rate`·`demand_score`·`diversity_gap`·`concentration_risk`) 중 지역별로 **가장 최근 계산된 행 하나씩
+      골라 `to_api_metric()`에 넘기는 것**뿐이다.
+      - ⚠️ **"최근"의 정렬 기준은 `target_date`가 아니라 `base_date`다.** `concentration_risk`는 예측형이라 매일
+        재계산될 때마다 `target_date`(예측창 마지막 날)가 미래로 계속 밀린다 — "방금 계산됐는가"를 물으려면
+        계산 시점인 `base_date`로 정렬해야 한다(실측: 춘천 `51110`에 `base_date=2026-08-18`와 `2026-08-24` 두 행이
+        같이 있었고, `base_date desc`로 골라야 `2026-08-24`/`value=1.5657`이 나온다 — `target_date`로만 정렬했으면
+        두 행의 `target_date`가 같아서(둘 다 `2026-09-13`) 어느 쪽이 뽑힐지 정렬이 보장 못 했을 것).
+      - 지역코드가 `REGION`에 없으면 `404 NOT_FOUND` — `no_data` 4개로 조용히 응답하면 "이 지역은 데이터가
+        없다"와 "지역코드 자체가 틀렸다"를 프론트가 구분 못 한다. 쿼리파라미터 누락은 `400 VALIDATION_FAILED`
+        (`field: "regionCode"`, 기존 `exceptions.py` 핸들러가 그대로 처리 — 새로 만들 것 없음).
+      - **실행 중인 로컬 DB(`docker compose up -d db`, 기존 `tteuljido_pgdata` 볼륨)에 대고 실제 검증했다** —
+        춘천(`51110`): `visitorTrend` `stale`/10.16%, `concentrationRisk` `fresh`/1.5657. 종로구(`11110`, A3
+        미수집 지역)는 `visitorTrend`·`demandScore`·`diversityGap`은 `ok`인데 `concentrationRisk`만 `no_data`로
+        조용히 갈리는 것도 확인 — api-contract.md 예시와 동일 shape. `FastAPI TestClient` + `get_active_user`
+        오버라이드로 HTTP 계층(쿼리 alias `regionCode`, 에러 봉투, `response_model` 검증)까지 200/404/400
+        3가지 다 실측
+      - `org_id` 격리 없음 — `METRIC_SNAPSHOT`도 `REGION`처럼 회사 소유가 아니라 전 회사 공용 데이터
+        (`regions/router.py`와 동일 판단)
 - [ ] **TTJ018 · 비교 지역 분석** — `GET /api/trends/compare`, 최대 3개. 정규화 방식을 도움말로 제공
 - [ ] **TTJ019 · 기회 시그널 산출** — 임계치·가중치는 설정값으로. 완료 기준: **같은 입력에는 항상 같은 점수와 설명**(재현성)
 - [ ] **TTJ020 · 상품 테마 후보 추론** — LLM에는 검색된 테마 근거만 전달. 완료 기준: 모든 테마에 근거 장소가 1곳 이상
@@ -677,7 +700,7 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
 | P2 지역 마스터 | 5 | 4 (+1 부분) | TTJ002, 012 |
 | P3 공공API 수집 | 6 | **6** | TTJ006~011 |
 | P4 전처리 | 4 | **1** | TTJ013~016 |
-| P5 선제형 기획 | 8 | 0 | TTJ017~023, 025 |
+| P5 선제형 기획 | 8 | **1** | TTJ017~023, 025 |
 | P6 RAG 검색 | 7 | 0 | TTJ026~030, 032, 033 |
 | P7 매칭·품질 | 3 | 0 | TTJ055, 056, 061 |
 | P8 공동 작업 | 7 | 0 | 합의 선행 |

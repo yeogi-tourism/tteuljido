@@ -51,7 +51,7 @@ apps/api/
 │   │   └── collect.py             # `python -m app.jobs.collect` — 6개 수집기+derive_metrics를
 │   │                               # 갱신 주기별(일간/주간/월간)로 묶는 진입점. cron 03:00 목표
 │   │
-│   ├── trends/                    # 팀원1 — 대시보드/비교지역 (TTJ017,018)
+│   ├── trends/                    # 팀원1 — 대시보드/비교지역 (TTJ017 완료 2026-08-24, TTJ018 미착수)
 │   │   ├── router.py
 │   │   ├── service.py
 │   │   └── schema.py
