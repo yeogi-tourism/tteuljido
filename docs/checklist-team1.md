@@ -61,23 +61,24 @@
 | 영역 | 상태 |
 |---|---|
 | 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
-| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3 완료 + P4 진행 중(TTJ013·TTJ015·TTJ014 완료).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics`·`places` 동작. `shared/llm/`도 완료(아래 LLM 행). 도메인 라우터(`trends`·`opportunities`·`proposals`·`documents`)는 아직 빈 파일 |
-| DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **10개** 적용됨. 테이블 15개 — `organization`·`app_user`·`app_session`·`login_attempt`·`region`·`region_alias`·**`region_legacy_code`**·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·`place_match_log`. [2026-08-24 TTJ014가 10번째 추가 — `region_legacy_code` 신규 테이블] |
+| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료.** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics`·`places`·**`jobs`** 동작. `shared/llm/`도 완료(아래 LLM 행). 도메인 라우터(`trends`·`opportunities`·`proposals`·`documents`)는 아직 빈 파일 |
+| DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **11개** 적용됨. 테이블 16개 — `organization`·`app_user`·`app_session`·`login_attempt`·`region`·`region_alias`·`region_legacy_code`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·`place_match_log`·**`job_run`**. [2026-08-24 TTJ016이 11번째 마이그레이션 추가 — `job_run` 신규 테이블] |
 | REGION | **269개 시군구 실시간 시드 완료** (2026-08-18, `ldongCode2` API). 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 걸 이때 발견 — 곡성 데모 코드 `46720`→`12720`. **별칭에 시도 17종 약칭 추가**(2026-08-19, A8이 약칭만 쓰기 때문 — TTJ010). **옛 코드 대응표(`region_legacy_code`) 27건 시드 완료**(2026-08-24, TTJ014 — `app/regions/seed_legacy_codes.py`) |
-| 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집: 16종 전량 완료(TTJ006~011, 2026-08-19).** 남은 건 수집이 아니라 전처리(P4)다 |
-| 전처리 (P4) | **TTJ013·TTJ015·TTJ014 완료.** TTJ013(2026-08-19): `PLACE` 중복 2쌍 병합 + **미매칭 FK 606건 신규 연결**. TTJ015(2026-08-20): 파생지표 5종 계산·저장, 파생 1,135행(`ok` 753 · `no_data` 35 · `unavailable` 347). **TTJ014(2026-08-24)**: 결측 3유형 처리 완료 — `visitor_change_rate` `no_data` 35→**8**(전남+광주 27곳은 `region_legacy_code` 백필로 복구, 화성·인천 8곳은 구조적 영구), `theme_fit` `unavailable` 347은 정책상 유지(테마 화면을 수집 지역으로 제한하기로 결정), 곡성 `concentration_risk`는 행 자체가 없던 것을 `no_data` 1행으로 고침. API 응답 정규화 `app/metrics/service.py::to_api_metric()` + 최신성 점수 신규 정의. 남은 것: **TTJ016 스케줄링** |
+| 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집: 16종 전량 완료(TTJ006~011, 2026-08-19).** **2026-08-24부터 `app.jobs.collect`로 스케줄 실행**(아래 TTJ016 행) |
+| 전처리·스케줄링 (P4) | **TTJ013·TTJ015·TTJ014·TTJ016 전부 완료 — P4 종료.** TTJ013(2026-08-19): `PLACE` 중복 2쌍 병합 + 미매칭 FK 606건 신규 연결. TTJ015(2026-08-20): 파생지표 5종 계산·저장. **TTJ014(2026-08-24)**: 결측 3유형 처리 — `visitor_change_rate` `no_data` 35→**8**. **TTJ016(2026-08-24)**: `app/jobs/{models,collect}.py` — 6개 수집기 + `derive_metrics`를 갱신 주기별(일간/주간/월간)로 묶는 진입점 `python -m app.jobs.collect` 완성, `JOB_RUN` 테이블로 job 단위 성공/실패·마지막 성공 시각 기록. 실제 배치 대상 지역으로 전량 실행 검증(7개 job 전부 success, 약 52초) + 주기 게이팅 재실행 검증. 착수 전 `derive_theme_fit` 중복 누적 버그(706행) 선결 완료. 상세는 아래 TTJ016 체크박스, `docs/spec/functional-spec.md` F-D5 |
 | LLM | **Google Gemini 확정, 완료** (2026-08-18). `shared/llm/`(base·factory·mock·gemini provider) + 실키 스모크 테스트 성공. `LLM_PROVIDER=mock`이 기본값이라 팀원2는 키 없이도 개발 가능 |
 
 담당 항목 수: **팀원1 단독 31개** · 두 사람 공동 7개(TTJ001, 024, 031, 047, 058, 064, 066) · 팀원2 단독 29개.
 
-**다음 세션이 바로 이어갈 것**: **TTJ016(수집 작업 스케줄링).** P4 순서
-(TTJ013 → TTJ015 → TTJ014 → **TTJ016**)에서 앞의 셋이 끝났다. TTJ014가 결측 3유형
-(행정구역 개편·`PLACE` 미수집·모니터링 관광지 없음)을 전부 처리했다 — 상세 판단·수치는
-위 0장 「전처리 (P4)」행과 `docs/spec/functional-spec.md` F-D3-2, 아래 TTJ014 체크박스
-항목 참고. **TTJ016 착수 시 반드시 먼저 처리할 것 — `derive_theme_fit`이 매일 새 행을
-쌓는다**(TTJ014 검증 중 발견: 2026-08-20 353행 + 2026-08-24 353행 = 706행, upsert가
-아니라 순수 추가였다). 스케줄러가 이 배치를 매일 돌리면 `theme_fit` 행이 무한히
-누적된다 — `base_date=target_date=오늘`을 키로 쓰는 게 원인(`app/metrics/derive_metrics.py::derive_theme_fit`).
+**다음 세션이 바로 이어갈 것**: **P5(선제형 기획 API) 착수, 첫 항목 TTJ017(지역 현황
+대시보드 — `GET /api/trends`).** P4(TTJ013 → TTJ015 → TTJ014 → TTJ016)가 전부 끝나
+백엔드 데이터·수집·전처리·스케줄링 축은 완료 상태다. `trends/router.py`·`service.py`·
+`schema.py`가 지금 빈 파일 — `METRIC_SNAPSHOT`(원본+파생)을 프론트가 쓰기 편한 shape으로
+정규화하는 `app/metrics/service.py::to_api_metric()`(TTJ014에서 이미 만들어짐)을 그대로
+쓸 수 있는지부터 확인할 것. P5 나머지 순서는 P4와 달리 이 문서에 고정 순서가 없다 —
+TTJ018(비교 지역)·TTJ019(기회 시그널, min-max 정규화 재검토 포함)·TTJ020~023·TTJ025 중
+착수 시점에 종속성 보고 정할 것(TTJ019는 TTJ017 데이터 위에서 점수를 매기므로 최소
+TTJ017 이후).
 
 ⚠️ **min-max 정규화가 실데이터에서 사실상 붕괴한다** (TTJ019 착수 전 첫 결정).
 `demand_score` 중앙값이 100점 만점에 **14.35**, 256곳 중 **180곳이 20점 미만**이다.
@@ -122,11 +123,12 @@ P3는 "필드 이름이 같다고 같은 ID 공간이 아니다"를 세 번(A7·
   한 번 더 돌리는 것으로 같은 결과가 되므로 급하지 않다
 - `GET /api/regions`의 "수집된 지역만 노출" 필터 — P3가 끝나 이제 판단 근거가 생겼다(P2 마지막 항목)
 - `InMemoryQuotaTracker` → `API_FETCH_LOG` 집계 교체 (P1 마지막 항목). 재시작하면 카운트가 0으로 돌아간다
-- **`derive_theme_fit`이 매일 새 행을 쌓는다** *(2026-08-24 TTJ014 검증 중 발견)*. `theme_fit`은
-  `base_date=target_date=계산 시점(오늘)`을 유니크 키로 쓰는데 `PLACE_THEME`엔 날짜 차원이
-  없어서, 스케줄러(TTJ016)가 이 배치를 매일 돌리면 upsert가 아니라 매번 신규 353행이
-  추가된다(실측: 2026-08-20 353 + 2026-08-24 353 = 706행). TTJ016 착수 시 최우선으로 고칠 것 —
-  키를 "오늘 날짜"가 아니라 "값 변경 여부"나 고정 슬롯으로 바꿔야 한다
+- ~~**`derive_theme_fit`이 매일 새 행을 쌓는다**~~ — **해결 (2026-08-24, TTJ016 착수 전 최우선 처리)**.
+  `derive_theme_fit`이 매 실행마다 기존 `theme_fit:%` 행을 전량 삭제하고 다시 쓰도록 고쳤다
+  (`app/metrics/derive_metrics.py`). 이 배치는 항상 `PLACE_THEME` 전체를 다시 읽어 전량
+  재계산하므로 삭제-재적재해도 정보 손실이 없다. 고친 직후 실행에서 기존 중복 706행이
+  353행으로 자동 정리됐고(별도 정리 스크립트 없이 해결), 같은 날 재실행·`app.jobs.collect`
+  실행에서도 353행으로 유지되는 것을 실측 확인했다. 상세는 `functional-spec.md` F-D4 정정 각주
 - 프론트 지도·mock이 광주·전남 통합(코드 `12`)을 반영 못 해 곡성 등 27개 시군구 카드가 안 뜨는 문제
   (`docs/frontend-progress.md`, 2026-08-18 커밋 `d6c5629`). 프론트 담당 작업이라 손대지 않았다
 
@@ -584,7 +586,25 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
       - 재실행 안전(upsert, 유니크 키 그대로). 공공API를 한 번도 부르지 않아 호출 한도와 무관
       - ⚠️ **A2 2025-07 데이터 3일치를 추가 수집했다**(증감률 검증용, 실호출 3콜).
         그 과정에서 **행정구역 개편이 전년 비교를 끊는다**는 걸 발견 — 0장 ⚠️ 항목 참고
-- [ ] **TTJ016 · 수집 작업 스케줄링** — 갱신 주기별 배치, 실패 시 재시도, 마지막 성공 시각 기록. 완료 기준: 실패 건을 로그에서 확인 가능
+- [x] **TTJ016 · 수집 작업 스케줄링** — 갱신 주기별 배치, 실패 시 재시도, 마지막 성공 시각 기록.
+      **완료 2026-08-24 — P4 전체 완료.** `app/jobs/{models,collect}.py`(마이그레이션
+      `20260824_0900_job_run_table.py`, `JOB_RUN` 테이블). 진입점
+      `python -m app.jobs.collect`(`deployment-spec.md` 7-1 cron 목표 형태 그대로).
+      착수 전 최우선 과제였던 `derive_theme_fit` 중복 누적 버그부터 고쳤다(위 116행
+      "미해결로 남은 것" 참고 — 706행이 353행으로 정리됨).
+      완료 기준("실패 건을 로그에서 확인 가능") 충족 근거: `JOB_RUN.status='failed'`로 조회
+      가능(쿼리는 `functional-spec.md` F-D5). **실제 배치 대상 지역(`51110`·`12720`)으로
+      전량 실행 검증** — 7개 job(`collect_concentration`·`collect_visitor`·`collect_demand`·
+      `collect_places`·`collect_themes`·`collect_media`·`derive_metrics`) 전부 `success`,
+      총 소요 약 52초. 이어서 재시도/한도초과/영구실패 3가지 실패 시나리오를 목(mock)
+      함수로 주입해 재시도 횟수·즉시실패·최종실패가 설계대로 동작함을 확인, 주기 게이팅
+      (일간/주간/월간)도 가짜 `JOB_RUN` 행으로 검증. 이어 같은 날 두 번째로 실제 재실행 —
+      `daily` 셋만 다시 돌고 `monthly`·`weekly` 넷은 전부 건너뛰는 것까지 실측 확인.
+      상세 설계·주기표·실측 근거는 `functional-spec.md` F-D5, 테이블 정의는
+      `data-model.md` JOB_RUN 절. 이 실행으로 `collect_visitor`의 마지막 확보일이
+      2026-07-15 안팎→**2026-07-25**로 전진(2026-07-26 이후는 여전히 `no_data`, 약 1개월
+      지연 재현), `visitor_change_rate` `no_data`는 여전히 8(구조적 영구 결측만 남음,
+      TTJ014 수치 그대로 유지 확인)
 
 ### P5 · 선제형 기획 API
 

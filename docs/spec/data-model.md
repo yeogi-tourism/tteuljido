@@ -456,6 +456,35 @@ TTJ006, TTJ016.
 | `status` | enum | `success` `failed` `retrying` |
 | `retry_count` / `error_message` | | 실패 건 로그 확인 (TTJ016) |
 
+> `status`는 `success`/`failed`뿐이다(`retrying`은 값으로 정의돼 있지만 실제로 안 쓰인다
+> — `TourApiClient._call_with_retry()`가 재시도까지 끝내고 최종 결과 하나만 기록하므로
+> "재시도 중"이라는 중간 상태가 로그 시점에 존재하지 않는다. `app/shared/fetch_log.py` 참고).
+
+### JOB_RUN — 수집 작업 실행 이력
+TTJ016. `python -m app.jobs.collect`가 job(=`collect_*.run()` 또는 `derive_metrics.run()`
+**1회 호출**) 단위로 기록한다. `API_FETCH_LOG`가 HTTP 콜 1건 단위인 것과 다른 층위 —
+관계는 1(`JOB_RUN`):N(`API_FETCH_LOG`)이지만 FK 로 묶지는 않는다(`API_FETCH_LOG.source_api`
+로 어느 API 호출인지는 알 수 있어도 "어느 job 실행에서"까지 추적할 필요는 지금 없다).
+
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| `id` | PK | |
+| `job_name` | varchar(64) | `collect_concentration` 등 `app/jobs/collect.py::JOBS`의 이름 |
+| `frequency` | varchar(16) | `daily` `weekly` `monthly` — 이 job 을 오늘 돌릴지 판정하는 기준 |
+| `started_at` / `finished_at` | timestamptz | `finished_at`이 `NULL`이면 아직 실행 중이거나(정상) 프로세스가 도중에 죽은 것(비정상 — `running`이 오래 남아 있으면 이상 신호) |
+| `status` | varchar(16) | `running` `success` `partial`(예약, 아직 실제로는 안 씀) `failed` |
+| `attempt` | int | job 레벨 재시도 횟수(1부터). `QuotaExceededError`·`AuthConfigError`는 재시도 없이 1에서 바로 `failed` |
+| `error_message` | varchar(500) null | 실패 사유 |
+| `summary` | text null | `collect_*.py`가 `print()`로 남기는 진행 로그를 그대로 캡처(구조화된 반환값이 없어 stdout 을 가로챈다, `app/jobs/collect.py::_tee_stdout`). 최대 4,000자 |
+
+유니크 제약 없음 — 같은 `job_name`이 매일(또는 실패 재시도로 하루에 여러 번) 새 행으로
+쌓이는 게 정상이다("이력"이 목적). "마지막 성공"과 "실패 건"은 쿼리로 뽑는다:
+
+```sql
+SELECT job_name, MAX(started_at) FROM job_run WHERE status = 'success' GROUP BY job_name;
+SELECT * FROM job_run WHERE status = 'failed' ORDER BY started_at DESC;
+```
+
 ### OPPORTUNITY_CARD — 기회 카드
 TTJ019~023. **캐시성 테이블** — 스케줄러가 갱신, 조회는 읽기 전용 (4.3 결정).
 

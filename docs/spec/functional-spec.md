@@ -289,6 +289,59 @@ A3(`tatsCnctrRatedList`)는 기간 파라미터가 없고 응답이 **호출한 
 - `fetch_log_id`: **파생은 항상 `NULL`.** 공공API를 부르지 않으므로 가리킬 수집 이력이 없다 — 아무 로그나 붙이면 "이 값이 저 호출에서 나왔다"는 거짓말이 DB에 남는다. 파생의 출처는 `formula`가 대신한다
 - 계산 실패도 **행으로 남긴다**(`status` = `no_data` / `unavailable`, 사유는 `formula`에). 행이 없으면 화면이 "지표 없음"과 "아직 계산 안 함"을 구분할 수 없다 (TTJ014 입력)
 
+> **정정 (TTJ016, 2026-08-24) — `theme_fit`이 upsert 가 아니라 매일 새 행을 쌓고 있었다.**
+> 유니크 키 `(region_id, metric_type, base_date, target_date)` 에서 `base_date=target_date=
+> 계산 시점(as_of, 기본 오늘)`을 그대로 쓰다 보니 매일 키 자체가 달라져 upsert 가
+> insert-only 로 동작했다 — 실측 2026-08-20 353행 + 2026-08-24 353행 = 706행 중복.
+> **날짜를 유니크 키에서 빼는 대신, `derive_theme_fit`이 매 실행마다 기존 `theme_fit:%`
+> 행을 전량 삭제하고 다시 쓰도록 고쳤다**(이 파생은 항상 `PLACE_THEME` 전체를 다시 읽어
+> 전량 재계산하므로 삭제-재적재에 정보 손실이 없다). `target_date=as_of`는 유지해
+> "마지막으로 언제 계산됐는지"는 여전히 보여줄 수 있다. 구현: `app/metrics/derive_metrics.py
+> ::derive_theme_fit`. 이 수정이 처음 실행되는 순간 기존 706행도 353행으로 자동 정리됐다
+> (실측 확인) — 별도 정리 스크립트는 만들지 않았다.
+
+### F-D5. 수집 작업 스케줄링 (TTJ016)
+
+**계층이 둘이다.** ① HTTP 콜 1건의 재시도는 F-D1(2s→4s→8s, 3회)이 이미 처리한다.
+② 이 절은 그 위층 — **"이 수집기를 오늘 돌릴지"**와 **"job(=`collect_*.run()` 1회
+호출) 전체가 실패하면 어떻게 할지"**다. 진입점은 `app/jobs/collect.py`
+(`python -m app.jobs.collect`), 배포 목표는 EC2 crontab 03:00 (`deployment-spec.md` 7-1).
+
+**갱신 주기표** (근거는 각 `collect_*.py` 파일 상단 설계결정):
+
+| job | 주기 | 근거 |
+|---|---|---|
+| `collect_concentration` (A3) | 매일 | 예측값 자체가 매일 바뀐다. 일일 한도 절반을 먹는 유일한 API라 실행 순서도 맨 앞 |
+| `collect_visitor` (A2) | 매일(증분) | 실측 발행 지연 ~1개월. 오케스트레이터가 "마지막 `ok` 확보일 + 1일 ~ 오늘"을 매일 계산해 스크립트에 넘긴다(스크립트 자체는 여전히 날짜를 자동 추정하지 않는다 — 그 판단을 스케줄러로 위임한 것) |
+| `collect_demand` (A13~15) | 매월 | `baseYm` 월간 통계. **전달**(`YYYYMM`)로 호출 — A4·A5 와 같은 지연 패턴으로 유추(이쪽은 미실측이었는데, 2026-08-24 첫 스케줄 실행에서 전달 조회로 실제 신규 반영이 나와 유추가 맞았음을 확인) |
+| `collect_places` (A1·A4·A5) | 매월 | A4·A5 실측 갱신 주기(매월 8일)에 맞춤. A1 은 스크립트 자체가 "오늘 이미 수집" 단위로 스킵해 매달 최신 상태로 재수집됨 |
+| `collect_themes` (A6·A7·A8·A11·A16) | 매주 | ⚠️ **이 다섯은 스크립트 안에 "이미 수집됨" 스킵이 아예 없다** — 매일 돌리면 정적인 전국 데이터를 그대로 재수집해 한도만 태운다. 오케스트레이터가 주기를 강제하는 이유가 바로 이 다섯. 주기 값 자체는 실측이 아니라 임의 지정(매뉴얼에 갱신 주기 정보 없음) |
+| `collect_media` (A9·A10·A12) | 매주 | 위와 같은 이유(스킵 로직 없음) |
+| `derive_metrics` | 매일 | 공공API 호출이 없어 값만 순수 계산. 앞의 여섯이 갱신한 원본을 즉시 반영하려면 매일 돌아야 하고, 항상 실행 순서 맨 끝(원본이 갱신된 뒤에 계산해야 함) |
+
+**job 레벨 재시도**: `QuotaExceededError`·`AuthConfigError`·`UnknownOperationError`는
+재시도해도 같은 결과라(`shared/tour_api.py`) 즉시 실패 처리하고 다음 job 으로 넘어간다.
+그 외 예기치 못한 예외는 `JOB_RETRY_MAX`(기본 2)회까지 `JOB_RETRY_BACKOFF_SEC`(기본 30초)
+간격으로 재시도한다. **job 하나의 실패가 나머지 job 을 막지 않는다** — F-D1 "배치 전체
+중단 금지"의 job 레벨 버전.
+
+**마지막 성공 시각·실패 건 조회**: `JOB_RUN`(`data-model.md`) 이 job 1회 실행 단위로
+시작·종료·상태·재시도 횟수·오류 메시지·요약 텍스트를 기록한다. `API_FETCH_LOG`(HTTP 콜
+1건 단위)와는 다른 층위 — 완료 기준("실패 건을 로그에서 확인 가능")은 이 테이블로
+채운다:
+
+```sql
+SELECT job_name, MAX(started_at) FROM job_run WHERE status = 'success' GROUP BY job_name;
+SELECT * FROM job_run WHERE status = 'failed' ORDER BY started_at DESC;
+```
+
+**실측 (2026-08-24, 실제 배포 대상 지역 `51110`·`12720`으로 전체 실행)**: 7개 job 전부
+`success`, 총 소요 약 52초. 두 번째 연속 실행에서는 `daily` 둘(`collect_concentration`·
+`collect_visitor`)과 `derive_metrics`만 다시 돌고 `monthly`·`weekly` 넷은 전부 건너뜀 —
+주기 게이팅이 실제로 재수집을 막는 것까지 확인했다. `collect_visitor`는 이 실행으로
+마지막 확보일이 2026-07-15 안팎에서 **2026-07-25**로 전진했다(2026-07-26 이후는 여전히
+`no_data`) — 약 1개월 지연이 그대로 재현.
+
 ---
 
 ## 2. 기회 감지 (팀원1)

@@ -48,6 +48,11 @@ apps/api/
 │   │   ├── collect_media.py       # A9·A12·A10 — 사진·수상작·다국어
 │   │   └── dedupe.py              # TTJ013 배치 — PLACE 병합 + 미매칭 FK 재매칭
 │   │
+│   ├── jobs/                      # 팀원1 — 수집 작업 스케줄링 (TTJ016)
+│   │   ├── models.py              # JOB_RUN — job(=collect_*.run() 1회) 단위 실행 이력
+│   │   └── collect.py             # `python -m app.jobs.collect` — cron 03:00 진입점.
+│   │                               # 6개 수집기 + derive_metrics 를 주기별로 순서대로 호출
+│   │
 │   ├── trends/                    # 팀원1 — 대시보드/비교지역 (TTJ017,018)
 │   │   ├── router.py
 │   │   ├── service.py

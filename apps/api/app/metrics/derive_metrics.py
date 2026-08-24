@@ -25,6 +25,20 @@
    - `concentration_risk` → `base_date` = A3 예측 기준일, `target_date` = 예측창 마지막 날.
      "언제 기준으로 언제까지를 본 위험도인지"가 그대로 키가 된다
    - `theme_fit` → 계산 시점(`--as-of`, 기본 오늘). 원본(`PLACE_THEME`)에 날짜 차원이 없다
+
+4. **🚨 (TTJ016, 2026-08-24) `theme_fit`은 upsert 가 아니라 매일 새 행을 쌓고 있었다.**
+   원인: 유니크 키 `(region_id, metric_type, base_date, target_date)` 에서 `metric_type`
+   은 테마별로 이미 고정이지만 `base_date=target_date=as_of`(기본값 오늘)라 **매일 키 자체가
+   바뀐다** — `Writer.put()`의 "기존 행 찾기"가 매번 실패해 계속 새 행을 `INSERT`한다.
+   실측: 2026-08-20 353행 + 2026-08-24 353행 = 706행 중복 누적. `theme_fit`엔 애초에
+   "그 날짜"라는 의미가 없다(원본 `PLACE_THEME`에 날짜 차원이 없음, 위 3번) — 그러니
+   날짜를 유니크 키에 태우는 것 자체가 잘못된 설계였다.
+   **고정 날짜 슬롯 대신 "매번 전량 삭제 후 재적재"로 고쳤다** (`derive_theme_fit` 내부
+   `delete(...)`) — 이 배치는 어차피 매번 `PLACE_THEME` 전체를 다시 읽어 `theme_fit` 전량을
+   재계산하므로(부분 갱신이 없다), 오래된 행을 지우고 새로 넣어도 정보 손실이 없다.
+   `target_date=as_of`는 유지한다 — "마지막으로 언제 계산됐는지"를 화면에 보여줄 수 있어
+   지우지 않았다. 이 삭제 한 줄이 처음 실행되는 순간 기존 706행도 함께 청소된다 — 별도
+   정리 스크립트를 만들지 않았다.
 """
 
 from __future__ import annotations
@@ -33,7 +47,7 @@ import argparse
 from collections import defaultdict
 from datetime import date, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.metrics import derive
@@ -340,7 +354,16 @@ def derive_theme_fit(db: Session, regions: dict, writer: Writer, as_of: date) ->
 
     `PLACE` 가 없는 지역도 행을 남긴다 — `unavailable` 사유가 "테마 장소는 있는데 지역
     장소 목록이 미수집"이라, 지우면 다음에 수집 범위를 넓힐 근거가 사라진다.
+
+    **매 실행마다 기존 `theme_fit:%` 행을 전량 삭제하고 새로 쓴다** (TTJ016, 위 모듈
+    docstring 4번). 이 함수는 항상 `PLACE_THEME` 전체를 다시 읽어 전량을 재계산하므로
+    (부분 갱신이 없다) 삭제 후 재적재해도 정보 손실이 없고, `base_date=target_date=as_of`
+    를 유니크 키로 계속 쓰면서도(= "언제 계산됐는지" 화면에 표시 가능) 매일 키가 바뀌어
+    쌓이는 문제를 함께 없앤다. `--dry-run`이면 삭제하지 않는다.
     """
+    if not writer.dry_run:
+        db.execute(delete(MetricSnapshot).where(MetricSnapshot.metric_type.like(f"{derive.MT_THEME_FIT_PREFIX}%")))
+
     rows = db.execute(
         select(
             PlaceTheme.region_id,

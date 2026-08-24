@@ -93,6 +93,14 @@ class Settings(BaseSettings):
     LLM_DAILY_CALL_BUDGET: int = 300  # deployment-spec.md 374행
     LLM_RETRY_MAX: int = 2
 
+    # ---- 수집 작업 스케줄링 (TTJ016, `app/jobs/collect.py`) ----
+    # HTTP 호출 1건의 재시도는 이미 `TOUR_API_MAX_RETRIES`(2s→4s→8s)가 처리한다.
+    # 이건 그 위층 — job(=`collect_*.run()` 호출 1건) 전체가 **예기치 못한 예외**로
+    # 실패했을 때만 적용된다. `QuotaExceededError`·`AuthConfigError`는 재시도해도
+    # 같은 결과라 이 값과 무관하게 즉시 실패 처리한다(`shared/tour_api.py` 참고).
+    JOB_RETRY_MAX: int = 2
+    JOB_RETRY_BACKOFF_SEC: float = 30.0
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]

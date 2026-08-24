@@ -393,8 +393,11 @@ TTJ055 관광사진 후보를 자체 호스팅할 경우에만. **1차는 도입
 | `LLM_RETRY_MAX` | `2` | 동일 | 구현 | |
 | `LLM_DAILY_COST_ALERT_USD` | `5` | 동일 | **예정** | 8-4·9-2가 참조하지만 `config.py`에 아직 없다 |
 | `TIMEOUT_GENERATION_SEC` | `30` | 동일 | **예정** | 생성 엔드포인트(팀원2 Q3~) 구현 시 추가 |
+| **수집 작업 스케줄링** (TTJ016, F-D5) |||||
+| `JOB_RETRY_MAX` | `2` | 동일 | 구현 | job(=`collect_*.run()` 1회) 레벨 재시도 횟수. HTTP 콜 재시도(`TOUR_API_MAX_RETRIES`)와 다른 층위 — `QuotaExceededError`·`AuthConfigError`는 이 값과 무관하게 즉시 실패 |
+| `JOB_RETRY_BACKOFF_SEC` | `30.0` | 동일 | 구현 | job 레벨 재시도 간격(고정, 지수 백오프 아님) |
 | **알고리즘 파라미터** |||||
-| `OPPORTUNITY_WEIGHTS` 외 | `functional-spec.md` 9장 표 전체 | | **예정** | 하드코딩 금지. TTJ015·TTJ019 구현 시 추가 |
+| `OPPORTUNITY_WEIGHTS` 외 | `functional-spec.md` 9장 표 전체 | | **예정** | 하드코딩 금지. TTJ019 구현 시 추가 |
 
 `.env.example`에 **키 이름만** 전부 넣고 값은 비운다. 실제 값이 예시 파일에 들어가는 순간 커밋된다.
 
@@ -520,10 +523,19 @@ docker compose logs -f api    # 기동 확인 후 Ctrl+C
 | 실패 | 재시도 3회(2s→4s→8s) 후 다음 대상 진행. **배치 전체 중단 금지** (F-D1) |
 | 멱등성 | `(region_id, metric_type, base_date, target_date)` upsert |
 
-> **`app.jobs.collect` 모듈은 아직 없다** [2026-08-19]. 지금 존재하는 것은 수집기 6종을 각각
-> 직접 실행하는 형태다 — `app.metrics.collect_visitor` · `collect_concentration` · `collect_demand`,
-> `app.places.collect_places` · `collect_themes` · `collect_media`. **이들을 한 진입점으로 묶는 것이
-> TTJ016의 내용**이고, 위 cron 항목은 그때의 목표 형태다. 그 전까지는 스크립트를 개별 실행한다.
+> **`app.jobs.collect` 모듈은 구현 완료됐다** [2026-08-24, TTJ016]. 수집기 6종
+> (`app.metrics.collect_visitor`·`collect_concentration`·`collect_demand`,
+> `app.places.collect_places`·`collect_themes`·`collect_media`) + `app.metrics.derive_metrics`
+> 를 이 한 진입점이 순서대로 부른다. 실제 배치 대상 지역(`51110`·`12720`)으로 전량 실행
+> 검증 완료 — 7개 job 전부 `success`, 총 소요 약 52초. 두 번째 연속 실행에서는 `daily`
+> 셋만 다시 돌고 `monthly`·`weekly` 넷은 주기 게이팅으로 건너뛰는 것까지 실측 확인했다.
+> 갱신 주기·job 레벨 재시도·`JOB_RUN` 테이블 설계는 `functional-spec.md` F-D5,
+> `data-model.md` JOB_RUN 절 참고. **아래 cron 항목은 이제 실제로 이 명령을 그대로 쓸 수
+> 있다** — 다만 EC2 crontab 자체는 아직 등록 전이다(배포 시점 작업, 지금까지는 로컬
+> docker compose 로 수동 실행해 검증했다).
+>
+> **`app.jobs.opportunity`(cron 두 번째 줄)는 여전히 없다** — TTJ019(기회 시그널 산출)가
+> 먼저 있어야 한다. 이 모듈은 03:00 줄만 채운다.
 
 ```cron
 0  3 * * * cd /home/ubuntu/tteuljido-api && /usr/bin/docker compose exec -T api python -m app.jobs.collect  >> /var/log/tteuljido-collect.log 2>&1
