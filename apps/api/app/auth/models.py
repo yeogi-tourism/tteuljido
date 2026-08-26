@@ -36,9 +36,11 @@ class Organization(Base):
     code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(100))
     org_type: Mapped[str] = mapped_column(String(16))  # gov | dmo | agency | durae
-    # 관할 지역 — 로그인 직후 지역 셀렉터 초기값 (TTJ002)
-    area_code: Mapped[str] = mapped_column(String(8))
-    sigungu_code: Mapped[str] = mapped_column(String(8))
+    # 관할 지역 — 로그인 직후 지역 셀렉터 초기값 (TTJ002).
+    # **법정동 시군구 5자리**가 정본이다 (곡성군 `46720`, 춘천시 `51110`).
+    # 구 TourAPI 코드(`38/7`, `32/1`)는 쓰지 않는다 — 공공API 16종 중 7종이 그 체계를
+    # 아예 받지 않는다 (`external-api-spec.md` 5장).
+    ldong_code: Mapped[str] = mapped_column(String(5))
     status: Mapped[str] = mapped_column(String(16), default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

@@ -19,7 +19,7 @@ export interface ConcentrationPoint {
 }
 
 export interface TrendsResponse {
-  region: { areaCode: string; sigunguCode: string; name: string };
+  region: { ldongCode: string; name: string };
   visitorTrend: { changeRate: number; unit: string; evidence: Evidence };
   demandScore: Metric;
   diversityScore: Metric;
@@ -31,8 +31,7 @@ export interface TrendsResponse {
 
 /** GET /api/trends/compare — 최대 3개 지역, 정규화 점수 (TTJ018) */
 export interface CompareRegion {
-  areaCode: string;
-  sigunguCode: string;
+  ldongCode: string;
   name: string;
   normalizedScore: number;
   demandScore: number;

@@ -11,4 +11,8 @@ psycopg[binary]==3.2.13           # PostgreSQL 드라이버 (psycopg2 아님)
                                   # 3.2.3 에는 3.14 용 휠이 없다 — 파이썬을 올리면 이것도 같이 올려야 한다
 pgvector==0.3.6                   # RAG 벡터 컬럼 (P6). 지금은 확장만 준비
 
+httpx==0.28.1                     # 공공API 호출 (shared/tour_api.py). 비동기 + 타임아웃 제어
+
 bcrypt==4.2.1                     # 비밀번호 해시 (TTJ070) — 복호화 불가
+
+google-genai==2.18.1               # Gemini 어댑터 (shared/llm/gemini_provider.py). LLM_PROVIDER=mock 이면 안 씀

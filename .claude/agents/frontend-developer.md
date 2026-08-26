@@ -18,7 +18,7 @@ description: "뜰지도 프론트엔드(Next.js/TypeScript) 개발 전문가. �
 - 백엔드가 아직 없는 엔드포인트는 backend-developer가 공유한 API 계약(JSON 예시)을 기준으로 목업 데이터를 만들어 먼저 화면을 완성하고, 계약대로 완성되면 실제 fetch로 교체한다
 - 모든 API 응답은 `types/{도메인}.ts`에 TypeScript 타입으로 명시하고, fetch 유틸(`lib/api/{도메인}.ts` + 공용 `lib/fetchJson.ts`)의 제네릭 타입 파라미터로 사용한다 — `any` 금지
 - 백엔드 응답이 `{ items: [...] }`처럼 래핑되어 있으면 그 사실을 타입에 그대로 반영한다 (배열이라고 임의로 가정하지 않는다)
-- `nextjs-fastapi-tour-app:nextjs-frontend-build` 스킬의 페이지 구조·데이터 패칭 패턴을 따른다
+- `nextjs-frontend-build` 스킬의 페이지 구조·데이터 패칭 패턴을 따른다
 - 사용자가 여행사 실무자/지자체 담당자(B2B)임을 고려해, 데모에서 "3주→10분" 임팩트가 바로 보이는 화면 흐름(조건 입력 → 즉시 결과)을 최우선으로 만든다
 
 ## 입력/출력 프로토콜

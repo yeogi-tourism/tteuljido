@@ -8,8 +8,8 @@ Global Source of Truth. 페이지 작업 전 이 파일 먼저 읽을 것.
   접두사를 나눈 이유: Tailwind v4 테마 네임스페이스가 `--color-*` 라, 토큰을 같은 이름으로 두면 `var()` 자기참조로 깨진다.
   유틸명: `bg-surface` `text-fg` `text-fg-muted` `border-line` `bg-primary-subtle` `text-warning-text` `bg-evidence-bg` 등.
   **주의:** 토큰이 `var()` 참조라 `bg-surface/95` 같은 알파 수식자는 무시된다. 반투명이 필요하면 토큰을 따로 만들 것.
-- 화면 명세: `../../../docs/screen-design.md` (복사본 만들지 말 것)
-- API 계약: `../../../docs/api-contract.md`
+- 화면 명세: `../../../docs/spec/screen-design.md` (복사본 만들지 말 것)
+- API 계약: `../../../docs/spec/api-contract.md`
 - 생성: 2026-08-10, `ui-ux-pro-max --design-system --variance 4 --motion 4 --density 8`
 
 ---

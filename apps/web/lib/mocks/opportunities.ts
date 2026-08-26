@@ -5,7 +5,7 @@ export const mockOpportunities: OpportunitiesResponse = {
   cards: [
     {
       id: "opp-001",
-      regionCode: "32/1",
+      regionCode: "51110",
       regionName: "춘천시",
       theme: "웰니스",
       reason: "수요강도 상승 + 웰니스 관광지 3곳 연관",
@@ -25,7 +25,7 @@ export const mockOpportunities: OpportunitiesResponse = {
     },
     {
       id: "opp-002",
-      regionCode: "38/7",
+      regionCode: "46720",
       regionName: "곡성군",
       theme: "걷기",
       reason: "집중률 분산 기회 — 인근 지역 대비 방문 편중 낮음",
@@ -45,7 +45,7 @@ export const mockOpportunities: OpportunitiesResponse = {
     },
     {
       id: "opp-003",
-      regionCode: "32/1",
+      regionCode: "51110",
       regionName: "춘천시",
       theme: "미식",
       reason: "외지 방문 비중 증가 + 야간 체류 지표 상승",
@@ -61,7 +61,7 @@ export const mockOpportunities: OpportunitiesResponse = {
     },
     {
       id: "opp-004",
-      regionCode: "35/3",
+      regionCode: "47130",
       regionName: "경주시",
       theme: "역사",
       reason: "가을 성수기 진입 + 체류 2일 이상 비중 상승",
@@ -77,7 +77,7 @@ export const mockOpportunities: OpportunitiesResponse = {
     },
     {
       id: "opp-005",
-      regionCode: "38/13",
+      regionCode: "46130",
       regionName: "여수시",
       theme: "해양",
       reason: "야간 관광 지표 상승 + 숙박 예약 여력 있음",
@@ -94,7 +94,7 @@ export const mockOpportunities: OpportunitiesResponse = {
     },
     {
       id: "opp-006",
-      regionCode: "32/2",
+      regionCode: "51150",
       regionName: "강릉시",
       theme: "미식",
       reason: "외지 방문 비중 상승 + 커피 관련 소비 집중",

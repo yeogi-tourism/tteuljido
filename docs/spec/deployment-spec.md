@@ -6,6 +6,7 @@
 >
 > 관련: `backend-structure.md` · `frontend-structure.md` · `external-api-spec.md`(트래픽 한도) · `prompt-spec.md`(LLM 비용) · `test-plan.md`(9장 데모)
 > 작성일 2026-08-10. 개정 2026-08-10 — 프론트 호스팅을 Vercel → 동일 EC2로 변경(0-1 참고).
+> 개정 2026-08-19 — **5-1 환경변수 표를 `app/config.py` 실물과 대조해 정정**했다(없는 키 `SESSION_SECRET` 삭제, 실재하는 키 6종 추가). LLM 프로바이더는 Gemini로 확정됐다.
 
 ---
 
@@ -140,8 +141,9 @@ IP 주소로는 Let's Encrypt 인증서를 발급받을 수 없다 → 도메인
             ┌───────────────────┼───────────────────┐
             ▼                                       ▼
    ┌──────────────────┐                   ┌──────────────────┐
-   │ 한국관광공사      │                   │ LLM 프로바이더    │
-   │ TourAPI (개발계정)│                   │ (미확정)          │
+   │ 한국관광공사      │                   │ Google Gemini     │
+   │ TourAPI (개발계정)│                   │ (2026-08-18 확정) │
+   │ API 1종당        │                   │ gemini-3.7-flash  │
    │ 1,000건/일       │                   └──────────────────┘
    └──────────────────┘
 
@@ -217,8 +219,14 @@ echo 'vm.swappiness=10' | sudo tee -a /etc/sysctl.conf
 
 ### 4-3. Docker Compose 구성
 
+> **주의 — 지금 레포에 있는 `docker-compose.yml`은 아래 규격이 아니다** [2026-08-19].
+> 루트의 실제 파일은 **로컬 개발용 2서비스(`db` + `api`)** 이고, `db:5432`·`api:8000`을
+> `127.0.0.1`에만 바인딩한다(프론트는 HMR 때문에 호스트에서 `npm run dev`로 띄운다).
+> `api` 컨테이너는 기동 시 `alembic upgrade head && python -m app.seeds` 를 먼저 돌린다.
+> **아래 4서비스 구성은 demo 배포용이며 아직 작성되지 않았다** — `Caddyfile`도 없다.
+
 ```yaml
-# 프로젝트 루트 docker-compose.yml (실제 파일은 구현 시 작성 — 아래는 규격)
+# 프로젝트 루트 docker-compose.yml (demo 배포용 규격 — 아직 미작성)
 services:
   caddy:
     image: caddy:2
@@ -348,35 +356,48 @@ TTJ055 관광사진 후보를 자체 호스팅할 경우에만. **1차는 도입
 
 ### 5-1. 백엔드 (`apps/api/.env`)
 
-| 변수 | local | demo | 필수 | 비고 |
+> **아래 표는 2026-08-19에 `apps/api/app/config.py` 실물과 한 줄씩 대조했다.** 「상태」 칸의
+> **구현**은 `Settings` 클래스에 실재하는 키, **예정**은 아직 코드에 없고 해당 기능 구현 시 추가할 키다.
+> 예정 키를 `.env`에 넣어도 `extra="ignore"` 라 조용히 무시된다 — **없는 키를 설정했다고 안심하지 말 것.**
+
+| 변수 | local | demo | 상태 | 비고 |
 |---|---|---|---|---|
 | **앱** |||||
-| `APP_ENV` | `local` | `demo` | ✅ | `demo`에서 FastAPI `debug=False`. **세션 쿠키 `Secure` 여부도 이 값으로 분기** (8-3) |
-| `CORS_ORIGINS` | `http://localhost:3000` | **(빈 값)** | ✅ | **local 전용.** demo는 동일 오리진이라 불필요 (1장). local은 쿠키 인증이라 `allow_credentials=True` 필요 |
+| `APP_ENV` | `local` | `demo` | 구현 | `demo`에서 FastAPI `debug=False`. **세션 쿠키 `Secure` 여부도 이 값으로 분기** (8-3, `config.cookie_secure`) |
+| `CORS_ORIGINS` | `http://localhost:3000` | **(빈 값)** | 구현 | **local 전용.** demo는 동일 오리진이라 불필요 (1장). local은 쿠키 인증이라 `allow_credentials=True` 필요 |
 | **인증** (TTJ068) |||||
-| `SESSION_SECRET` | (강한 임의값) | **(다른 값)** | ✅ | 세션 서명 키. **커밋 금지, local/demo 값을 같게 쓰지 않는다** |
-| `SESSION_TTL_HOURS` | `12` | 동일 | ✅ | |
-| `LOGIN_LOCK_THRESHOLD` / `_MINUTES` | `10` / `10` | 동일 | ✅ | 연속 실패 잠금 (F-A1) |
-| `PASSWORD_MIN_LENGTH` | `8` | 동일 | ✅ | |
+| `SESSION_COOKIE_NAME` | `tj_session` | 동일 | 구현 | 쿠키 이름 |
+| `SESSION_TTL_HOURS` | `12` | 동일 | 구현 | |
+| `LOGIN_LOCK_THRESHOLD` / `_MINUTES` | `10` / `10` | 동일 | 구현 | 연속 실패 잠금 (F-A1) |
+| `PASSWORD_MIN_LENGTH` | `8` | 동일 | 구현 | |
+| `SEED_ADMIN_PASSWORD` | (강한 임의값) | **(다른 값)** | 구현 | 시드가 만드는 관리자 계정의 초기 비밀번호. **기본값이 없다 — 비워두면 시드가 거부한다** (동작하는 값이 코드에 있으면 그대로 배포된다). `team-conventions.md` 5장 |
+| ~~`SESSION_SECRET`~~ | — | — | **없음** | **이 키는 존재하지 않는다** [2026-08-19 확인]. 세션을 서명 쿠키가 아니라 **DB 테이블(`app_session`)** 로 만들었고, 토큰은 256비트 난수를 sha256으로 해시해 저장한다(`app/auth/security.py`). 서명할 것이 없으니 비밀키도 없다 |
 | **DB** |||||
-| `POSTGRES_USER` | `tteuljido` | 동일 | ✅ | |
-| `POSTGRES_PASSWORD` | (강한 임의값) | (다른 값) | ✅ | local/demo 값을 같게 쓰지 않는다 |
-| `DATABASE_URL` | `postgresql://user:pw@localhost:5432/tteuljido` | `...@db:5432/...` | ✅ | demo는 compose 서비스명 `db` |
+| `POSTGRES_USER` | `tteuljido` | 동일 | 구현 | **compose 전용** — `docker-compose.yml`의 `db` 서비스가 읽는다. FastAPI는 안 읽는다 |
+| `POSTGRES_PASSWORD` | (강한 임의값) | (다른 값) | 구현 | 위와 같음. local/demo 값을 같게 쓰지 않는다 |
+| `DATABASE_URL` | `postgresql+psycopg://tteuljido:localdev@localhost:5432/tteuljido` | `...@db:5432/...` | 구현 | **드라이버 접두사 `+psycopg` 가 필요하다** — 빼면 SQLAlchemy가 psycopg2를 찾다가 기동에 실패한다. demo는 compose 서비스명 `db` |
 | **공공API** (TTJ005) |||||
-| `TOUR_API_SERVICE_KEY` | (디코딩된 키) | 동일 | ✅ | **로그·응답에 절대 노출 금지** |
-| `TOUR_API_BASE_URL` | `https://apis.data.go.kr/B551011` | 동일 | ✅ | |
-| `DAILY_API_CALL_BUDGET` | `1000` | 동일 | ✅ | 80% 도달 시 스케줄러 자동 중단 (`external-api-spec.md` 3장) |
-| `COLLECT_TARGET_REGIONS` | `32/1,38/7` | 동일 | ✅ | 데모 대상 시군구. **한국관광공사 `areaCode/sigunguCode` 표기**(춘천시=32/1, 곡성군=38/7) — 행정표준코드가 아니다 (`team-conventions.md` 4장) |
+| `TOUR_API_SERVICE_KEY` | (디코딩된 키) | 동일 | 구현 | **Decoding 키를 넣는다.** Encoding 키는 httpx 자동 인코딩과 겹쳐 이중 인코딩이 되고 오류코드 30으로 떨어진다. **로그·응답에 절대 노출 금지** |
+| `TOUR_API_BASE_URL` | `https://apis.data.go.kr/B551011` | 동일 | 구현 | |
+| `TOUR_API_MOBILE_OS` / `_MOBILE_APP` | `ETC` / `TteuljidoApi` | 동일 | 구현 | 서버 호출이라 `ETC`. 활용 통계 산출용이므로 반드시 보낸다 |
+| `TOUR_API_TIMEOUT_SEC` | `5.0` | 동일 | 구현 | |
+| `TOUR_API_MAX_RETRIES` | `3` | 동일 | 구현 | F-D1 지수 백오프 2s→4s→8s |
+| `DAILY_API_CALL_BUDGET` | `1000` | 동일 | 구현 | **API 1종당** 기본 한도. 카운터는 `(api_code, 날짜)`별. `external-api-spec.md` 3장 |
+| `API_BUDGET_STOP_RATIO` | `0.8` | 동일 | 구현 | 한도의 몇 %에서 그 API 수집을 멈출지. 다 쓰면 코드 22가 나고 **다음 날까지 복구가 안 되므로** 미리 멈춘다 |
+| `COLLECT_TARGET_REGIONS` | `51110,12720` | 동일 | 구현 | 데모 대상 시군구. **법정동 시군구 5자리**(춘천시 `51110`, 곡성군 `12720`) — 곡성군은 2026-08-18 실측으로 `46720`(전라남도)에서 옮겼다. 광주·전남이 `전남광주통합특별시`로 합쳐지며 앞 2자리가 바뀌었다(`team-conventions.md` 4장). **A3 집중률은 이 목록이 곧 일일 예산이다** (3장) |
 | **LLM** (`prompt-spec.md` 10장) |||||
-| `LLM_PROVIDER` | `mock` | `anthropic`\|`openai` | ✅ | 개발 중 `mock` |
-| `LLM_API_KEY` | — | (키) | provider≠mock 시 | |
-| `LLM_MODEL_STRICT` / `_BALANCED` / `_CREATIVE` | — | (모델 ID) | provider≠mock 시 | |
-| `LLM_DAILY_CALL_BUDGET` | `300` | 동일 | ✅ | |
-| `LLM_DAILY_COST_ALERT_USD` | `5` | 동일 | ✅ | |
-| `LLM_RETRY_MAX` | `2` | 동일 | ✅ | |
-| `TIMEOUT_GENERATION_SEC` | `30` | 동일 | ✅ | |
+| `LLM_PROVIDER` | `mock` | `mock`\|`gemini` | 구현 | **2026-08-18 확정 — Google Gemini.** 기본값이 `mock`이라 키 없이도 전 구간 개발 가능 |
+| `LLM_API_KEY` | — | (Gemini API 키, `aistudio.google.com/apikey` 발급) | 구현 | `LLM_PROVIDER=gemini` 인데 비어 있으면 **기동이 아니라 첫 호출에서** `ValueError` |
+| `LLM_MODEL_STRICT` / `_BALANCED` / `_CREATIVE` | `gemini-3.7-flash` (셋 다 동일) | 동일 | 구현 | 무료 티어가 Flash 계열 하나뿐이라 지금은 3개가 같은 값. 프로필 분리는 유지(`prompt-spec.md` 5-2) |
+| `LLM_DAILY_CALL_BUDGET` | `300` | 동일 | 구현 | 한도 강제 로직은 생성 엔드포인트 구현 시 붙는다 |
+| `LLM_RETRY_MAX` | `2` | 동일 | 구현 | |
+| `LLM_DAILY_COST_ALERT_USD` | `5` | 동일 | **예정** | 8-4·9-2가 참조하지만 `config.py`에 아직 없다 |
+| `TIMEOUT_GENERATION_SEC` | `30` | 동일 | **예정** | 생성 엔드포인트(팀원2 Q3~) 구현 시 추가 |
+| **수집 작업 스케줄링** (TTJ016, F-D5) |||||
+| `JOB_RETRY_MAX` | `2` | 동일 | 구현 | job(=`collect_*.run()` 1회) 레벨 재시도 횟수. HTTP 콜 재시도(`TOUR_API_MAX_RETRIES`)와 다른 층위 — `QuotaExceededError`·`AuthConfigError`는 이 값과 무관하게 즉시 실패 |
+| `JOB_RETRY_BACKOFF_SEC` | `30.0` | 동일 | 구현 | job 레벨 재시도 간격(고정, 지수 백오프 아님) |
 | **알고리즘 파라미터** |||||
-| `OPPORTUNITY_WEIGHTS` 외 | `functional-spec.md` 9장 표 전체 | ✅ | 하드코딩 금지 |
+| `OPPORTUNITY_WEIGHTS` 외 | `functional-spec.md` 9장 표 전체 | | **예정** | 하드코딩 금지. TTJ019 구현 시 추가 |
 
 `.env.example`에 **키 이름만** 전부 넣고 값은 비운다. 실제 값이 예시 파일에 들어가는 순간 커밋된다.
 
@@ -385,8 +406,15 @@ TTJ055 관광사진 후보를 자체 호스팅할 경우에만. **1차는 도입
 | 변수 | local | demo |
 |---|---|---|
 | `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8000` | **빈 문자열** (미설정) |
+| `NEXT_PUBLIC_DATA_SOURCE` | (미설정 = mock) | **`api`** |
 
-demo에서는 값을 비워 **상대경로**로 호출한다. `fetch("/api/proposals")` → 같은 오리진의 Caddy가 FastAPI로 넘긴다.
+demo에서는 `NEXT_PUBLIC_API_BASE_URL`을 비워 **상대경로**로 호출한다. `fetch("/api/proposals")` → 같은 오리진의 Caddy가 FastAPI로 넘긴다.
+
+> **`NEXT_PUBLIC_DATA_SOURCE`를 빠뜨리면 화면이 조용히 가짜 데이터를 보여준다** [2026-08-19 추가].
+> `lib/fetchJson.ts`의 `USE_MOCK = process.env.NEXT_PUBLIC_DATA_SOURCE !== "api"` 가 판정하므로
+> **미설정이 곧 mock**이고, 에러도 경고도 나지 않는다 — 심사 시연에서 가장 사고나기 쉬운 형태다.
+> 단, `lib/api/auth.ts`만은 mock 분기가 없어 로그인은 항상 실제 서버로 간다. 즉 **로그인은 되는데
+> 대시보드 숫자만 가짜인 상태**가 성립한다. 11장 데모 체크리스트에서 반드시 확인한다.
 
 **`lib/fetchJson.ts`는 아래 형태여야 한다** — `?? ""` 가 없으면 demo에서 `undefined/api/...`로 요청이 나간다.
 (2026-08-14 확인: 실제 코드·`frontend-structure.md` 모두 반영 완료)
@@ -491,9 +519,23 @@ docker compose logs -f api    # 기동 확인 후 Ctrl+C
 | 실행 방식 | EC2 crontab → `docker compose exec api python -m app.jobs.collect` |
 | 주기 | 매일 03:00 KST (트래픽 없는 시간) |
 | 대상 | `COLLECT_TARGET_REGIONS` 지역만 |
-| 한도 | `DAILY_API_CALL_BUDGET` 80% 도달 시 자동 중단 |
+| 한도 | **API별로** `DAILY_API_CALL_BUDGET` 80% 도달 시 해당 API 수집만 중단 (전역 중단 아님) |
 | 실패 | 재시도 3회(2s→4s→8s) 후 다음 대상 진행. **배치 전체 중단 금지** (F-D1) |
 | 멱등성 | `(region_id, metric_type, base_date, target_date)` upsert |
+
+> **`app.jobs.collect` 모듈은 구현 완료됐다** [2026-08-24, TTJ016]. 수집기 6종
+> (`app.metrics.collect_visitor`·`collect_concentration`·`collect_demand`,
+> `app.places.collect_places`·`collect_themes`·`collect_media`) + `app.metrics.derive_metrics`
+> 를 이 한 진입점이 순서대로 부른다. 실제 배치 대상 지역(`51110`·`12720`)으로 전량 실행
+> 검증 완료 — 7개 job 전부 `success`, 총 소요 약 52초. 두 번째 연속 실행에서는 `daily`
+> 셋만 다시 돌고 `monthly`·`weekly` 넷은 주기 게이팅으로 건너뛰는 것까지 실측 확인했다.
+> 갱신 주기·job 레벨 재시도·`JOB_RUN` 테이블 설계는 `functional-spec.md` F-D5,
+> `data-model.md` JOB_RUN 절 참고. **아래 cron 항목은 이제 실제로 이 명령을 그대로 쓸 수
+> 있다** — 다만 EC2 crontab 자체는 아직 등록 전이다(배포 시점 작업, 지금까지는 로컬
+> docker compose 로 수동 실행해 검증했다).
+>
+> **`app.jobs.opportunity`(cron 두 번째 줄)는 여전히 없다** — TTJ019(기회 시그널 산출)가
+> 먼저 있어야 한다. 이 모듈은 03:00 줄만 채운다.
 
 ```cron
 0  3 * * * cd /home/ubuntu/tteuljido-api && /usr/bin/docker compose exec -T api python -m app.jobs.collect  >> /var/log/tteuljido-collect.log 2>&1
@@ -557,7 +599,7 @@ Caddy 액세스 로그에도 쿼리스트링이 남는다. 공공API 키는 서�
 | 항목 | 값 |
 |---|---|
 | 방식 | 서버 세션 + **HttpOnly · Secure · SameSite=Lax 쿠키** |
-| 비밀키 | `SESSION_SECRET` — **환경변수. 커밋 금지, demo와 local 값을 다르게** |
+| 세션 저장 | **DB 테이블 `app_session`** — 토큰은 256비트 난수(`secrets.token_urlsafe(32)`)이고 **sha256 해시로만 저장**한다. 서명 쿠키가 아니므로 `SESSION_SECRET` 같은 비밀키를 쓰지 않는다 [2026-08-19 코드 확인, `app/auth/security.py`] |
 | 유효기간 | 12시간 (`SESSION_TTL_HOURS`) |
 | 계정 발급 | 회사는 **DB 시드**, 직원은 회사 관리자가 발급 (셀프 가입 없음) |
 | 비밀번호 | 해시 저장. 응답·로그 어디에도 나가지 않음 |
@@ -582,7 +624,12 @@ tteuljido.duckdns.org {
 }
 ```
 
-> **심사 시연용 계정은 시드에 포함한다** — 곡성군청·춘천투어 각 1개. PT 자료에 회사코드·아이디·비밀번호를 명시하고, 로그인 화면의 [체험 계정] 버튼이 그 계정으로 실제 로그인시킨다.
+> **심사 시연용 계정은 시드에 포함한다** — 곡성군청·춘천투어 각 1개. PT 자료에 회사코드·아이디·비밀번호를 명시한다.
+>
+> ⚠️ **[체험 계정] 버튼은 만들지 않기로 뒤집혔다** [2026-08-19 코드 확인, `app/login/page.tsx`].
+> 원래 이 문단은 "버튼이 그 계정으로 실제 로그인시킨다"였는데, **그 버튼이 동작하려면 비밀번호를
+> 프론트 번들에 박아야 하고 번들은 누구나 꺼내볼 수 있다.** 시연 편의를 위해 시연 계정 비밀번호를
+> 공개하는 셈이라 뺐다. 심사위원은 PT 자료의 자격증명을 직접 입력한다.
 
 ### 8-4. RAG 엔드포인트 미노출
 
@@ -614,9 +661,9 @@ tteuljido.duckdns.org {
 |---|---|---|
 | AWS | Billing Budgets 이메일 알림 | $1, $5 |
 | AWS 신규계정 | Free Plan (크레딧 소진 시 자동 정지) | — |
-| LLM | `LLM_DAILY_CALL_BUDGET` | 300회/일 |
-| LLM | `LLM_DAILY_COST_ALERT_USD` | $5/일 |
-| 공공API | `DAILY_API_CALL_BUDGET` | 1,000건/일 (80% 자동중단) |
+| LLM | `LLM_DAILY_CALL_BUDGET` | 300회/일 (키는 있고, 강제 로직은 생성 엔드포인트와 함께) |
+| LLM | `LLM_DAILY_COST_ALERT_USD` | $5/일 (**키 미구현** — 5-1) |
+| 공공API | `DAILY_API_CALL_BUDGET` | **API 1종당** 1,000건/일 (80% 자동중단). 16종 신청 시 총 16,000건/일 |
 
 **세 개 다 코드/설정으로 강제한다.** 알림만으로는 새벽에 폭주하는 배치를 못 막는다.
 
@@ -693,6 +740,8 @@ find ~/backup -name 'db-*.sql.gz' -mtime +7 -delete
 - [ ] `web-build`가 최신 커밋 기준으로 빌드됨
 - [ ] CSS·이미지 404 없음 (개발자도구 Console 확인)
 - [ ] demo 빌드에 `NEXT_PUBLIC_API_BASE_URL`이 박혀 있지 않음 (번들 검색)
+- [ ] **demo 빌드에 `NEXT_PUBLIC_DATA_SOURCE=api`가 박혀 있음** — 없으면 화면이 mock을 보여준다 (5-2)
+- [ ] **[체험 계정] 버튼이 없는 것이 정상** — 비밀번호를 프론트 번들에 박아야 동작해서 뺐다 (`app/login/page.tsx`). 시연 계정 자격증명은 PT 자료로 전달한다
 - [ ] `web-build.prev` 1세대 보관
 
 **데이터**
@@ -706,7 +755,7 @@ find ~/backup -name 'db-*.sql.gz' -mtime +7 -delete
 - [ ] T-S 인젝션 회귀 세트 전량 통과 (T-S-01~13)
 - [ ] **T-A 계정·권한 필수 항목 통과 (T-A-01·02·05·07)**
 - [ ] **심사 시연 계정 2개로 실제 로그인 확인** — 회사코드·아이디·비번을 PT 자료와 대조
-- [ ] **[체험 계정] 버튼이 진짜 로그인으로 동작** (값 통과 아님)
+- [ ] 로그인 화면에 **[체험 계정] 버튼이 없는지** 확인 (있으면 번들에 비밀번호가 박힌 것 — 8-3)
 - [ ] 로그에 `serviceKey`·비밀번호 평문 0건
 - [ ] PDF 인쇄가 Chrome·Edge·Safari에서 깨지지 않음 (TTJ057)
 - [ ] `PROMPT_TEMPLATE`에 `is_active=true` 버전이 name별로 정확히 1개
@@ -735,10 +784,10 @@ find ~/backup -name 'db-*.sql.gz' -mtime +7 -delete
 
 ## 참고
 
-- `docs/frontend-structure.md` — `fetchJson`의 `?? ""` 처리 (5-2, 반영 완료)
-- `docs/backend-structure.md` — FastAPI가 `/api` 프리픽스를 갖고 있음 (4-3 Caddy 설정과 직결)
-- `docs/external-api-spec.md` 3장 — 개발계정 1,000건/일 한도가 배치 설계를 규정
-- `docs/prompt-spec.md` 8장 — LLM 비용이 인프라 비용보다 큼
-- `docs/functional-spec.md` 8·9장 — 오류 처리 정책, 설정값 파라미터
-- `docs/test-plan.md` 6·9장 — 보안 회귀 세트, 데모 시나리오
+- `docs/spec/frontend-structure.md` — `fetchJson`의 `?? ""` 처리 (5-2, 반영 완료)
+- `docs/spec/backend-structure.md` — FastAPI가 `/api` 프리픽스를 갖고 있음 (4-3 Caddy 설정과 직결)
+- `docs/spec/external-api-spec.md` 3장 — 개발계정 1,000건/일 한도가 배치 설계를 규정
+- `docs/spec/prompt-spec.md` 8장 — LLM 비용이 인프라 비용보다 큼
+- `docs/spec/functional-spec.md` 8·9장 — 오류 처리 정책, 설정값 파라미터
+- `docs/spec/test-plan.md` 6·9장 — 보안 회귀 세트, 데모 시나리오
 - `.claude/skills/integration-qa/SKILL.md` — 환경변수 대조 절차 (5-3으로 축소됨)

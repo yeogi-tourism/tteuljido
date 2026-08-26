@@ -47,8 +47,7 @@ def to_org_out(org: Organization) -> OrgOut:
         code=org.code,
         name=org.name,
         orgType=org.org_type,
-        areaCode=org.area_code,
-        sigunguCode=org.sigungu_code,
+        ldongCode=org.ldong_code,
     )
 
 

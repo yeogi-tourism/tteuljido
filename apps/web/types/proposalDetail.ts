@@ -2,8 +2,8 @@ import type { Evidence } from "./evidence";
 
 /** POST /api/proposals/parse 로 뽑아낸 조건 (S4) */
 export interface Conditions {
-  areaCode: string;
-  sigunguCode: string;
+  /** 법정동 시군구 5자리 */
+  ldongCode: string;
   regionLabel: string;
   nights: number;
   days: number;

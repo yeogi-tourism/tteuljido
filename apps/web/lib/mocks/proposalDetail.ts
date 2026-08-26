@@ -26,8 +26,7 @@ const ev = (sourceApi: string, note?: string) => ({
 });
 
 export const DEFAULT_CONDITIONS: Conditions = {
-  areaCode: "32",
-  sigunguCode: "1",
+  ldongCode: "51110",
   regionLabel: "강원 춘천시",
   nights: 2,
   days: 3,
@@ -46,12 +45,12 @@ export const DEFAULT_CONDITIONS: Conditions = {
 };
 
 /** 데모용 지역 사전. 실제 파싱은 백엔드 LLM 이 한다 */
-const REGION_HINTS: { keyword: string; areaCode: string; sigunguCode: string; label: string }[] = [
-  { keyword: "곡성", areaCode: "38", sigunguCode: "7", label: "전남 곡성군" },
-  { keyword: "여수", areaCode: "38", sigunguCode: "13", label: "전남 여수시" },
-  { keyword: "춘천", areaCode: "32", sigunguCode: "1", label: "강원 춘천시" },
-  { keyword: "강릉", areaCode: "32", sigunguCode: "2", label: "강원 강릉시" },
-  { keyword: "경주", areaCode: "35", sigunguCode: "3", label: "경북 경주시" },
+const REGION_HINTS: { keyword: string; ldongCode: string; label: string }[] = [
+  { keyword: "곡성", ldongCode: "46720", label: "전남 곡성군" },
+  { keyword: "여수", ldongCode: "46130", label: "전남 여수시" },
+  { keyword: "춘천", ldongCode: "51110", label: "강원 춘천시" },
+  { keyword: "강릉", ldongCode: "51150", label: "강원 강릉시" },
+  { keyword: "경주", ldongCode: "47130", label: "경북 경주시" },
 ];
 
 const THEME_HINTS = ["웰니스", "반려동물", "무장애", "걷기", "미식", "야간", "역사", "해양"];
@@ -76,8 +75,7 @@ export function mockParse(text = ""): ParseResponse {
   return {
     conditions: {
       ...DEFAULT_CONDITIONS,
-      areaCode: region?.areaCode ?? DEFAULT_CONDITIONS.areaCode,
-      sigunguCode: region?.sigunguCode ?? DEFAULT_CONDITIONS.sigunguCode,
+      ldongCode: region?.ldongCode ?? DEFAULT_CONDITIONS.ldongCode,
       regionLabel: region?.label ?? DEFAULT_CONDITIONS.regionLabel,
       nights,
       days,
@@ -109,13 +107,13 @@ const course = (
 
 /** 지역별 코스. 곡성은 지자체 데모 시나리오라 별도로 둔다 */
 const COURSE_BY_AREA: Record<string, CourseItem[]> = {
-  "38/7": [
+  "46720": [
     course(1, "오전", "섬진강 기차마을", ["운영시간"]),
     course(1, "오후", "곡성 침실습지"),
     course(2, "오전", "도림사 계곡", ["요금"]),
     course(2, "오후", "곡성 전통시장"),
   ],
-  "32/1": [
+  "51110": [
     course(1, "오전", "남이섬", ["운영시간"]),
     course(1, "오후", "소양강 스카이워크"),
     course(2, "오전", "제이드가든", ["요금"]),
@@ -129,8 +127,7 @@ const COURSE_BY_AREA: Record<string, CourseItem[]> = {
  * 실제 후보 생성은 백엔드 LLM + RAG 가 한다.
  */
 function buildCandidates(c: Conditions): Candidate[] {
-  const key = `${c.areaCode}/${c.sigunguCode}`;
-  const base = COURSE_BY_AREA[key] ?? COURSE_BY_AREA["32/1"];
+  const base = COURSE_BY_AREA[c.ldongCode] ?? COURSE_BY_AREA["51110"];
   const stays = c.nights > 0;
   const dayCount = Math.max(1, c.days);
   const trim = (n: number) =>
@@ -199,8 +196,7 @@ const SAVED_STATE: Record<
     selected: "cand-a",
     conditions: {
       ...DEFAULT_CONDITIONS,
-      areaCode: "38",
-      sigunguCode: "7",
+      ldongCode: "46720",
       regionLabel: "전남 곡성군",
       nights: 1,
       days: 2,
@@ -280,10 +276,10 @@ export function mockProposal(id: string): ProposalDetail {
   };
   const confirmed = isConfirmed(id);
   const conditions = resolveConditions(id);
-  const key = `${conditions.areaCode}/${conditions.sigunguCode}`;
+  const key = conditions.ldongCode;
 
   // 요청한 일수만큼만 남긴다. 당일치기인데 2일차가 있으면 안 된다
-  const course = (COURSE_BY_AREA[key] ?? COURSE_BY_AREA["32/1"]).filter(
+  const course = (COURSE_BY_AREA[key] ?? COURSE_BY_AREA["51110"]).filter(
     (i) => i.day <= Math.max(1, conditions.days),
   );
 

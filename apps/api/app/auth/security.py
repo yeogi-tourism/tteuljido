@@ -1,7 +1,7 @@
 """비밀번호·세션 토큰 처리 (TTJ070, F-A1~A3).
 
 여기 있는 함수들이 이 서비스에서 가장 조용히 틀리기 쉬운 부분이다.
-바꾸기 전에 `docs/functional-spec.md` F-A1~A3 를 읽을 것.
+바꾸기 전에 `docs/spec/functional-spec.md` F-A1~A3 를 읽을 것.
 """
 
 import hashlib

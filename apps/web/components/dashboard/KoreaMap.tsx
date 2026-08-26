@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { getOpportunities } from "@/lib/api/opportunities";
 import { MAP_VIEW, PROVINCES } from "@/lib/koreaProvinces";
 import { useAsync } from "@/lib/useAsync";
+import { areaCodeOf } from "@/types/regions";
 import { ErrorState, LoadingRegion } from "@/components/ui/States";
 
 /**
@@ -23,7 +24,8 @@ export function KoreaMap() {
   const countByArea = new Map<string, number>();
   if (status === "ready") {
     for (const card of data.cards) {
-      const area = card.regionCode.split("/")[0];
+      // regionCode 는 법정동 5자리 — 앞 2자리가 시도다 (types/regions.ts areaCodeOf)
+      const area = areaCodeOf(card.regionCode);
       countByArea.set(area, (countByArea.get(area) ?? 0) + 1);
     }
   }

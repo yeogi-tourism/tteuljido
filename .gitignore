@@ -41,3 +41,7 @@ _workspace/*.local.md
 
 # TypeScript 증분 빌드 캐시
 *.tsbuildinfo
+
+# 명세서 PDF·시트 내보내기 — 정본은 Google Sheet 다 (requirements.md 안내 참고).
+# 레포에 스냅샷을 두면 반드시 낡고, 어느 쪽이 맞는지 헷갈리게 된다.
+/*.pdf

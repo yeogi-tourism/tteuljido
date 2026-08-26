@@ -3,16 +3,12 @@ import { mockCompare, mockTrends } from "../mocks/trends";
 import type { CompareResponse, TrendsResponse } from "@/types/trends";
 
 /** 백엔드 app/trends/ 와 1:1 대응 */
-export async function getTrends(
-  areaCode: string,
-  sigunguCode?: string,
-): Promise<TrendsResponse> {
+export async function getTrends(ldongCode: string): Promise<TrendsResponse> {
   if (USE_MOCK) {
     await new Promise((r) => setTimeout(r, 500));
-    return mockTrends(areaCode, sigunguCode);
+    return mockTrends(ldongCode);
   }
-  const params = new URLSearchParams({ regionCode: areaCode });
-  if (sigunguCode) params.set("sigunguCode", sigunguCode);
+  const params = new URLSearchParams({ regionCode: ldongCode });
   return fetchJson<TrendsResponse>(`/api/trends?${params}`);
 }
 

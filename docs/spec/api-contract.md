@@ -1,12 +1,16 @@
-# API 명세서 (초안 — 개발 착수 전 규격 정렬용)
+# API 명세서 (대부분 구현 전 — 규격 정렬용)
 
-> 이 문서는 팀원1(데이터·RAG·선제형 축)·팀원2(생성형AI·요청형·문서화 축)가 각자 개발 시작 전에 맞춰야 할 **공통 계약 초안**이다.
+> 이 문서는 팀원1(데이터·RAG·선제형 축)·팀원2(생성형AI·요청형·문서화 축)가 각자 개발 시작 전에 맞춰야 할 **공통 계약**이다.
 > 두 사람의 분담은 프론트/백엔드가 아니라 **도메인** 기준이다 — 각자 자기 도메인의 화면과 서버를 모두 만든다 (`requirements.md` 2장).
-> 실제 구현이 진행되면 엔드포인트별 최신 요청/응답 실물은 `fastapi-backend-build` 스킬 규칙에 따라
-> `_workspace/{phase}_backend_api-contract.md`에 추가·갱신된다 — 그쪽이 "구현된 것의 기록"이고,
-> 이 문서는 "구현 전 합의된 설계"다. 둘이 어긋나면 `_workspace` 쪽(실물)이 우선.
 >
-> 근거: `docs/requirements.md` TTJ001~066, 권장 개발 순서(3장).
+> **⚠️ 여기 적힌 엔드포인트 대부분은 아직 서버에 없다** [2026-08-24 코드 확인].
+> 실제로 도는 것은 **`GET /api/regions`(1장) · `GET /api/trends`·`GET /api/trends/compare`(1장,
+> TTJ017·TTJ018, 아래 절 참고) · 4장 계정 엔드포인트 전부 · `GET /api/health`** 네 묶음뿐이고,
+> `app/opportunities/` · `app/proposals/` · `app/documents/` 의 `router.py`는 **빈 파일**이다
+> (`main.py`에도 등록돼 있지 않다). 나머지는 "구현 전 합의된 설계"로 읽는다 — 진행 상태는
+> `checklist-team1.md` 0장 · `checklist-team2.md` 0장이 원본이다.
+>
+> 근거: `docs/requirements.md` TTJ001~071, 권장 개발 순서(3장).
 
 ---
 
@@ -16,7 +20,7 @@
 - 모든 경로는 `/api` 프리픽스
 - 요청/응답 필드명은 **camelCase** 고정 (공공API 원본은 로마자 한글 표기라 서비스 레이어에서 반드시 변환 — `fastapi-backend-build` 참고)
 - 날짜/시각: ISO 8601 (`2026-08-07`, `2026-08-07T10:00:00+09:00`)
-- 지역 코드: 한국관광공사 API 기준 광역(`areaCode`)·기초지자체(`sigunguCode`) 코드 그대로 사용, 별도 자체 코드 만들지 않음 (TTJ002, TTJ012)
+- 지역 코드: **법정동 시군구 5자리 `ldongCode`** 하나로 통일 (`51110` 춘천시, `12720` 곡성군 — 광주·전남 통합으로 앞 2자리가 `46`→`12`, 2026-08-18 실측). 앞 2자리가 시도라 별도 필드를 두지 않는다. 자체 코드는 만들지 않음 (TTJ002, TTJ012). **2026-08-17 변경** — 구 한국관광공사 코드(`32/1`)는 공공API 16종 중 7종이 받지 않아 폐기했다 (`external-api-spec.md` 5장)
 
 ### 공통 에러 응답
 
@@ -72,33 +76,130 @@
 
 ## 1. 관광데이터 관리 / 대시보드 (팀원 1)
 
-### GET `/api/regions`
+### GET `/api/regions` ✅ 구현됨
 지역(광역·기초지자체) 목록. TTJ002.
 
 응답:
 ```json
-{ "regions": [{ "areaCode": "32", "areaName": "강원", "sigunguCode": "1", "sigunguName": "춘천시" }] }
+{ "regions": [{ "ldongCode": "51110", "areaName": "강원특별자치도", "sigunguName": "춘천시" }] }
 ```
 
-### GET `/api/trends?regionCode={areaCode}&sigunguCode={code}`
+> **실제 구현과 일치 확인** [2026-08-19] — `app/regions/schema.py::RegionOut`이 위 3필드 그대로다.
+> 로그인만 확인하고 `org_id` 격리는 걸지 않는다 (`REGION`은 전 회사 공용 데이터).
+> "수집된 지역만 노출" 필터는 아직 없다 — `REGION` 269행 전량이 나간다 (`checklist-team1.md` P2 미해결 항목).
+
+### GET `/api/health` ✅ 구현됨
+서버 생존 확인. 응답: `{ "status": "ok", "env": "local" }`
+
+> 프론트 `lib/api/health.ts`가 쓴다. **공공API 연결 상태까지 담는 것이 최종 형태**이지만(P9),
+> 지금은 서버가 살아 있는지만 알려준다 (`app/main.py`). 인증을 요구하지 않는 유일한 엔드포인트다.
+
+### GET `/api/trends?regionCode={ldongCode}` ✅ 구현됨 (2026-08-24)
 지역 현황 대시보드 — 방문자 변화, 수요강도, 다양성, 30일 집중률. TTJ017.
 
 응답:
 ```json
 {
-  "region": { "areaCode": "32", "sigunguCode": "1", "name": "춘천시" },
-  "visitorTrend": { "changeRate": 12.4, "unit": "%", "evidence": { "sourceApi": "지역별 방문자 수", "fetchedAt": "..." } },
-  "demandScore": { "value": 78, "evidence": { "...": "..." } },
-  "diversityScore": { "value": 61, "evidence": { "...": "..." } },
-  "concentration30d": [{ "date": "2026-08-08", "value": 0.42 }],
-  "asOf": "2026-08-06"
+  "region": { "ldongCode": "51110", "name": "춘천시" },
+  "visitorTrend": {
+    "status": "ok", "statusLabel": "정상", "value": 12.19, "asOf": "2026-07-01",
+    "ageDays": 6, "freshness": "fresh", "freshnessScore": 0.87,
+    "note": "(46,532.50 − 41,475.00) / 41,475.00 × 100 = 12.19%  [2026-07 vs 2025-07, 양쪽 모두 적재된 3일 합계]"
+  },
+  "demandScore": { "status": "ok", "value": 78.2, "asOf": "2026-07-01", "...": "나머지 필드는 위와 동일 shape" },
+  "diversityGap": { "status": "ok", "value": -0.12, "asOf": "2026-07-01", "...": "..." },
+  "concentrationRisk": {
+    "status": "no_data", "statusLabel": "정보없음", "value": null, "asOf": "2026-08-24",
+    "ageDays": null, "freshness": null, "freshnessScore": null,
+    "note": "이 지역엔 KT 이동통신 집중률 집계 대상 관광지가 없음 (A3 응답 0건, 2026-08-24 기준 재확인)"
+  }
 }
 ```
 
-### GET `/api/trends/compare?regionCodes={code1},{code2},{code3}`
+> **각 지표 필드는 `MetricSnapshot`을 그대로 노출하지 않는다** — `app/metrics/service.py::to_api_metric()`
+> 하나로 정규화한 shape이다(TTJ014, 2026-08-24). `status`는 `ok`/`no_data`/`unavailable`/
+> `fetch_failed` 4종, 한글 라벨은 `statusLabel`(정상/정보없음/이용불가/수집실패)로 같이 준다.
+> **`status != "ok"`면 `value`는 항상 `null`이다** — 0이나 평균 같은 대체값을 넣지 않는다
+> (F-D3-2 R4, "결측을 0으로 취급 금지"). 프론트는 `value`를 그리기 전에 반드시 `status`부터
+> 본다. `note`는 `ok`일 땐 산출 근거(F-D4 완료조건 — 화면에 그대로 노출), 아니면 결측
+> 사유다. `ageDays`/`freshness`/`freshnessScore`는 `status == "ok"`일 때만 채워진다.
+> 상세 근거·계산식은 `docs/spec/functional-spec.md` F-D3-2.
+>
+> 이 지역 목록엔 화성 분구·인천 재획정 8곳처럼 `visitorTrend`가 **영구** `no_data`인 지역이
+> 있다 — `note`가 "아직 안 모임"이 아니라 "행정구역 개편으로 구조적 매핑 불가"를 명시한다.
+> 프론트는 이 문구를 그대로 보여주면 되고, 재시도 안내(새로고침 유도 등)를 붙이면 안 된다.
+>
+> **테마 관련 지표(`theme_fit`)는 이 엔드포인트에 없다** — S2가 아니라 테마 화면(TTJ020
+> 계열) 몫이다. 그 화면은 `PLACE` 수집 대상(`app/metrics/service.py::is_place_collected()`,
+> 지금은 춘천·곡성)으로 지역 선택 자체를 제한한다 — 그 밖의 지역은 애초에 고를 수 없게 해서
+> `unavailable`이 화면에 나타나지 않게 한다(TTJ014 결정).
+>
+> **실제 구현과 일치 확인** [2026-08-24, TTJ017] — `app/trends/{router,service,schema}.py`.
+> 위 예시 응답이 그대로 나온다(실측: 춘천 `51110` — `visitorTrend` `stale`/`10.16%`,
+> `concentrationRisk` `fresh`/`1.5657`; 종로구 `11110`처럼 A3 미수집 지역은
+> `concentrationRisk`만 `no_data`로 조용히 갈린다). 4개 지표 각각 "가장 최근에 계산된
+> 행 하나"를 `MetricSnapshot.base_date` 내림차순으로 고른다(`app/trends/service.py`) —
+> `concentration_risk`는 예측형이라 `target_date`가 미래로 계속 밀리므로 "언제 계산됐는가"
+> 기준인 `base_date`로 정렬해야 방금 계산된 값을 고른다(`target_date`로 정렬해도 이
+> 지표는 결과가 같지만 의미상 맞는 컬럼을 명시했다). `regionCode`가 `REGION`에 없으면
+> `404 NOT_FOUND` — 유효하지 않은 지역코드를 지표 4개 `no_data`로 조용히 응답하면
+> "이 지역은 데이터가 없다"와 "지역코드 자체가 틀렸다"를 프론트가 구분할 수 없다.
+> `regionCode` 누락은 `400 VALIDATION_FAILED`(`field: "regionCode"`). `org_id` 격리는
+> 걸지 않는다(`METRIC_SNAPSHOT`도 `REGION`처럼 전 회사 공용 데이터).
+
+### GET `/api/trends/compare?regionCodes={code1},{code2},{code3}` ✅ 구현됨 (2026-08-24)
 최대 3개 지역 비교, 정규화된 값. TTJ018.
 
-응답: `{ "regions": [ { ...위와 동일 구조, "normalizedScore": 0..1 } ] }`
+응답:
+```json
+{
+  "regions": [
+    {
+      "region": { "ldongCode": "51110", "name": "춘천시" },
+      "visitorTrend": { "status": "ok", "statusLabel": "정상", "value": 10.16, "asOf": "2026-07-01",
+                         "ageDays": 54, "freshness": "stale", "freshnessScore": 0.0,
+                         "note": "...(위 /api/trends와 동일 shape)...", "normalized": 36.99 },
+      "demandScore": { "...": "...", "value": 31.85, "normalized": 34.90 },
+      "diversityGap": { "...": "...", "value": -0.0375, "normalized": 91.53 },
+      "concentrationRisk": { "...": "...", "value": 1.5657, "normalized": 50.0 }
+    },
+    { "region": { "ldongCode": "12720", "name": "곡성군" }, "...": "동일 구조" }
+  ],
+  "normalizationRanges": [
+    { "metric": "visitorTrend", "nationalCount": 261, "min": -17.5854, "max": 57.425 },
+    { "metric": "demandScore", "nationalCount": 256, "min": 2.5632, "max": 86.4734 },
+    { "metric": "diversityGap", "nationalCount": 256, "min": -0.9483, "max": 0.0517 },
+    { "metric": "concentrationRisk", "nationalCount": 1, "min": 1.5657, "max": 1.5657 }
+  ],
+  "normalizationNote": "각 지표는 전국 지역의 최신 계산값 분포(최솟값~최댓값)를 기준으로 min-max 정규화되어 0~100 사이 값(normalized)으로 함께 제공됩니다 — 0은 전국 최하위, 100은 전국 최상위입니다. ... 표본 지역 수가 1곳뿐인 지표(normalizationRanges.nationalCount 확인)는 비교 기준 자체가 없어 50.0으로 고정 표시됩니다 — 그 지역이 우수하거나 부족하다는 뜻이 아닙니다.",
+  "comparisonBasis": "선택한 지역(최대 3개)의 방문자 증감률·수요 종합점수·다양성 보완도·30일 집중 위험도를 같은 정규화 기준으로 비교합니다. 일부 지표가 no_data/unavailable인 지역은 그 지표만 비교에서 제외되고(normalized: null), 나머지 지표는 그대로 비교됩니다."
+}
+```
+
+> **각 지역의 지표 객체는 `GET /api/trends`(위)의 지표 shape에 `normalized` 필드 하나만 더한 것**이다
+> (`app/trends/schema.py::CompareMetricOut(TrendMetricOut)`) — 새 모양을 만들지 않고 상속으로 확장했다.
+> `normalized`는 **전국** 분포(선택한 지역이 아니라 전 지역 중 그 지표가 `ok`인 최신 스냅샷) 기준
+> `derive.minmax_norm(value, 전국lo, 전국hi)` → 0~100. `status != "ok"`거나 전국 표본이 0곳이면 `null`.
+>
+> **완료 기준 "정규화 방식을 도움말로 제공"은 `normalizationNote`(방식 설명)·`comparisonBasis`(비교 기준
+> 설명)·`normalizationRanges`(지표별 전국 표본수·최솟값·최댓값 — 도움말의 근거 수치) 세 필드로 충족한다.**
+> 프론트는 `normalizationRanges[].nationalCount`가 작은(특히 1) 지표는 `normalized` 옆에 "비교 기준 부족"
+> 배지를 붙이는 걸 권장 — `concentrationRisk`가 지금 그 경우다(아래 참고).
+>
+> `regionCodes`는 **쉼표 구분 단일 쿼리파라미터**(`?regionCodes=51110,12720,11140`, 배열 반복 아님), 1~3개.
+> 0개나 4개 이상은 `400 VALIDATION_FAILED`(`field: "regionCodes"`). 지역코드 중 하나라도 `REGION`에 없으면
+> `GET /api/trends`와 동일하게 `404 NOT_FOUND`(전체 요청이 실패 — 일부만 응답하지 않는다). `org_id` 격리 없음
+> (위와 동일 판단).
+>
+> ⚠️ **실측(2026-08-24) — min-max 붕괴가 비교 화면에서 재현됨, `functional-spec.md` 10장 미확정 #1의 근거 보강.**
+> 중위권 지역 3곳(청주 청원구 `43114` demand_score 14.36 / 담양군 `12710` 14.33 / 오산시 `41370` 14.29 — 전국
+> 중앙값 14.35 부근)을 비교하면 `normalized`가 **14.06 / 14.03 / 13.98**로 사실상 겹친다 — 서로 다른 지역인데
+> 비교 화면이 차이를 못 보여준다. **`diversity_gap`도 반대쪽 끝에서 같은 패턴**(같은 세 지역 `normalized`
+> 94.95 / 97.95 / 94.93) — 원인은 두 지표 모두 A15 극단 이상치가 전국 범위 한쪽 끝을 끌어당겨서다(`demand_score`는
+> 하단에, `diversity_gap`은 상단에 뭉친다). **`concentrationRisk`는 별개 문제**로, A3가 `COLLECT_TARGET_REGIONS`만
+> 수집해(TTJ008) 전국 `ok` 표본이 **1곳**뿐이라 `minmax_norm()`의 `hi<=lo` 분기(F-D4 각주)가 걸려 값과 무관하게
+> 항상 `50.0`이 나온다. **정규화 방식을 바꾸는 결정은 TTJ019 몫**이라 여기서 임의로 고치지 않았다 — 위 세 필드로
+> 현상을 투명하게 노출하는 선에서 마무리했다.
 
 ### GET `/api/opportunities?regionCode=&theme=&format=&minScore=&unreadOnly=`
 기회 카드 목록/필터. TTJ019~023.
@@ -110,7 +211,7 @@
   "cards": [
     {
       "id": "opp-001",
-      "regionCode": "32/1",
+      "regionCode": "51110",
       "theme": "웰니스",
       "reason": "수요강도 상승 + 웰니스 관광지 3곳 연관",
       "reviewBy": "2026-09-01",
@@ -131,7 +232,7 @@
 
 응답: `POST /api/proposals`에 그대로 넣을 수 있는 사전 채움 조건 객체 (2장 `conditions` 스키마와 동일 shape)
 
-### GET `/api/places?q=&regionCode=&sigunguCode=&category=&limit=20`
+### GET `/api/places?q=&regionCode=&category=&limit=20`
 장소 검색 — 필수/제외 장소 지정(S4), 코스에 장소 추가(S6)에 사용. TTJ046.
 
 응답:
@@ -157,7 +258,7 @@
 ```json
 {
   "conditions": {
-    "regionCode": "32",
+    "regionCode": "51110",
     "period": { "nights": 2, "days": 3 },
     "theme": ["웰니스", "반려동물"],
     "target": null,
@@ -216,7 +317,7 @@
   "total": 12
 }
 ```
-- `status`: `draft` | `selected` | `editing` | `confirmed` (`docs/data-model.md` 4장 상태 전이)
+- `status`: `draft` | `selected` | `editing` | `confirmed` (`docs/spec/data-model.md` 4장 상태 전이)
 - 목록 선택 시 `GET /api/proposals/{id}`로 마지막 저장 버전을 불러온다 (TTJ003 완료 조건)
 
 ### GET `/api/proposals/{id}`
@@ -272,7 +373,7 @@
 }
 ```
 - 선정 규칙: 동일 `category` + 동일 지역 + `rerankScore` 상위 5개, 현재 코스에 이미 있는 장소 제외
-  (`docs/functional-spec.md` F-E1)
+  (`docs/spec/functional-spec.md` F-E1)
 - 교체 후보에도 근거·확인사항 필수 표시 (TTJ045 완료 조건)
 
 ### GET `/api/proposals/{id}/history`
@@ -324,9 +425,13 @@
 
 ---
 
-## 4. 계정·권한 (팀원 1) *(2026-08-14 신설)*
+## 4. 계정·권한 (팀원 1) ✅ 전량 구현됨 *(2026-08-14 신설)*
 
 TTJ067~071. 회사는 운영자가 DB에 시드하므로 **회사 생성 엔드포인트는 없다.**
+
+> **이 장은 전부 동작한다** [2026-08-19 코드 확인] — `app/auth/router.py`(`auth_router`·`org_router`),
+> 응답 shape은 `app/auth/schema.py`가 이 문서 그대로다. 세션은 **DB 테이블(`app_session`) + sha256 해시 토큰**이라
+> 서명 키(`SESSION_SECRET`)를 쓰지 않는다 (`app/auth/security.py`).
 
 ### POST `/api/auth/login`
 회사코드 + 아이디 + 비밀번호. TTJ068.
@@ -343,12 +448,12 @@ TTJ067~071. 회사는 운영자가 DB에 시드하므로 **회사 생성 엔드�
   },
   "org": {
     "code": "GOKSEONG", "name": "곡성군청", "orgType": "gov",
-    "areaCode": "38", "sigunguCode": "7"
+    "ldongCode": "12720"
   }
 }
 ```
 - 실패 시 `401 UNAUTHENTICATED`. **회사코드·아이디·비밀번호 중 무엇이 틀렸는지 구분해 알려주지 않는다** — 계정 존재 여부를 흘리지 않기 위해서다
-- `org.areaCode`/`sigunguCode`는 로그인 직후 지역 셀렉터 초기값으로 쓴다 (TTJ002)
+- `org.ldongCode`는 로그인 직후 지역 셀렉터 초기값으로 쓴다 (TTJ002)
 - `mustChangePassword: true`면 프론트는 비밀번호 변경 화면으로 보낸다
 
 ### POST `/api/auth/logout`
@@ -435,7 +540,7 @@ TTJ067~071. 회사는 운영자가 DB에 시드하므로 **회사 생성 엔드�
 
 ### 2026-08-09 추가된 엔드포인트
 
-`docs/screen-design.md` 작성 중 화면은 있는데 대응 엔드포인트가 없던 6건을 반영:
+`docs/spec/screen-design.md` 작성 중 화면은 있는데 대응 엔드포인트가 없던 6건을 반영:
 
 | 항목 | 처리 |
 |---|---|

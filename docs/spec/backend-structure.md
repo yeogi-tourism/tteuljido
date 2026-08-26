@@ -1,0 +1,164 @@
+# 백엔드 폴더 구조 (`apps/api/`)
+
+> 팀원1(선제형/데이터·RAG축) · 팀원2(요청형/생성형AI·문서화축) 병행 개발을 전제로 설계.
+> 도메인별 최상위 분리 = 담당자별 폴더 소유 → 동시 수정 충돌 최소화.
+> 폴더명은 `docs/spec/api-contract.md`의 섹션 구성과 1:1 대응.
+> 근거: `docs/requirements.md` TTJ001~071, 2장 팀 역할 분담.
+
+```
+apps/api/
+├── app/
+│   ├── main.py                    # FastAPI 앱, 라우터 include, CORS
+│   ├── config.py                  # pydantic-settings 환경변수
+│   ├── seeds.py                   # 회사·관리자 계정 시드 (TTJ067) — 회사 생성 API 없음
+│   │
+│   ├── auth/                      # 팀원1 — 계정·권한 (TTJ067~071)
+│   │   ├── models.py              # ORGANIZATION, APP_USER, APP_SESSION, LOGIN_ATTEMPT
+│   │   ├── security.py            # 비밀번호 해시·세션 토큰·임시 비밀번호
+│   │   ├── service.py             # 로그인·격리·직원 관리 로직
+│   │   ├── deps.py                # CurrentUser / CurrentAdmin — **팀원2가 쓰는 유일한 접점**
+│   │   ├── router.py              # /api/auth/*, /api/org/*
+│   │   └── schema.py
+│   │
+│   ├── regions/                   # 팀원1 — 지역 마스터 (TTJ002,012,014)
+│   │   ├── models.py              # REGION, REGION_ALIAS, REGION_LEGACY_CODE
+│   │   ├── seed.py                # ldongCode2 실시간 호출 시드 (xlsx 파싱 아님)
+│   │   ├── seed_legacy_codes.py   # REGION_LEGACY_CODE 시드 — 공공API 미호출, 하드코딩 표 (TTJ014)
+│   │   ├── legacy_codes.py        # 2026 행정구역 개편 옛↔새 코드 대응표(27건) + 구조적 매핑불가(8건)
+│   │   ├── router.py              # GET /api/regions
+│   │   ├── service.py
+│   │   └── schema.py
+│   │
+│   ├── metrics/                   # 팀원1 — 지표 수집·파생·결측 (TTJ006~008, 014, 015)
+│   │   ├── models.py              # METRIC_SNAPSHOT
+│   │   ├── collect_visitor.py     # A2  — 지역별 방문자 수 (REGION_LEGACY_CODE 폴백 포함)
+│   │   ├── collect_demand.py      # A13·A14·A15 — 수요·강도·다양성
+│   │   ├── collect_concentration.py  # A3 — 30일 집중률 예측 (no_data 도 행으로 남김, TTJ014)
+│   │   ├── backfill_legacy_visitor.py  # 옛 코드 A2 로그 재반영 — 공공API 재호출 없음 (TTJ014)
+│   │   ├── derive.py              # F-D4 계산식 5종 — DB 를 모르는 순수 함수 + formula 문자열
+│   │   ├── derive_metrics.py      # 파생지표 배치 (공공API 를 부르지 않는 유일한 배치)
+│   │   └── service.py             # MetricSnapshot → API 응답 정규화 + 최신성 점수 (TTJ014)
+│   │
+│   ├── places/                    # 팀원1 — 장소 수집·전처리 (TTJ009~011,013)
+│   │   ├── models.py              # PLACE, PLACE_HUB, PLACE_RELATION, PLACE_THEME, PLACE_MEDIA, PLACE_MATCH_LOG
+│   │   ├── naming.py              # 명칭 정규화 — A1 과 ID 가 조인되지 않는 API 가 절반이다
+│   │   ├── matching.py            # 이름으로 PLACE 를 찾는 4단계 판정기 (TTJ013) — 좌표는 기록·거부만
+│   │   ├── collect_places.py      # A1·A4·A5
+│   │   ├── collect_themes.py      # A6·A7·A8·A11·A16 — 테마 태그
+│   │   ├── collect_media.py       # A9·A12·A10 — 사진·수상작·다국어
+│   │   └── dedupe.py              # TTJ013 배치 — PLACE 병합 + 미매칭 FK 재매칭
+│   │
+│   ├── jobs/                      # 팀원1 — 수집 작업 스케줄링 (TTJ016)
+│   │   ├── models.py              # JOB_RUN — job(=collect_*.run() 1회) 단위 실행 이력
+│   │   └── collect.py             # `python -m app.jobs.collect` — cron 03:00 진입점.
+│   │                               # 6개 수집기 + derive_metrics 를 주기별로 순서대로 호출
+│   │
+│   ├── trends/                    # 팀원1 — 대시보드/비교지역 (TTJ017 완료 2026-08-24, TTJ018 미착수)
+│   │   ├── router.py              # GET /api/trends?regionCode=
+│   │   ├── service.py             # metrics/service.py::to_api_metric() 재사용, base_date 내림차순으로 "최신" 선택
+│   │   └── schema.py
+│   │
+│   ├── opportunities/             # 팀원1 — 기회시그널/기회카드/알림 (TTJ019~025)
+│   │   ├── router.py
+│   │   ├── service.py
+│   │   └── schema.py
+│   │
+│   ├── proposals/                 # 팀원2 — 자연어파싱/조건구조화/3안생성/코스편집 (TTJ034~049)
+│   │   ├── router.py
+│   │   ├── service.py
+│   │   └── schema.py
+│   │
+│   ├── documents/                 # 팀원2 — 기획서/보고서/홍보카피/PDF (TTJ050~057)
+│   │   ├── router.py
+│   │   ├── service.py
+│   │   └── schema.py
+│   │
+│   ├── rag/                       # 팀원1 구축 / 팀원2 소비 — 별도 엔드포인트 없음, 내부 모듈
+│   │   ├── chunking.py            # TTJ026
+│   │   ├── embedding.py           # TTJ027
+│   │   ├── search.py              # 메타필터+하이브리드검색 (TTJ028,029)
+│   │   ├── rerank.py              # TTJ030
+│   │   ├── evidence.py            # 근거패키지 조립 + 장소존재검증 (TTJ031,032) — 팀원2가 여기 인터페이스만 알면 됨
+│   │   └── schema.py
+│   │
+│   └── shared/                    # 진짜 여러 도메인이 같이 쓰는 것만
+│       ├── tour_api.py            # 공공API 클라이언트 (전 도메인 공용)
+│       ├── llm/                   # 2026-08-18 확정: Google Gemini (무료 티어)
+│       │   ├── base.py            # LLMClient 계약 (`docs/spec/prompt-spec.md` 0-1장)
+│       │   ├── preamble.py        # SP-CORE 공통 시스템 프리앰블
+│       │   ├── factory.py         # 환경변수(LLM_PROVIDER) 기반 프로바이더 선택
+│       │   ├── mock_provider.py   # LLM_PROVIDER=mock(기본값) — 실키 없이 개발
+│       │   └── gemini_provider.py
+│       ├── db.py                  # SQLAlchemy 엔진·세션 (repository 계층 대신)
+│       ├── fetch_log.py           # API_FETCH_LOG 어댑터 — 공공API 원본 응답 보존
+│       ├── evidence_schema.py     # 공통 Evidence 객체 (api-contract.md 0장)
+│       └── exceptions.py
+│
+├── migrations/                    # Alembic. 컨테이너 기동 시 `alembic upgrade head`
+├── scripts/                       # 수동 실행 확인용 (배치 아님)
+│   ├── tour_api_smoke.py          # 공공API 연동 점검
+│   └── llm_smoke.py               # LLM 프로바이더 점검
+├── .env.example
+├── .python-version                # 3.14 — Dockerfile·실행과 항상 같이 바꾼다
+├── Dockerfile
+└── requirements.txt
+```
+
+> **빈 파일이 많다 [2026-08-24 갱신].** 위 트리는 **폴더 소유권 설계**를 보여주는 것이고 구현 상태와는 다르다.
+> 지금 내용이 있는 것은 `auth/` · `regions/` · `metrics/` · `places/` · `jobs/` · **`trends/`**(TTJ017, 2026-08-24) ·
+> `shared/`(`rag/evidence.py`·`schema.py` 포함)까지고,
+> **`opportunities/` · `proposals/` · `documents/`의 4개 파일(각 `router.py`·`service.py`·`schema.py` 중 이미
+> 채워진 `trends/`를 뺀 나머지)과 `rag/`의 `chunking`·`embedding`·`search`·`rerank`는 0바이트다.** 파일을 미리
+> 만들어 둔 것은 담당 경계를 먼저 못박기 위해서지 구현됐다는 뜻이 아니다.
+> 진행 상태의 원본은 `checklist-team1.md` 0장 · `checklist-team2.md` 0장.
+
+## 설계 이유
+
+- **도메인 최상위 분리 = 담당자별 폴더 소유.** 팀원1은 `trends/`, `opportunities/`, `rag/`, 팀원2는 `proposals/`, `documents/`만 건드림. "두 명이 따로 개발"이라는 팀 구조에 맞춰 git 충돌을 코드 레벨에서 줄이는 게 목적.
+- **`rag/`는 독립 모듈.** 팀원1이 만들고 팀원2가 쓰지만 어느 한쪽 소유로 보기엔 비중이 큼(TTJ026~033, 6개 항목). `evidence.py`가 두 사람 사이 계약 지점 — 팀원2는 이 파일 함수 시그니처만 알면 내부 구현(임베딩·벡터DB)은 몰라도 됨.
+- **`auth/`는 도메인이자 횡단 관심사.** 엔드포인트가 있으니 도메인 폴더로 두되, `deps.py`의 `CurrentUser`·`CurrentAdmin`은 전 도메인이 쓴다. **팀원2는 `deps.py`만 알면 되고 나머지 파일은 안 봐도 된다** — `rag/evidence.py`와 같은 구조다.
+- **수집 모듈(`regions/`·`metrics/`·`places/`)은 라우터가 없어도 도메인 폴더다** *(2026-08-18 추가 — 실제 구현을 문서에 반영)*.
+  공공API 적재는 화면이 아니라 **테이블 단위**로 나뉘고, `collect_*.py`는 `python -m app.{도메인}.collect_*`로
+  돌리는 배치 진입점이다. `shared/`에 두지 않는 이유는 도메인 지식(지표 해석·명칭 매칭 규칙)이 들어 있기 때문이다 —
+  `shared/`엔 호출기(`tour_api.py`)와 로그 어댑터(`fetch_log.py`)까지만 둔다.
+- **전처리(P4)도 같은 자리에 둔다** *(2026-08-19 추가)*. `places/dedupe.py`는 API를 부르지 않지만
+  `collect_*.py`와 같은 배치 진입점이고 같은 테이블을 다룬다. **판정 로직(`matching.py`)은 진입점과
+  분리한다** — 수집기(`collect_*.py`)도 앞으로 같은 판정기를 써야 매칭 기준이 두 벌로 갈리지 않는다.
+- **`repository.py` 없음.** 도메인별 `models.py`에 SQLAlchemy 모델을 두고 `service.py`가 직접 조회한다. 저장소 계층을 한 겹 더 두면 이 규모에서는 코드만 늘어난다. `shared/db.py`가 세션·엔진을 준다 (2026-08-14 확정).
+- **`shared/`엔 진짜 범용 것만.** 공공API 클라이언트, LLM 추상화, 공통 Evidence 스키마, 예외. 도메인 로직은 못 들어옴 — 여기 도메인 로직이 섞이기 시작하면 잘못된 신호.
+- **폴더명 = `docs/spec/api-contract.md` 섹션명과 1:1.** `/api/trends` ↔ `trends/`, `/api/proposals` ↔ `proposals/` — 문서와 코드가 어긋나지 않게.
+
+## 라우터 등록 (`main.py`) — **최종 형태**
+
+> **지금 `main.py`에 실제로 등록된 것은 `auth_router` · `org_router` · `regions_router` · `trends_router` 넷이다**
+> [2026-08-24, TTJ017]. 아래 3개(`opportunities`·`proposals`·`documents`)는 `router.py`가 빈 파일이라
+> import하면 그 자리에서 기동이 실패한다. **각 도메인을 구현하는 사람이 자기 줄을 추가한다.**
+> 그때 `regions_router`(`prefix="/api/regions"`)·`trends_router`(`prefix="/api/trends"`)와
+> `GET /api/health`도 이미 등록돼 있다는 것을 알고 있으면 된다.
+
+```python
+from fastapi import FastAPI
+from app.auth.router import auth_router, org_router   # /api/auth/*, /api/org/*
+from app.regions.router import regions_router
+from app.trends.router import trends_router            # 실제 구현 — 변수명은 router 가 아니라 도메인명_router
+from app.opportunities.router import router as opportunities_router
+from app.proposals.router import router as proposals_router
+from app.documents.router import router as documents_router
+
+app = FastAPI()
+app.include_router(auth_router, prefix="/api/auth")
+app.include_router(org_router, prefix="/api/org")
+app.include_router(regions_router, prefix="/api/regions", tags=["regions"])
+app.include_router(trends_router, prefix="/api/trends", tags=["trends"])
+app.include_router(opportunities_router, prefix="/api/opportunities", tags=["opportunities"])
+app.include_router(proposals_router, prefix="/api/proposals", tags=["proposals"])
+app.include_router(documents_router, prefix="/api/proposals", tags=["documents"])
+```
+
+> **`documents_router`의 프리픽스가 `/api/proposals`인 것은 오타가 아니다.** 결과물 생성 엔드포인트는
+> `GET /api/proposals/{id}/document`, `POST /api/proposals/{id}/promo` 형태라 경로상 기획(proposal)에 속한다
+> (`api-contract.md` 3장). **폴더는 담당자별로 나누되 URL은 계약을 따른다** — `/api/documents/*` 라는 경로는 존재하지 않는다.
+
+## 참고
+
+- `.claude/skills/fastapi-backend-build/SKILL.md`에 동일 구조 반영 완료 (최종 동기화 2026-08-19) — `backend-developer` 에이전트가 이 구조로 코드를 만든다.
