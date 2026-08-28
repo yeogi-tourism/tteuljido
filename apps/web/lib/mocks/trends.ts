@@ -7,7 +7,7 @@ const REGION_NAME: Record<string, string> = {
   "51110": "춘천시",
   "51150": "강릉시",
   "51210": "속초시",
-  "46720": "곡성군",
+  "12720": "곡성군",
   "46130": "여수시",
   "47130": "경주시",
 };
@@ -27,15 +27,24 @@ export function mockTrends(ldongCode: string): TrendsResponse {
     visitorTrend: {
       changeRate: Number((((seed % 40) - 12) / 2).toFixed(1)),
       unit: "%",
-      evidence: { sourceApi: "지역별 방문자 수", fetchedAt: FETCHED },
+      evidence: {
+        evidenceId: `ev-trends-${ldongCode}-visitor`,
+        sourceApi: "지역별 방문자 수",
+        fetchedAt: FETCHED,
+      },
     },
     demandScore: {
       value: 45 + (seed % 50),
-      evidence: { sourceApi: "관광지 집중률 예측", fetchedAt: FETCHED },
+      evidence: {
+        evidenceId: `ev-trends-${ldongCode}-demand`,
+        sourceApi: "관광지 집중률 예측",
+        fetchedAt: FETCHED,
+      },
     },
     diversityScore: {
       value: 30 + (seed % 60),
       evidence: {
+        evidenceId: `ev-trends-${ldongCode}-diversity`,
         sourceApi: "국문 관광정보",
         fetchedAt: FETCHED,
         note: "일부 소분류 미분류 — 담당자 확인 필요",

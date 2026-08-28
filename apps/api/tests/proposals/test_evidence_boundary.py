@@ -1,0 +1,138 @@
+"""RAG provider 주입·근거 패키지 검증·예외 변환 테스트."""
+
+import unittest
+from typing import cast
+from unittest.mock import patch
+
+from sqlalchemy.orm import Session
+
+from app.proposals.service import (
+    build_evidence_request,
+    get_evidence_package,
+)
+from app.rag.schema import EvidencePackage, EvidenceRequest, EvidenceUnavailable
+from app.shared.exceptions import UpstreamApiError, ValidationFailed
+from tests.fixtures.proposals import (
+    conditions_fixture,
+    evidence_package_fixture,
+)
+
+
+class EvidenceBoundaryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # 이 이슈의 테스트는 DB 쿼리를 실행하지 않는다.
+        self.db = cast(Session, object())
+
+    def test_conditions_are_converted_to_rag_request(self) -> None:
+        request = build_evidence_request(conditions_fixture())
+
+        self.assertEqual(request.regionCode, "12720")
+        self.assertTrue(request.barrierFree)
+        self.assertIsNone(request.petAllowed)
+        self.assertEqual(request.themes, ["무장애", "걷기"])
+        self.assertIn("섬진강 기차마을", request.query or "")
+
+    def test_injected_fixture_provider_avoids_real_rag(self) -> None:
+        received_requests: list[EvidenceRequest] = []
+
+        def fixture_provider(
+            db: Session,
+            request: EvidenceRequest,
+        ) -> EvidencePackage:
+            self.assertIs(db, self.db)
+            received_requests.append(request)
+            return evidence_package_fixture()
+
+        with patch(
+            "app.proposals.service.build_evidence_package",
+            side_effect=AssertionError("실제 RAG를 호출하면 안 됩니다."),
+        ):
+            package = get_evidence_package(
+                self.db,
+                conditions_fixture(),
+                provider=fixture_provider,
+            )
+
+        self.assertEqual(len(received_requests), 1)
+        self.assertEqual(package.evidenceIds, ["ev-gokseong-001", "ev-gokseong-002"])
+
+    def test_no_match_stops_generation_with_validation_error(self) -> None:
+        def no_match_provider(
+            _db: Session,
+            _request: EvidenceRequest,
+        ) -> EvidenceUnavailable:
+            return EvidenceUnavailable(
+                reason="no_match",
+                message="조건을 만족하는 장소가 없습니다.",
+                unmetConditions=["barrierFree"],
+            )
+
+        with self.assertRaises(ValidationFailed) as caught:
+            get_evidence_package(
+                self.db,
+                conditions_fixture(),
+                provider=no_match_provider,
+            )
+
+        self.assertEqual(caught.exception.field, "conditions")
+        self.assertIn("barrierFree", caught.exception.message)
+
+    def test_region_not_collected_points_to_region_field(self) -> None:
+        def unavailable_provider(
+            _db: Session,
+            _request: EvidenceRequest,
+        ) -> EvidenceUnavailable:
+            return EvidenceUnavailable(
+                reason="region_not_collected",
+                message="아직 수집하지 않은 지역입니다.",
+            )
+
+        with self.assertRaises(ValidationFailed) as caught:
+            get_evidence_package(
+                self.db,
+                conditions_fixture(),
+                provider=unavailable_provider,
+            )
+
+        self.assertEqual(caught.exception.field, "ldongCode")
+
+    def test_fetch_failure_becomes_upstream_api_error(self) -> None:
+        def failed_provider(
+            _db: Session,
+            _request: EvidenceRequest,
+        ) -> EvidenceUnavailable:
+            return EvidenceUnavailable(
+                reason="fetch_failed",
+                message="내부 오류는 사용자에게 노출하지 않음",
+            )
+
+        with self.assertRaises(UpstreamApiError) as caught:
+            get_evidence_package(
+                self.db,
+                conditions_fixture(),
+                provider=failed_provider,
+            )
+
+        self.assertEqual(caught.exception.status_code, 502)
+        self.assertEqual(caught.exception.code, "UPSTREAM_API_ERROR")
+        self.assertNotIn("내부 오류", caught.exception.message)
+
+    def test_package_with_untracked_evidence_is_blocked(self) -> None:
+        def malformed_provider(
+            _db: Session,
+            _request: EvidenceRequest,
+        ) -> EvidencePackage:
+            package = evidence_package_fixture()
+            package.evidenceIds = ["ev-gokseong-001"]
+            return package
+
+        with self.assertRaises(UpstreamApiError):
+            get_evidence_package(
+                self.db,
+                conditions_fixture(),
+                provider=malformed_provider,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

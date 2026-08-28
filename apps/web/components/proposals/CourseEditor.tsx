@@ -123,8 +123,11 @@ export function CourseEditor({
           ? {
               ...i,
               id: `${i.day}-${i.slot}-${place.name}`,
+              contentId: place.contentId,
               placeName: place.name,
+              category: place.category,
               evidence: place.evidence,
+              evidenceIds: [place.evidence.evidenceId],
               unverified: place.unverified,
             }
           : i,
@@ -142,8 +145,11 @@ export function CourseEditor({
       id: `${picker.day}-${slot}-${place.name}`,
       day: picker.day,
       slot,
+      contentId: place.contentId,
       placeName: place.name,
+      category: place.category,
       evidence: place.evidence,
+      evidenceIds: [place.evidence.evidenceId],
       unverified: place.unverified,
     };
     apply([...course, added], `${place.name} 추가`, [added.id]);
@@ -155,28 +161,41 @@ export function CourseEditor({
     await new Promise((r) => setTimeout(r, 1200));
 
     const lastDay = Math.max(...course.map((i) => i.day), 1);
-    const extras: CourseItem[] = [
+    const extras = ([
       {
         id: `${lastDay}-저녁-국립춘천박물관`,
         day: lastDay,
         slot: "저녁" as const,
+        contentId: "12510",
         placeName: "국립춘천박물관",
-        evidence: { sourceApi: "국문 관광정보", fetchedAt: "2026-08-06T09:00:00+09:00" },
+        category: "문화시설",
+        evidence: {
+          evidenceId: "ev-place-12510",
+          sourceApi: "국문 관광정보",
+          fetchedAt: "2026-08-06T09:00:00+09:00",
+        },
+        evidenceIds: ["ev-place-12510"],
         unverified: [],
       },
       {
         id: `${lastDay}-오후-춘천 실내빙상장`,
         day: lastDay,
         slot: "오후" as const,
+        contentId: "12509",
         placeName: "춘천 실내빙상장",
+        category: "레포츠",
         evidence: {
+          evidenceId: "ev-place-12509",
           sourceApi: "국문 관광정보",
           fetchedAt: "2026-08-06T09:00:00+09:00",
           note: "운영시간 미확인",
         },
+        evidenceIds: ["ev-place-12509"],
         unverified: ["운영시간"],
       },
-    ].filter((e) => !course.some((i) => i.placeName === e.placeName));
+    ] satisfies CourseItem[]).filter(
+      (e) => !course.some((i) => i.placeName === e.placeName),
+    );
 
     apply(
       [...course, ...extras],
