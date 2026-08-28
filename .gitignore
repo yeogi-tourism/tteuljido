@@ -22,7 +22,7 @@ apps/api/venv/
 apps/api/**/*.egg-info/
 
 # env (실제 키값 — 절대 커밋 금지, .env.example/.env.local.example은 예외)
-apps/api/.env
+.env
 .env.local
 .env.*.local
 apps/**/.env
