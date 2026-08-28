@@ -73,6 +73,17 @@ class NotFound(AppError):
     code = "NOT_FOUND"
 
 
+class UpstreamApiError(AppError):
+    """공공 API나 RAG 근거 공급 단계가 실패한 경우.
+
+    사용자 입력 오류가 아니라 외부 데이터 공급 문제이므로 502를 반환한다.
+    내부 예외 메시지나 API 키는 사용자 응답에 포함하지 않는다.
+    """
+
+    status_code = status.HTTP_502_BAD_GATEWAY
+    code = "UPSTREAM_API_ERROR"
+
+
 def _body(code: str, message: str, field: str | None = None) -> dict:
     error: dict[str, str] = {"code": code, "message": message}
     if field:
