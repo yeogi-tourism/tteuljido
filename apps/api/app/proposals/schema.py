@@ -1,0 +1,425 @@
+"""요청형 상품 기획의 공통 요청·응답 스키마.
+
+프론트엔드의 다음 파일과 필드명을 맞춘다.
+
+- apps/web/types/proposalDetail.ts
+- apps/web/lib/api/proposals.ts
+- apps/web/lib/mocks/proposalDetail.ts
+
+이슈 #14에서는 실제 상품 생성 로직을 구현하지 않고,
+후속 이슈가 공통으로 사용할 JSON 계약을 정의한다.
+"""
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
+
+from app.rag.schema import PlaceCategory
+
+ThemeName = Literal[
+    "웰니스",
+    "반려동물",
+    "무장애",
+    "걷기",
+    "캠핑",
+]
+
+CandidateType = Literal[
+    "대표 관광지형",
+    "체류시간 연장형",
+    "방문 분산형",
+]
+
+TimeSlot = Literal[
+    "오전",
+    "오후",
+    "저녁",
+]
+
+DispersionLevel = Literal[
+    "낮음",
+    "중간",
+    "높음",
+]
+
+class StrictModel(BaseModel):
+    """JSON 계약에 정의하지 않은 필드를 허용하지 않는 기본 모델."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+# 1. 자연어 입력 검증
+class ParseRequest(StrictModel):
+    """POST /api/proposals/parse 요청 본문"""
+
+    text: str = Field(
+        min_length=1,
+        max_length=500,
+        description="사용자가 입력한 자연어 여행 요청",
+    )
+
+    @field_validator("text")
+    @classmethod
+    def text_must_not_be_blank(cls, value: str) -> str:
+        """문자열 앞뒤 공백을 제거하고 공백만 있는 요청을 거부한다."""
+
+        cleaned = value.strip()
+
+        if not cleaned:
+            raise ValueError("여행 조건을 입력해 주세요.")
+
+        return cleaned
+
+
+# 2. 상세 조건 체크박스
+class ConditionFlags(StrictModel):
+    """프론트 조건 수정 폼의 추가 조건 체크박스."""
+
+    pet: bool = Field(
+        default=False,
+        alias="반려동물",
+    )
+    barrierFree: bool = Field(
+        default=False,
+        alias="무장애",
+    )
+    lodging: bool = Field(
+        default=False,
+        alias="숙박포함",
+    )
+    food: bool = Field(
+        default=False,
+        alias="음식",
+    )
+    experience: bool = Field(
+        default=False,
+        alias="체험",
+    )
+    indoorAlternative: bool = Field(
+        default=False,
+        alias="실내대체",
+    )
+
+    model_config = ConfigDict(
+        extra="forbid",
+        # 한글 alias와 Python 필드명을 둘 다 입력으로 받는다.
+        populate_by_name=True,
+    )
+
+
+# 3. 확정 조건
+class Conditions(StrictModel):
+    """프론트 조건 확인/수정 폼에서 사용하는 확정 조건"""
+
+    ldongCode: str = Field(
+        min_length=5,
+        max_length=5,
+        pattern=r"^\d{5}$",
+        description="법정동 시군구 5자리 코드",
+    )
+    regionLabel: str = Field(
+        min_length=1,
+        max_length=100,
+        description="화면에 표시할 지역명",
+    )
+    nights: int = Field(
+        ge=0,
+        le=14,
+        description="숙박 일수",
+    )
+    days: int = Field(
+        ge=1,
+        le=15,
+        description="전체 여행 일수",
+    )
+    themes: list[ThemeName] = Field(
+        default_factory=list,
+        description="요청한 여행 테마",
+    )
+    audience: str = Field(
+        default="",
+        max_length=100,
+        description="여행 대상",
+    )
+    mustPlaces: list[str] = Field(
+        default_factory=list,
+        description="반드시 포함할 장소명",
+    )
+    excludePlaces: list[str] = Field(
+        default_factory=list,
+        description="제외할 장소명",
+    )
+    flags: ConditionFlags = Field(
+        default_factory=ConditionFlags,
+        description="사용자가 수정할 수 있는 상세 조건",
+    )
+
+    @model_validator(mode="after")
+    def validate_period(self) -> "Conditions":
+        if self.days != self.nights + 1:
+            raise ValueError(
+                "여행 일수는 숙박 일수보다 1일 많아야 합니다."
+            )
+
+        return self
+
+    @field_validator("themes")
+    @classmethod
+    def remove_duplicate_themes(
+        cls,
+        value: list[ThemeName],
+    ) -> list[ThemeName]:
+        if len(value) != len(set(value)):
+            raise ValueError("같은 테마를 중복해서 선택할 수 없습니다.")
+
+        return value
+
+
+# 4. 자연어 파싱 응답
+class ParseResponse(StrictModel):
+    """POST /api/proposals/parse 응답."""
+
+    conditions: Conditions
+    unresolvedFields: list[str] = Field(
+        default_factory=list,
+        description="자연어에서 확인하지 못한 조건 필드",
+    )
+
+
+# 5. 상품 생성 요청
+class ProposalCreateRequest(StrictModel):
+    """POST /api/proposals 요청 본문"""
+
+    conditions: Conditions
+
+
+# 6. 장소 근거
+class ThemeFit(StrictModel):
+    """장소가 테마 조건을 충족하는지 표시한다. None은 미확인이다."""
+
+    theme: ThemeName
+    ok: bool | None
+
+
+class CourseEvidence(StrictModel):
+    """프론트에 표시할 장소 대표 근거"""
+
+    evidenceId: str = Field(
+        min_length=1,
+        description="근거 추적 ID",
+    )
+    sourceApi: str = Field(
+        min_length=1,
+        description="공공데이터 출처",
+    )
+    reason: str | None = Field(
+        default=None,
+        description="이 장소를 추천한 이유",
+    )
+    role: str | None = Field(
+        default=None,
+        description="중심 관광지·연관 관광지 등 장소 역할",
+    )
+    themeFit: list[ThemeFit] = Field(
+        default_factory=list,
+        description="테마별 충족 여부. ok=None은 미확인",
+    )
+    fetchedAt: datetime = Field(
+        description="데이터 조회 시각",
+    )
+    note: str | None = Field(
+        default=None,
+        description="확인하지 못한 정보",
+    )
+
+
+# 7. 일정 장소
+class CourseItem(StrictModel):
+    """후보 미리보기와 최종 코스에서 공통으로 사용하는 장소"""
+
+    id: str = Field(
+        min_length=1,
+        description="일정 항목 ID",
+    )
+    day: int = Field(
+        ge=1,
+        le=15,
+        description="여행 일차",
+    )
+    slot: TimeSlot
+    contentId: str = Field(
+        min_length=1,
+        description="한국관광공사 콘텐츠 ID",
+    )
+    placeName: str = Field(
+        min_length=1,
+        max_length=200,
+        description="화면에 표시할 장소명",
+    )
+    category: PlaceCategory
+    evidence: CourseEvidence
+    evidenceIds: list[str] = Field(
+        min_length=1,
+        description="이 장소가 참조한 전체 근거 ID",
+    )
+    unverified: list[str] = Field(
+        default_factory=list,
+        description="운영시간·요금·예약·이동시간 등 미확인 항목",
+    )
+    @field_validator("evidenceIds")
+    @classmethod
+    def validate_evidence_ids(
+        cls,
+        value: list[str],
+    ) -> list[str]:
+        cleaned = [
+            evidence_id.strip()
+            for evidence_id in value
+        ]
+
+        if any(not evidence_id for evidence_id in cleaned):
+            raise ValueError(
+                "evidenceIds에는 빈 문자열을 넣을 수 없습니다."
+            )
+
+        if len(cleaned) != len(set(cleaned)):
+            raise ValueError(
+                "evidenceIds는 중복될 수 없습니다."
+            )
+
+        return cleaned
+
+    @model_validator(mode="after")
+    def validate_primary_evidence(self) -> "CourseItem":
+        if self.evidence.evidenceId not in self.evidenceIds:
+            raise ValueError(
+                "대표 근거의 evidenceId가 evidenceIds에 포함되어야 합니다."
+            )
+
+        return self
+
+
+# 8. 상품 후보
+class Candidate(StrictModel):
+    """상품 후보 비교 화면에서 사용하는 후보 한 개"""
+
+    id: str = Field(
+        min_length=1,
+        description="후보 ID",
+    )
+    type: CandidateType
+    label: str = Field(
+        min_length=1,
+        max_length=100,
+        description="후보 화면 표시명",
+    )
+    concept: str = Field(
+        min_length=1,
+        max_length=1000,
+        description="상품 콘셉트",
+    )
+    placeCount: int = Field(
+        ge=1,
+        description="후보에 포함된 장소 수",
+    )
+    staysIncluded: bool = Field(
+        description="숙박 장소 포함 여부",
+    )
+    dispersion: DispersionLevel
+    dispersionScore: int = Field(
+        ge=0,
+        le=100,
+        description="방문 분산 점수",
+    )
+    dataCoverage: int = Field(
+        ge=0,
+        le=100,
+        description="근거 데이터 충족도",
+    )
+    recommended: bool = Field(
+        default=False,
+        description="시스템 추천 후보인지",
+    )
+    preview: list[CourseItem] = Field(
+        min_length=1,
+        description="후보 일정 미리보기",
+    )
+
+    @field_validator("preview")
+    @classmethod
+    def validate_preview_duplicates(
+        cls,
+        value: list[CourseItem],
+    ) -> list[CourseItem]:
+        keys = [
+            (item.day, item.slot, item.contentId)
+            for item in value
+        ]
+
+        if len(keys) != len(set(keys)):
+            raise ValueError(
+                "같은 시간대에 동일한 장소를 중복 배치할 수 없습니다."
+            )
+
+        return value
+
+
+# 9. 후보 3안 검증
+class CandidateSet(StrictModel):
+    """서로 다른 상품 후보 3안."""
+
+    candidates: list[Candidate] = Field(
+        min_length=3,
+        max_length=3,
+    )
+
+    @field_validator("candidates")
+    @classmethod
+    def validate_three_candidate_types(
+        cls,
+        value: list[Candidate],
+    ) -> list[Candidate]:
+        candidate_ids = [
+            candidate.id
+            for candidate in value
+        ]
+
+        if len(candidate_ids) != len(set(candidate_ids)):
+            raise ValueError(
+                "후보 ID는 중복될 수 없습니다."
+            )
+
+        expected_types = {
+            "대표 관광지형",
+            "체류시간 연장형",
+            "방문 분산형",
+        }
+        actual_types = {
+            candidate.type
+            for candidate in value
+        }
+
+        if actual_types != expected_types:
+            raise ValueError(
+                "대표 관광지형, 체류시간 연장형, 방문 분산형이 "
+                "각각 하나씩 필요합니다."
+            )
+
+        recommended_count = sum(
+            candidate.recommended
+            for candidate in value
+        )
+
+        if recommended_count > 1:
+            raise ValueError(
+                "추천 후보는 최대 하나만 지정할 수 있습니다."
+            )
+
+        return value
