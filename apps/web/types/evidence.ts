@@ -4,6 +4,8 @@
  * 모든 추천 결과(지역/장소/테마)는 이 구조를 포함한다. LLM 단독 생성 금지 (TTJ032, TTJ058).
  */
 export interface Evidence {
+  /** RAG 패키지와 LLM 실행 로그에서 공통으로 사용하는 근거 ID */
+  evidenceId: string;
   /** 출처 공공 API 이름. 예: "관광지 집중률 예측" */
   sourceApi: string;
   /** 추천 이유 (기획서 기능 4). 계약 미반영 — 백엔드 합의 필요 */

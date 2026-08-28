@@ -1,5 +1,19 @@
 import type { Evidence } from "./evidence";
 
+export type PlaceCategory =
+  | "관광지"
+  | "문화시설"
+  | "축제공연행사"
+  | "숙박"
+  | "음식점"
+  | "레포츠"
+  | "쇼핑";
+
+export type CandidateType =
+  | "대표 관광지형"
+  | "체류시간 연장형"
+  | "방문 분산형";
+
 /** POST /api/proposals/parse 로 뽑아낸 조건 (S4) */
 export interface Conditions {
   /** 법정동 시군구 5자리 */
@@ -24,6 +38,7 @@ export interface ParseResponse {
 /** S5 후보 — 비교 축 5개는 TTJ041 명시 항목 그대로. 임의 축 추가 금지 */
 export interface Candidate {
   id: string;
+  type: CandidateType;
   label: string;
   concept: string;
   placeCount: number;
@@ -41,8 +56,13 @@ export interface CourseItem {
   id: string;
   day: number;
   slot: "오전" | "오후" | "저녁";
+  /** 한국관광공사 장소 동일성의 기준 */
+  contentId: string;
   placeName: string;
+  category: PlaceCategory;
   evidence: Evidence;
+  /** 상품 생성에 실제로 사용한 RAG 근거 ID */
+  evidenceIds: string[];
   /** 확정할 수 없는 항목 (운영시간·요금·예약·이동시간) */
   unverified: string[];
 }

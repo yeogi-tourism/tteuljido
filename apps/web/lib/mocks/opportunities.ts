@@ -19,13 +19,14 @@ export const mockOpportunities: OpportunitiesResponse = {
         { contentId: "12347", name: "제이드가든", role: "연계" },
       ],
       evidence: {
+        evidenceId: "ev-opportunity-001",
         sourceApi: "관광지 집중률 예측",
         fetchedAt: "2026-08-06T09:00:00+09:00",
       },
     },
     {
       id: "opp-002",
-      regionCode: "46720",
+      regionCode: "12720",
       regionName: "곡성군",
       theme: "걷기",
       reason: "집중률 분산 기회 — 인근 지역 대비 방문 편중 낮음",
@@ -38,6 +39,7 @@ export const mockOpportunities: OpportunitiesResponse = {
         { contentId: "22102", name: "곡성 침실습지", role: "연계" },
       ],
       evidence: {
+        evidenceId: "ev-opportunity-002",
         sourceApi: "관광지 집중률 예측",
         fetchedAt: "2026-08-06T09:00:00+09:00",
         note: "이동시간 미확인 — 담당자 확인 필요",
@@ -55,6 +57,7 @@ export const mockOpportunities: OpportunitiesResponse = {
       read: false,
       evidencePlaces: [{ contentId: "12401", name: "명동 닭갈비골목", role: "중심 상권" }],
       evidence: {
+        evidenceId: "ev-opportunity-003",
         sourceApi: "지역별 소비 데이터",
         fetchedAt: "2026-08-06T09:00:00+09:00",
       },
@@ -71,6 +74,7 @@ export const mockOpportunities: OpportunitiesResponse = {
       read: true,
       evidencePlaces: [{ contentId: "31001", name: "불국사", role: "중심 관광지" }],
       evidence: {
+        evidenceId: "ev-opportunity-004",
         sourceApi: "관광지 집중률 예측",
         fetchedAt: "2026-08-06T09:00:00+09:00",
       },
@@ -87,6 +91,7 @@ export const mockOpportunities: OpportunitiesResponse = {
       read: true,
       evidencePlaces: [{ contentId: "41002", name: "여수 밤바다 해상케이블카", role: "중심 관광지" }],
       evidence: {
+        evidenceId: "ev-opportunity-005",
         sourceApi: "지역별 소비 데이터",
         fetchedAt: "2026-08-06T09:00:00+09:00",
         note: "운영시간 미확인 — 담당자 확인 필요",
@@ -104,6 +109,7 @@ export const mockOpportunities: OpportunitiesResponse = {
       read: true,
       evidencePlaces: [{ contentId: "32011", name: "안목해변 커피거리", role: "중심 상권" }],
       evidence: {
+        evidenceId: "ev-opportunity-006",
         sourceApi: "지역별 소비 데이터",
         fetchedAt: "2026-08-06T09:00:00+09:00",
       },

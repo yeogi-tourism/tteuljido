@@ -13,7 +13,8 @@ import type {
 } from "@/types/proposalDetail";
 
 const FETCHED = "2026-08-06T09:00:00+09:00";
-const ev = (sourceApi: string, note?: string) => ({
+const ev = (evidenceId: string, sourceApi: string, note?: string) => ({
+  evidenceId,
   sourceApi,
   fetchedAt: FETCHED,
   reason: "지역 내 중심 관광지 후보이며 주변 음식·숙박과의 연결성이 높음",
@@ -46,7 +47,7 @@ export const DEFAULT_CONDITIONS: Conditions = {
 
 /** 데모용 지역 사전. 실제 파싱은 백엔드 LLM 이 한다 */
 const REGION_HINTS: { keyword: string; ldongCode: string; label: string }[] = [
-  { keyword: "곡성", ldongCode: "46720", label: "전남 곡성군" },
+  { keyword: "곡성", ldongCode: "12720", label: "전남 곡성군" },
   { keyword: "여수", ldongCode: "46130", label: "전남 여수시" },
   { keyword: "춘천", ldongCode: "51110", label: "강원 춘천시" },
   { keyword: "강릉", ldongCode: "51150", label: "강원 강릉시" },
@@ -92,32 +93,41 @@ export function mockParse(text = ""): ParseResponse {
 }
 
 const course = (
+  contentId: string,
   day: number,
   slot: CourseItem["slot"],
   placeName: string,
+  category: CourseItem["category"] = "관광지",
   unverified: string[] = [],
 ): CourseItem => ({
   id: `${day}-${slot}-${placeName}`,
   day,
   slot,
+  contentId,
   placeName,
-  evidence: ev("국문 관광정보", unverified.length ? `${unverified.join(", ")} 미확인` : undefined),
+  category,
+  evidence: ev(
+    `ev-${contentId}`,
+    "국문 관광정보",
+    unverified.length ? `${unverified.join(", ")} 미확인` : undefined,
+  ),
+  evidenceIds: [`ev-${contentId}`],
   unverified,
 });
 
 /** 지역별 코스. 곡성은 지자체 데모 시나리오라 별도로 둔다 */
 const COURSE_BY_AREA: Record<string, CourseItem[]> = {
-  "46720": [
-    course(1, "오전", "섬진강 기차마을", ["운영시간"]),
-    course(1, "오후", "곡성 침실습지"),
-    course(2, "오전", "도림사 계곡", ["요금"]),
-    course(2, "오후", "곡성 전통시장"),
+  "12720": [
+    course("2733967", 1, "오전", "섬진강 기차마을", "관광지", ["운영시간"]),
+    course("2612345", 1, "오후", "곡성 침실습지"),
+    course("1252001", 2, "오전", "도림사 계곡", "관광지", ["요금"]),
+    course("1252002", 2, "오후", "곡성 전통시장", "쇼핑"),
   ],
   "51110": [
-    course(1, "오전", "남이섬", ["운영시간"]),
-    course(1, "오후", "소양강 스카이워크"),
-    course(2, "오전", "제이드가든", ["요금"]),
-    course(2, "오후", "춘천 닭갈비골목"),
+    course("1251001", 1, "오전", "남이섬", "관광지", ["운영시간"]),
+    course("12507", 1, "오후", "소양강 스카이워크"),
+    course("12508", 2, "오전", "제이드가든", "관광지", ["요금"]),
+    course("1251004", 2, "오후", "춘천 닭갈비골목", "음식점"),
   ],
 };
 
@@ -136,6 +146,7 @@ function buildCandidates(c: Conditions): Candidate[] {
   return [
     {
       id: "cand-a",
+      type: "대표 관광지형",
       label: "A 대표관광지형",
       concept: "명소 중심",
       placeCount: stays ? 8 : 4,
@@ -147,6 +158,7 @@ function buildCandidates(c: Conditions): Candidate[] {
     },
     {
       id: "cand-b",
+      type: "체류시간 연장형",
       label: "B 체류연장형",
       concept: stays ? "한 곳 깊게" : "머무는 시간 늘리기",
       placeCount: stays ? 5 : 3,
@@ -159,6 +171,7 @@ function buildCandidates(c: Conditions): Candidate[] {
     },
     {
       id: "cand-c",
+      type: "방문 분산형",
       label: "C 분산형",
       concept: "외곽 분산",
       placeCount: stays ? 7 : 4,
