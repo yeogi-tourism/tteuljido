@@ -151,6 +151,28 @@ class Settings(BaseSettings):
     # `THEME_EVIDENCE_LIMIT`과 달리 LLM 프롬프트가 아니라 화면 노출 상한이라 더 작게 잡았다.
     DISPERSION_CANDIDATES_PER_HUB: int = 5
 
+    # ---- 기회 카드 생성 (TTJ022, F-O4) ----
+    # `review_by` = 계산 기준일 + 이 값. F-O4 원문 "집중률 예측 지평과 일치"라 30 —
+    # A3(집중률)가 실제로 앞으로 27~30일만 예측하는 것(`external-api-spec.md` A3 절,
+    # F-D4 "정정 1")과 맞춘 것이지 임의로 고른 숫자가 아니다.
+    OPPORTUNITY_REVIEW_WINDOW_DAYS: int = 30
+
+    # F-O4 "동일 키 카드 존재 시 score 변동 ±10 미만이면 갱신만, ±10 이상이면 갱신 + 신규
+    # 알림". `functional-spec.md` 9장에 이미 `10`으로 문서화돼 있었다 — `NOTIFICATION`
+    # 테이블 자체는 TTJ025 몫이라 아직 없지만, delta 판정과 "재알림 대상" 플래그는
+    # `cards.py::CardUpsertResult.renotify`로 이번에 먼저 만들어 둔다(TTJ025가 그 필드만
+    # 읽어 NOTIFICATION 행을 만들면 되게).
+    OPPORTUNITY_RENOTIFY_DELTA: float = 10.0
+
+    # F-O3 분산 카드 1장에 몇 개의 "중심 관광지" 그룹까지 담을지 상한. 춘천처럼 게이팅을
+    # 통과한 지역은 중심이 25곳까지 나올 수 있는데(TTJ021 실측), 카드 1장(dedup_key에
+    # 중심 구분이 없다 — F-O4 "hash(region_id+theme+product_format)")에 전부 욱여넣으면
+    # `reason` 문장도 `OPPORTUNITY_PLACE` 행수도 통제 불능으로 커진다. `hub_rank`가 있는
+    # 것부터(=PLACE_HUB로 실제 순위가 매겨진 중심부터) 상위 N개만 카드에 반영하고, 카드에
+    # 못 담은 나머지 수는 `reason`에 총량으로만 언급한다(개별 근거는 없이 — 근거 범위
+    # 밖 서술 금지 원칙상 "총 25곳 중 상위 10곳" 같은 집계 사실만 허용).
+    OPPORTUNITY_DISPERSION_HUBS_PER_CARD: int = 10
+
     # ---- 수집 작업 스케줄링 (TTJ016, `app/jobs/collect.py`) ----
     # HTTP 호출 1건의 재시도는 이미 `TOUR_API_MAX_RETRIES`(2s→4s→8s)가 처리한다.
     # 이건 그 위층 — job(=`collect_*.run()` 호출 1건) 전체가 **예기치 못한 예외**로

@@ -575,6 +575,136 @@ A3 관측 대상 관광지 없음 — TTJ008)은 `gated=True`. 춘천은 `PLACE_
 - `review_by` = 계산 기준일 + 30일 (집중률 예측 지평과 일치)
 - `reason` 문장은 `score_inputs`에 있는 지표만 인용. 근거에 없는 수치·지명 등장 시 F-Q1에서 걸러짐
 
+#### 구현 정정 (2026-08-28, TTJ022 — `app/opportunities/cards.py`·`models.py`·`service.py`)
+
+**원문에 없던 핵심 판단 — "F-O1 임계치"는 카드 개별 항목이 아니라 카드 생성 자체의
+게이트다.** F-O1 원문이 이미 "카드 생성 임계치: score ≥ 60"이라고 명시해 뒀다(F-O1) —
+그래서 `generate_cards()`는 `compute_all_scores()`로 전 지역 F-O1 점수를 먼저 구하고,
+그 게이트(`status=="ok" and above_threshold`)를 통과한 지역에서만 F-O2(테마)·F-O3(분산)를
+호출해 카드 내용을 채운다. 이 지역의 카드 전부가 **같은 F-O1 점수를 공유**한다 — F-O2·
+F-O3는 TTJ020·021이 이미 F-O1과 독립적으로 설계해 뒀고(체크리스트가 TTJ022 몫으로
+남긴 판단), F-O1은 문(門), F-O2·F-O3는 그 문을 연 뒤의 내용물이라는 관계로 정리했다.
+
+**실측(2026-08-28, 로컬 DB)이 이 설계가 실제로 데모 지역 하나를 가른다는 걸 보여줬다.**
+춘천(`51110`)은 F-O1 점수 62.43 ≥ 60(게이트 통과, 카드 4장: 테마 3 + 분산 1), 곡성
+(`12720`)은 58.7 < 60(게이트 탈락) — 곡성은 F-O2 후보(무장애 22곳·캠핑 18곳)가 이미
+계산돼 있는데도 **카드가 0장 나온다.** 이건 결함이 아니라 `screen-design.md` S2가 이미
+준비해 둔 화면 상태다("기회 카드 0건 → '현재 감지된 기회가 없습니다. 필터를 완화해
+보세요.'") — 곡성이 그 상태를 실제로 시연할 수 있는 지역이 됐다.
+
+**카드 종류(`product_format`)는 `PROPOSAL_CANDIDATE.type`(`data-model.md`)의 기존 값을
+그대로 재사용했다** — F-O2(테마 근거 상품화) → `체류시간 연장형`, F-O3(분산 제안) →
+`방문 분산형`. `theme`은 F-O2 카드에만 값이 있고 F-O3 카드는 `NULL`(테마 개념이 없다).
+
+**`OPPORTUNITY_PLACE.role`은 `data-model.md` 정본대로 `중심 관광지`/`연관 관광지` 둘뿐이고,
+F-O2(테마) 카드도 예외 없이 이 둘을 쓴다** — `screen-design.md` S2 목업이 테마 카드에도
+"근거 장소: 남이섬(중심) 외 2곳"처럼 중심/연관 구분을 요구했기 때문이다. F-O2 근거
+장소는 원래 중심/연관 구조가 없는 평평한 목록이라, `distribution.py`(F-O3)가 이미
+검증해 둔 신호(그 지역 `PLACE_HUB`에 실제로 오른 장소인가)를 재사용해 나눴다 — 매칭이
+하나도 없으면 목록의 첫 장소를 중심으로 대체 표시하고, 이 대체 여부는
+`score_inputs.theme.centerBasis`에 투명하게 남긴다.
+
+**F-O3 카드는 지역당 1장이고, 중심(hub)은 상한(`OPPORTUNITY_DISPERSION_HUBS_PER_CARD`,
+10)만큼만 담는다.** `dedup_key` 공식에 "중심" 구분이 없어(F-O4 원문 그대로) 지역 1곳의
+F-O3 산출물은 카드 1장이어야 하는데, 춘천처럼 중심이 25곳까지 나오는 지역(TTJ021 실측)을
+전부 담으면 `OPPORTUNITY_PLACE` 행수·`reason` 길이가 통제 불능이 된다 — `hub_rank`(A4
+순위)가 있는 것부터 상한만큼만 담고, 나머지는 `reason`에 총량 사실로만 언급한다.
+
+**TTJ021이 "카드 생성이 정할 것"으로 남긴 반복 등장 연관 장소 문제(연관 장소
+"카페감자밭"이 춘천 25개 중심 중 20곳에 공통 등장)를 이번에 결정했다 — 같은 장소가
+여러 중심에 걸쳐 나오면 하나로 병합하고 가장 좋은(작은) `rank`만 남긴다**
+(`cards.py::_dedupe_related()`). 실측: 춘천 분산 카드의 근거 장소가 병합 전 60행
+(중심 10 + 연관 50, 중복 포함)에서 병합 후 34행(중심 10 + 서로 다른 연관 24)으로
+줄었다. 병합되어 사라진 행 수는 버리지 않고 `score_inputs.dispersion.
+mergedDuplicateRelated`에 남긴다.
+
+**`reason`은 전부 규칙 기반이다, F-O2의 LLM `pitch`를 인용하지 않는다.** F-O4 원문
+"근거에 없는 수치·지명 등장 시 F-Q1에서 걸러짐"을 지금 시점에 만족하려면 재현
+가능해야 하는데, F-O2의 LLM `pitch`는 evidence 이름 **배열** 필터링(TTJ020 결정 4)만
+거쳤을 뿐 문장 내부 환각 검증(F-Q1)은 아직 없다(TTJ058 몫) — `pitch`는 카드에 별도
+컬럼(`pitch`/`pitch_status`)으로만 보존해, 화면(TTJ023+)이 "참고용 LLM 설명"과 "검증된
+`reason`"을 구분해서 쓸 수 있게 했다. **이 분리의 실효성이 실측으로 그대로
+증명됐다** — 실키(`LLM_PROVIDER=gemini`)로 카드 생성을 돌렸더니 무료 티어 분당
+한도에 걸려 테마 3건 전부 `pitch_status="llm_failed"`(429/500)로 끝났는데도, 카드
+4장은 전부 정상 생성되고 `reason`은 여전히 근거 범위 안이었다 — `reason`이 LLM
+출력에 의존했다면 이 실행에서 카드가 0장 나왔을 것이다.
+
+**`OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`는 `data-model.md` 정본보다 컬럼이 늘었다** —
+`pitch`/`pitch_status`(위 문단), `place_name`/`source_api`/`rank`(근거는
+`data-model.md` 해당 절 참고, 요지: `place_id` 매칭 상한이 최대 75%까지 낮다는 게
+TTJ009·013으로 이미 실측돼 있어 `place_id` NOT NULL로는 근거의 대부분이 저장 단계에서
+사라진다).
+
+**"캐시성 테이블"(`data-model.md` 4.3 결정)이 실제 upsert 정책에 그대로 반영됐다** —
+`generate_cards()`는 매 실행마다 전 지역을 다시 계산해 `dedup_key`로 upsert하고,
+이번 실행에서 재생성되지 않은 기존 카드(게이팅 조건이 더 이상 안 맞아 사라진 것)는
+**삭제**한다(실측: `OPPORTUNITY_SCORE_THRESHOLD`를 임시로 999로 올려 전 지역 게이트를
+닫으면 기존 카드 4장이 전부 `deleted_stale`로 삭제되는 것을 확인). F-O4 "±10" 재알림
+판정(`cards.score_delta_triggers_renotify()`)도 함께 구현했지만 `NOTIFICATION`
+테이블(TTJ025)이 아직 없어 알림 행을 만들지는 않는다 — `CardUpsertResult.renotify`로
+결과만 남겨 TTJ025가 그대로 읽어 쓰게 했다.
+
+**스케줄러(`app.jobs.collect`) 등록은 이번 세션 범위 밖이다** — 그 모듈 docstring
+"하지 않는 것" 절이 이미 "기회 카드 재계산(`deployment-spec.md` cron 03:30 줄)은
+다음 단계"라고 남겨 뒀다. `generate_cards()`는 지금은 스크립트(`scripts/
+opportunity_card_smoke.py`)로만 실행된다.
+
+**실측 검증(2026-08-28, 로컬 DB `tteuljido_pgdata`, `scripts/opportunity_card_smoke.py`)**:
+F-O1 게이트(곡성 카드 0장) 확인, `reason` 숫자 전수가 `score_inputs`(문자열 리프
+포함) 안에서만 나오는지 자동 대조 통과(카드 4장 전부), 재현성(두 번 연속 실행 —
+카드 내용 완전 일치, 2차는 전부 `updated`) 확인, 재알림 판정 경계값(9.99/10.0/10.01,
+신규 카드는 항상 `True`) 확인, `role` 두 값만 사용·분산 카드 중심 상한 준수·
+`place_id NULL` 허용(A7·A8류 미매칭 포함) 확인, 스테일 카드 삭제 확인, 실키 LLM
+실패 시에도 카드 생성이 막히지 않음을 확인.
+
+#### TTJ023 구현 — `GET /api/opportunities` (2026-08-28, `app/opportunities/{router,service,schema}.py`)
+
+`trends`(TTJ017)와 같은 패턴 — 로그인만 확인, 읽기 전용, 재계산 없음. 새 판단은 두 가지뿐이다.
+
+**판단 1 — `regionCode`는 지역 1곳을 조회하는 경로 파라미터가 아니라 목록 필터 중 하나다,
+그래서 없는 지역코드도 404가 아니라 빈 배열이다.** `trends`의 "지역코드 없으면 404"
+원칙(TTJ017)은 "지역 1곳을 단수 리소스로 조회"하는 엔드포인트에서, 잘못된 코드와
+"그 지역은 데이터가 없음"을 구분하려고 세운 것이었다. `GET /api/opportunities`는 처음부터
+**목록**을 필터링하는 엔드포인트라 `regionCode`가 `theme`/`format`/`minScore`와 같은
+층위다 — 필터 하나가 아무것도 못 걸러도 나머지는 정상 응답하는 게 목록 API의 통상
+동작이고, 존재하지 않는 지역코드도 결과적으로 "그 조건에 맞는 카드가 없다"와 같다.
+실측(로컬 DB, `FastAPI TestClient`): F-O1 게이트 미달 지역(곡성 `12720`, score
+58.7<60)과 아예 존재하지 않는 지역코드(`99999`) 둘 다 `200 {"cards": []}` — 두 경우가
+API 계약상 구분되지 않는다(둘 다 정상적인 빈 상태, `screen-design.md` S2 "기회 카드 0건"
+문구와 일치). 곡성이 이 상태를 실제로 시연하는 지역이 된다(TTJ022가 이미 확인해 둔 것).
+
+**판단 2 — `sortBy` 쿼리 파라미터를 새로 추가했다(`api-contract.md` 정본 예시엔 없던
+필드).** 완료 기준 "필터 초기화와 정렬이 가능하다"에서 "필터 초기화"는 프론트 UX
+동작(쿼리 없이 재호출, 이미 모든 필터가 선택값이라 별도 구현 불필요)이지만 "정렬"은
+서버가 선택지를 줘야 한다 — `data-model.md` 7장 인덱스 `(region_id, theme, score
+DESC)`가 이미 "점수 내림차순"을 기본 정렬 근거로 남겨 둬 `sortBy=score`(기본값)로
+삼았고, `reviewBy`(검토 시기 임박순, 오름차순)를 두 번째 선택지로 추가했다 — 그 외
+정렬 기준은 화면 목업(S2)에 나온 근거가 없어 만들지 않았다. `sortBy`가 이 두 값이
+아니면 `400 VALIDATION_FAILED`(field: `sortBy`).
+
+**응답 shape은 `api-contract.md` 정본 예시와 거의 1:1이다** — 그 문서가 이미
+"이제 실제 DB 컬럼과 거의 1:1"이라고 예고해 둔 대로다. 정본 예시에 없던 추가 필드
+셋: `regionName`(문자열 파싱 없이 지역명 표시), `computedAt`(카드가 마지막으로
+재계산된 시각 — "최신 카드" 구분의 근거), `pitch`/`pitchStatus`(TTJ022가 노출
+여부를 TTJ023 몫으로 남겨 뒀던 것 — `pitchStatus != "ok"`면 `pitch`는 항상
+`null`로 내려 화면이 "참고용 LLM 설명"과 "검증된 `reason`"을 구분해 쓸 수 있게 했다).
+`evidencePlaces`는 저장 순서를 믿지 않고 서비스 레이어에서 명시적으로 정렬한다
+(`role="중심 관광지"` 먼저, 그 안에서 `rank` 오름차순) — `OpportunityPlace` 관계에
+`order_by`가 없어(`models.py`) DB가 돌려주는 순서가 삽입 순서와 다를 수 있고,
+`screen-design.md` S2 목업이 "남이섬(중심) 외 2곳"처럼 중심이 먼저 나오는 걸
+전제하기 때문이다.
+
+**실측 검증(2026-08-28, 로컬 DB `tteuljido_pgdata`, 춘천 카드 4장 대상, 서비스 함수
+직접 호출 + `FastAPI TestClient` HTTP 계층)**: 필터 없음(4장 전부, 기본 정렬 score
+desc) · `regionCode=51110`(4장) · `regionCode=12720`(빈 배열, 게이트 미달) ·
+`regionCode=99999`(빈 배열, 존재하지 않는 코드) · `theme=무장애`(1장) ·
+`theme=웰니스`(빈 배열, 춘천엔 그 테마 후보 자체가 없음) · `format=방문 분산형`
+(1장) · `minScore=100`(빈 배열) · `unreadOnly=true`(읽음 처리한 카드 1장을 임시로
+만들어 그것만 제외되는 것 확인, 검증 후 원복) · `sortBy=reviewBy`(정상 정렬) ·
+`sortBy=bogus`(`400 VALIDATION_FAILED`) · 미로그인(`401 UNAUTHENTICATED`) 전부
+기대대로 응답. `evidencePlaces`가 중심 10곳(`rank` 오름차순) 다음 연관 장소 순으로
+나오는 것도 확인.
+
 ---
 
 ## 3. RAG 파이프라인 (팀원1 구축 / 팀원2 소비)

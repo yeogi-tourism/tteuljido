@@ -3,11 +3,13 @@
 > 이 문서는 팀원1(데이터·RAG·선제형 축)·팀원2(생성형AI·요청형·문서화 축)가 각자 개발 시작 전에 맞춰야 할 **공통 계약**이다.
 > 두 사람의 분담은 프론트/백엔드가 아니라 **도메인** 기준이다 — 각자 자기 도메인의 화면과 서버를 모두 만든다 (`requirements.md` 2장).
 >
-> **⚠️ 여기 적힌 엔드포인트 대부분은 아직 서버에 없다** [2026-08-24 코드 확인].
+> **⚠️ 여기 적힌 엔드포인트 대부분은 아직 서버에 없다** [2026-08-28 갱신].
 > 실제로 도는 것은 **`GET /api/regions`(1장) · `GET /api/trends`·`GET /api/trends/compare`(1장,
-> TTJ017·TTJ018, 아래 절 참고) · 4장 계정 엔드포인트 전부 · `GET /api/health`** 네 묶음뿐이고,
-> `app/opportunities/` · `app/proposals/` · `app/documents/` 의 `router.py`는 **빈 파일**이다
-> (`main.py`에도 등록돼 있지 않다). 나머지는 "구현 전 합의된 설계"로 읽는다 — 진행 상태는
+> TTJ017·TTJ018) · `GET /api/opportunities`(1장, TTJ023, 아래 절 참고) · 4장 계정 엔드포인트
+> 전부 · `GET /api/health`** 다섯 묶음뿐이고, `app/opportunities/`의 나머지 두 엔드포인트
+> (`POST /{id}/read` TTJ025, `POST /{id}/to-proposal` TTJ024) · `app/proposals/` ·
+> `app/documents/` 의 `router.py`는 여전히 **빈 파일**이다(`app/opportunities/router.py`는
+> 2026-08-28부터 `main.py`에 등록됨). 나머지는 "구현 전 합의된 설계"로 읽는다 — 진행 상태는
 > `checklist-team1.md` 0장 · `checklist-team2.md` 0장이 원본이다.
 >
 > 근거: `docs/requirements.md` TTJ001~071, 권장 개발 순서(3장).
@@ -204,46 +206,72 @@
 > "비교 기준 없음"을 "보통"으로 위장하지 않는다. 상세 근거는 `functional-spec.md` F-D4 "정정 4"·10장 "확정된
 > 항목", 구현은 `app/metrics/derive.py::percentile_rank()`.
 
-### GET `/api/opportunities?regionCode=&theme=&format=&minScore=&unreadOnly=`
-기회 카드 목록/필터. TTJ019~023.
+### GET `/api/opportunities?regionCode=&theme=&format=&minScore=&unreadOnly=&sortBy=`
+기회 카드 목록/필터. TTJ019~023. **구현 완료 (2026-08-28, TTJ023)** —
+`app/opportunities/{router,service,schema}.py`, `main.py`에 `/api/opportunities`로 등록됨.
+로그인만 확인(`trends`와 동일 패턴, `org_id` 격리 없음 — `OPPORTUNITY_CARD`도 전 회사
+공용 데이터). **읽기 전용** — `service.py::list_cards()`는 TTJ022(`generate_cards()`)가
+채워 둔 캐시를 조회·필터·정렬만 한다(재계산 없음, 4.3 결정 그대로).
 
-> **⚠️ 이 엔드포인트는 아직 없다 [2026-08-27]** — `app/opportunities/router.py`는 여전히 빈 파일이다
-> (`main.py`에도 등록되지 않았다). TTJ019·TTJ020·TTJ021(2026-08-27)이 완료한 것은 F-O1 점수 산출
-> 로직(`app/opportunities/scoring.py`·`service.py`), F-O2 테마 후보 추론 로직(`app/opportunities/
-> themes.py`·`service.py`), F-O3 방문 분산 후보 로직(`app/opportunities/distribution.py`·
-> `service.py`)뿐이고, `OPPORTUNITY_CARD` 테이블도 아직 없다(TTJ022 몫). 지금 검증 가능한 건
-> `scripts/opportunity_score_smoke.py`(F-O1 재현성·경계값)·`scripts/theme_candidate_smoke.py`
-> (F-O2 완료기준·게이팅·재현성)·`scripts/dispersion_opportunity_smoke.py`(F-O3 재현성·게이팅·완료기준
-> "중심·연관 관계 표시")로 돌리는 계산 자체뿐이다. 아래 응답 예시는 TTJ022·023이 구현할
-> 최종 형태 — 그대로 유효하다. **테마 후보(F-O2)·분산 후보(F-O3)가 이 카드 응답에 어떤 모양으로
-> 들어갈지는 TTJ022가 정한다** — `app/opportunities/themes.py::ThemeCandidateResult`·
-> `app/opportunities/distribution.py::DispersionHub`를 그대로 노출할지, 카드 필드 일부로
-> 흡수할지 아직 결정된 바 없다. **F-O3는 지역 단위로만 게이팅된다**(`get_dispersion_opportunities()`
-> 가 `ldongCode` 1개 조회) — `regionCode` 파라미터 없이 이 카드 목록 전체를 만들려면 TTJ022가
-> 전 지역을 반복 호출해야 한다(TTJ019의 `compute_all_scores()`와 달리 TTJ021엔 아직 "전 지역
-> 일괄" 진입점이 없다 — 필요해지면 TTJ022가 같은 패턴으로 추가).
+`sortBy`는 이번에 새로 추가한 쿼리 파라미터다(정본에 없던 것, 완료 기준 "정렬이
+가능하다"를 만족시키려면 서버가 선택지를 줘야 해서) — `score`(기본값, 점수 내림차순.
+`data-model.md` 7장 인덱스 `(region_id, theme, score DESC)`가 근거) 또는 `reviewBy`
+(검토 시기 오름차순, 임박한 카드부터) 둘 중 하나만 허용, 그 외 값은
+`400 VALIDATION_FAILED`(`field: "sortBy"`). "필터 초기화"는 프론트 쪽 동작이다 — 모든
+필터가 선택값이라 쿼리 없이 호출하면 그대로 전체 목록이 나온다(서버가 따로 구현할 게
+없다).
 
+> **`regionCode`는 지역 1곳을 조회하는 경로 파라미터가 아니라 다른 필터와 같은 층위의
+> 목록 필터다 — `trends`(TTJ017)의 "지역코드 없으면 404"와 다르게, 여기선 유효하지 않은
+> 지역코드도 404가 아니라 빈 배열이다.** F-O1 게이트 미달로 카드가 0장인 지역(곡성
+> `12720`)과 `REGION`에 아예 없는 코드(`99999`) 둘 다 `200 {"cards": []}` — 목록
+> API에서 필터 하나가 아무것도 못 걸러도 나머지는 정상 응답하는 것과 같은 원리다
+> (실측 확인, `functional-spec.md` F-O4 "TTJ023 구현" 절 "판단 1"). `screen-design.md`
+> S2가 이미 준비해 둔 빈 상태 문구("현재 감지된 기회가 없습니다. 필터를 완화해
+> 보세요.")가 두 경우 모두에 그대로 적용된다.
 
 `unreadOnly=true`면 미읽음 카드만 — 홈(S1) 알림 영역이 이걸 쓴다. 별도 알림 엔드포인트를 만들지 않는 이유: 알림 = 미읽음 기회 카드이므로 리소스가 같다 (TTJ025).
 
-응답:
+응답 (실제 구현 그대로 — DB 컬럼과 거의 1:1, `regionName`/`computedAt`/`pitch`/`pitchStatus`는
+정본 예시에 없던 추가 필드, `evidencePlaces[]`는 서비스 레이어가 중심 먼저·`rank` 오름차순으로
+정렬해 돌려준다):
 ```json
 {
   "cards": [
     {
-      "id": "opp-001",
+      "id": "169f636a-714b-473b-b64c-06775ac805ce",
       "regionCode": "51110",
+      "regionName": "춘천시",
       "theme": "웰니스",
-      "reason": "수요강도 상승 + 웰니스 관광지 3곳 연관",
-      "reviewBy": "2026-09-01",
+      "reason": "춘천시 — 지역 기회 점수 62.43점, 웰니스 관광지 15곳 연관 …",
+      "reviewBy": "2026-09-27",
       "productFormat": "체류시간 연장형",
-      "score": 82,
-      "evidencePlaces": [{ "contentId": "12345", "name": "...", "role": "중심 관광지" }],
-      "read": false
+      "score": 62.43,
+      "evidencePlaces": [
+        { "placeId": "5de0e6c2-1667-4191-8ad5-89a4b23385f5", "name": "춘천삼악산호수케이블카",
+          "role": "중심 관광지", "sourceApi": "A5", "rank": 1 },
+        { "placeId": null, "name": "청평사(춘천)", "role": "연관 관광지", "sourceApi": "A6", "rank": null }
+      ],
+      "read": false,
+      "computedAt": "2026-08-28T09:12:03.512Z",
+      "pitch": null,
+      "pitchStatus": "llm_failed"
     }
   ]
 }
 ```
+- `evidencePlaces[].placeId`는 `PLACE`(A1) 매칭 성공 시에만 값이 있다(매칭 상한 최대 75%,
+  TTJ009·013) — `null`이어도 `name`은 항상 있다
+- `pitch`는 `pitchStatus == "ok"`일 때만 값이 있다. 그 외(`llm_failed`/`skipped`/`null`)면
+  항상 `null`로 내려간다 — 프론트가 "참고용 LLM 설명"과 "검증된 `reason`"을 구분해서
+  쓸 수 있게 한 것(TTJ022가 컬럼만 만들어 두고 노출 규칙은 TTJ023이 정함)
+
+**실측 검증(2026-08-28, 로컬 DB `tteuljido_pgdata`, `FastAPI TestClient`)**: 필터 없음
+(춘천 카드 4장, score 내림차순) · `regionCode=51110`(4장) · `regionCode=12720`(빈 배열,
+게이트 미달) · `regionCode=99999`(빈 배열, 존재하지 않는 코드) · `theme=무장애`(1장) ·
+`theme=웰니스`(빈 배열, 춘천엔 없음) · `format=방문 분산형`(1장) · `minScore=100`
+(빈 배열) · `unreadOnly=true`(읽음 카드 1건 제외 확인) · `sortBy=reviewBy`(정상) ·
+`sortBy=bogus`(`400 VALIDATION_FAILED`) · 미로그인(`401 UNAUTHENTICATED`) 전부 기대대로.
 
 ### POST `/api/opportunities/{id}/read`
 읽음 처리. TTJ025. 응답: `204 No Content`

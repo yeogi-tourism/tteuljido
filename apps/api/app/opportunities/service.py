@@ -13,10 +13,11 @@ derive.py` ↔ `derive_metrics.py`, `app/places/matching.py` ↔ `dedupe.py`와 
    `trends/service.py::compare_regions()`(TTJ018)와 정규화 모집단이 같다).
 3. 위 둘을 `scoring.compute_opportunity_score()`에 넘긴다.
 
-**`OPPORTUNITY_CARD` 테이블은 아직 없다(`data-model.md`, TTJ022 몫)** — 이 모듈은
-점수를 계산해서 돌려줄 뿐 아무것도 저장하지 않는다. TTJ022가 이 모듈의 반환값
+~~`OPPORTUNITY_CARD` 테이블은 아직 없다~~ → **2026-08-28 TTJ022가 만들었다**
+(`app/opportunities/models.py`). `compute_score()`/`compute_all_scores()`는 여전히
+저장하지 않는다 — 맨 아래 `generate_cards()`(TTJ022)가 이 함수들의 반환값
 (`scoring.OpportunityScore.score_inputs`)을 그대로 `OPPORTUNITY_CARD.score_inputs`에
-넣으면 재현성이 자동으로 이어진다.
+넣어 재현성을 이어간다.
 
 ## TTJ021 (F-O3)
 
@@ -36,9 +37,12 @@ derive.py` ↔ `derive_metrics.py`, `app/places/matching.py` ↔ `dedupe.py`와 
    그 지역 것만 보면 안 된다(`distribution.py` 결정 3).
 4. `distribution.select_dispersion_hubs()`(순수, F-O3 1~3단계)로 선정.
 
-**`OPPORTUNITY_CARD`에 어떻게 담을지는 TTJ022가 정한다** — 여기서도 아무것도 저장하지
-않고 계산해서 돌려주기만 한다. HTTP 엔드포인트도 아직 없다(TTJ023 몫, `router.py`·
-`schema.py` 계속 빈 파일). 실측 검증은 `scripts/dispersion_opportunity_smoke.py`.
+~~`OPPORTUNITY_CARD`에 어떻게 담을지는 TTJ022가 정한다~~ → **`cards.py::
+build_dispersion_card()`가 이 함수의 반환값(`RegionDispersionResult`)을 카드 1장으로
+접는다**(지역당 1장, 결정 4 — 중심을 상한만큼만 담는다). `get_dispersion_opportunities()`
+자체는 여전히 저장하지 않는다(순수 조회). HTTP 엔드포인트도 아직 없다(TTJ023 몫,
+`router.py`·`schema.py` 계속 빈 파일). 실측 검증은 `scripts/dispersion_opportunity_smoke.py`
+(F-O3 자체)·`scripts/opportunity_card_smoke.py`(카드 조립, TTJ022).
 
 ## TTJ020 (F-O2)
 
@@ -54,32 +58,51 @@ derive.py` ↔ `derive_metrics.py`, `app/places/matching.py` ↔ `dedupe.py`와 
 4. 후보로 뽑힌 테마에 한해서만 근거 장소를 조회(`_evidence_places()`)하고
    `themes.build_theme_prompt()` → LLM 호출 → `themes.parse_theme_pitch_result()`.
 
-**`OPPORTUNITY_CARD`에 테마 후보를 넣을지는 TTJ022가 정한다** — 이 모듈은 여기서도
-아무것도 저장하지 않고 계산해서 돌려주기만 한다.
+~~`OPPORTUNITY_CARD`에 테마 후보를 넣을지는 TTJ022가 정한다~~ → **`cards.py::
+build_theme_card()`가 후보 1건 = 카드 1장으로 조립한다**(`product_format=체류시간
+연장형`, 결정 2). `infer_theme_candidates()` 자체는 여전히 저장하지 않는다.
 
-**HTTP 엔드포인트도 아직 없다** — `GET /api/opportunities`(TTJ023 목록/필터),
-테마 후보 노출 방식도 TTJ022~023이 정할 몫이라 `app/opportunities/router.py`·
-`schema.py`는 계속 빈 파일로 둔다(`main.py`에도 등록하지 않는다). 실측 검증은
-`scripts/opportunity_score_smoke.py`(TTJ019)·`scripts/theme_candidate_smoke.py`
-(TTJ020)로 한다.
+**HTTP 엔드포인트도 아직 없다** — `GET /api/opportunities`(TTJ023 목록/필터)는
+`app/opportunities/router.py`·`schema.py`가 계속 빈 파일이라(`main.py` 미등록) 다음
+세션 몫이다. 실측 검증은 `scripts/opportunity_score_smoke.py`(TTJ019)·
+`scripts/theme_candidate_smoke.py`(TTJ020)·`scripts/dispersion_opportunity_smoke.py`
+(TTJ021)·`scripts/opportunity_card_smoke.py`(TTJ022, 카드 생성·재현성·upsert)로 한다.
+
+## TTJ022 (F-O4) — 카드 생성·중복 방지
+
+맨 아래 `generate_cards()`가 이 파일의 나머지 함수(F-O1·F-O2·F-O3)를 조합해 실제
+`OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE` 행을 만든다. 새 판단은 두 가지뿐이다(순수 조립
+규칙은 전부 `app/opportunities/cards.py`에 있다, DB 비의존):
+
+1. **어느 지역을 카드 생성 대상으로 볼지** — `compute_all_scores()`로 전 지역 F-O1
+   점수를 구하고 `status=="ok" and above_threshold`인 지역만 이어서 F-O2·F-O3를
+   호출한다(`cards.py` "결정 1" — F-O1이 카드 생성 자체의 게이트).
+2. **upsert·정리** — `dedup_key`로 기존 카드를 찾아 있으면 갱신(+ `score_delta` 계산,
+   F-O4 재알림 판정), 없으면 생성. 이번 실행에서 재생성되지 않은 기존 카드(게이팅
+   조건이 더 이상 안 맞아 사라진 것)는 **삭제**한다 — `data-model.md`가 이 테이블을
+   "캐시성"이라고 명시했으므로(4.3 결정), 조건이 바뀐 뒤에도 낡은 카드가 영구히
+   남아 있으면 캐시가 아니라 이력이 되어 버린다. 카드별 `OPPORTUNITY_PLACE`는 항상
+   전량 교체(관계 재할당, `cascade="all, delete-orphan"`)한다.
 """
 
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.config import settings
 from app.metrics.derive import MT_CONCENTRATION_RISK, theme_fit_metric_type
 from app.metrics.models import MetricSnapshot
 from app.metrics.service import is_place_collected, latest_snapshot, national_values
-from app.opportunities import distribution, scoring, themes
+from app.opportunities import cards, distribution, scoring, themes
+from app.opportunities.models import OpportunityCard, OpportunityPlace
 from app.places.models import PlaceHub, PlaceRelation, PlaceTheme
 from app.regions.models import Region
-from app.shared.exceptions import NotFound
+from app.shared.exceptions import NotFound, ValidationFailed
 from app.shared.llm.factory import get_llm_client
 
 
@@ -280,6 +303,7 @@ def _evidence_places(
                 source_api=row.source_api,
                 sub_theme_name=row.sub_theme_name,
                 linked_to_place=row.place_id is not None,
+                place_id=row.place_id,
             )
         )
         if len(result) >= limit:
@@ -516,3 +540,289 @@ def get_dispersion_opportunities(db: Session, ldong_code: str) -> RegionDispersi
         hubs=hubs,
         excluded_hubs=excluded_hubs,
     )
+
+
+# ================================================================== TTJ022 (F-O4)
+
+
+@dataclass(frozen=True)
+class CardGenerationSummary:
+    """`generate_cards()` 1회 실행 결과 — 사람이 읽는 요약 + TTJ025가 쓸 재알림 후보."""
+
+    regions_evaluated: int  # compute_all_scores() 가 돌려준 전체 지역 수
+    regions_gated_in: int  # F-O1 게이트(status=="ok" and above_threshold) 통과 지역 수
+    cards_created: int
+    cards_updated: int
+    cards_deleted_stale: int
+    cards_total: int  # 이번 실행 후 남은 카드 총수(= created + updated)
+    results: list[cards.CardUpsertResult] = field(default_factory=list)
+
+
+def _apply_places(card: OpportunityCard, draft_places: list[cards.CardPlace]) -> None:
+    """`OPPORTUNITY_PLACE`를 전량 교체한다 — `cascade="all, delete-orphan"`이 옛 행을 지운다."""
+    card.places = [
+        OpportunityPlace(
+            place_id=p.place_id,
+            place_name=p.place_name,
+            role=p.role,
+            source_api=p.source_api,
+            rank=p.rank,
+        )
+        for p in draft_places
+    ]
+
+
+def generate_cards(
+    db: Session, *, call_llm: bool = True, today: date | None = None
+) -> CardGenerationSummary:
+    """F-O4 — 전 지역을 순회해 `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`를 upsert 한다.
+
+    `app/jobs/collect.py`의 `derive_metrics.run()`과 같은 층위의 배치 진입점이다(순수
+    계산은 이미 끝난 `compute_all_scores()`/`infer_theme_candidates()`/
+    `get_dispersion_opportunities()`를 그대로 재사용, 새 쿼리는 게이트 판정과 upsert
+    뿐). 스케줄러(`app.jobs.collect`) 등록은 이번 세션 범위 밖 — 그 모듈 docstring
+    "하지 않는 것" 절이 이미 "기회 카드 재계산은 다음 단계"라고 남겨 뒀다.
+
+    `call_llm=False`면 F-O2 LLM `pitch` 생성을 건너뛴다(재현성 테스트·LLM 예산 절약,
+    `infer_theme_candidates()`의 같은 파라미터를 그대로 물려받는다) — `reason`은
+    `call_llm` 값과 무관하게 항상 채워진다(`cards.py` 결정 5, LLM 텍스트를 인용하지
+    않으므로).
+    """
+    today = today or date.today()
+    threshold = settings.OPPORTUNITY_SCORE_THRESHOLD
+    hubs_per_card = settings.OPPORTUNITY_DISPERSION_HUBS_PER_CARD
+    review_days = settings.OPPORTUNITY_REVIEW_WINDOW_DAYS
+    renotify_delta = settings.OPPORTUNITY_RENOTIFY_DELTA
+
+    all_scores = compute_all_scores(db)
+    gated = [(region, score) for region, score in all_scores if score.status == "ok" and score.above_threshold]
+
+    drafts: list[cards.CardDraft] = []
+    for region, score in gated:
+        theme_result = infer_theme_candidates(db, region.ldong_code, call_llm=call_llm)
+        if not theme_result.gated and theme_result.candidates:
+            hub_place_ids = {
+                r.place_id for r in _latest_place_hub_rows(db, region.id) if r.place_id is not None
+            }
+            for candidate in theme_result.candidates:
+                drafts.append(
+                    cards.build_theme_card(
+                        region_id=region.id,
+                        region_label=region.sigungu_name,
+                        theme=candidate.theme,
+                        verified_count=candidate.verified_count,
+                        theme_fit_value=candidate.theme_fit_value,
+                        theme_fit_formula=candidate.theme_fit_formula,
+                        evidence_places=candidate.evidence_places,
+                        pitch_status=candidate.pitch.status,
+                        pitch_text=candidate.pitch.pitch,
+                        opportunity_score=score.score,
+                        opportunity_score_inputs=score.score_inputs,
+                        score_threshold=threshold,
+                        hub_place_ids=hub_place_ids,
+                        today=today,
+                        review_window_days=review_days,
+                    )
+                )
+
+        dispersion_result = get_dispersion_opportunities(db, region.ldong_code)
+        if not dispersion_result.gated and dispersion_result.hubs:
+            draft = cards.build_dispersion_card(
+                region_id=region.id,
+                region_label=region.sigungu_name,
+                concentration_risk=dispersion_result.concentration_risk,
+                concentration_threshold=settings.CONCENTRATION_RISK_THRESHOLD,
+                hub_basis=dispersion_result.hub_basis or "",
+                hubs=dispersion_result.hubs,
+                opportunity_score=score.score,
+                opportunity_score_inputs=score.score_inputs,
+                score_threshold=threshold,
+                hubs_per_card=hubs_per_card,
+                today=today,
+                review_window_days=review_days,
+            )
+            if draft is not None:
+                drafts.append(draft)
+
+    existing = {c.dedup_key: c for c in db.scalars(select(OpportunityCard)).all()}
+    seen_keys: set[str] = set()
+    results: list[cards.CardUpsertResult] = []
+    created = updated = 0
+
+    for draft in drafts:
+        seen_keys.add(draft.dedup_key)
+        prior = existing.get(draft.dedup_key)
+        if prior is None:
+            card = OpportunityCard(
+                region_id=draft.region_id,
+                theme=draft.theme,
+                product_format=draft.product_format,
+                score=draft.score,
+                score_inputs=draft.score_inputs,
+                reason=draft.reason,
+                pitch=draft.pitch,
+                pitch_status=draft.pitch_status,
+                review_by=draft.review_by,
+                dedup_key=draft.dedup_key,
+            )
+            _apply_places(card, draft.places)
+            db.add(card)
+            created += 1
+            results.append(
+                cards.CardUpsertResult(
+                    dedup_key=draft.dedup_key,
+                    region_id=draft.region_id,
+                    theme=draft.theme,
+                    product_format=draft.product_format,
+                    action="created",
+                    renotify=True,
+                    score_delta=None,
+                )
+            )
+        else:
+            old_score = float(prior.score)
+            renotify = cards.score_delta_triggers_renotify(old_score, draft.score, renotify_delta)
+            prior.theme = draft.theme
+            prior.product_format = draft.product_format
+            prior.score = draft.score
+            prior.score_inputs = draft.score_inputs
+            prior.reason = draft.reason
+            prior.pitch = draft.pitch
+            prior.pitch_status = draft.pitch_status
+            prior.review_by = draft.review_by
+            _apply_places(prior, draft.places)
+            updated += 1
+            results.append(
+                cards.CardUpsertResult(
+                    dedup_key=draft.dedup_key,
+                    region_id=draft.region_id,
+                    theme=draft.theme,
+                    product_format=draft.product_format,
+                    action="updated",
+                    renotify=renotify,
+                    score_delta=draft.score - old_score,
+                )
+            )
+
+    stale = [c for key, c in existing.items() if key not in seen_keys]
+    for c in stale:
+        db.delete(c)
+
+    db.commit()
+
+    return CardGenerationSummary(
+        regions_evaluated=len(all_scores),
+        regions_gated_in=len(gated),
+        cards_created=created,
+        cards_updated=updated,
+        cards_deleted_stale=len(stale),
+        cards_total=created + updated,
+        results=results,
+    )
+
+
+# ================================================================== TTJ023 (기회 카드 목록/필터)
+
+#: `sortBy` 허용값. `data-model.md` 7장 인덱스 `(region_id, theme, score DESC)`가 기본
+#: 정렬 근거 — 그래서 `score`가 기본값이자 내림차순이다. `reviewBy`는 "검토 시기가 임박한
+#: 카드부터"가 자연스러워 오름차순(F-O4 `review_by` = 계산 기준일 + 30일, 가까운 날짜=긴급).
+SORT_SCORE = "score"
+SORT_REVIEW_BY = "reviewBy"
+SORT_OPTIONS = (SORT_SCORE, SORT_REVIEW_BY)
+
+
+def _place_sort_key(place: OpportunityPlace) -> tuple[int, int, str]:
+    """`evidencePlaces` 출력 순서 — 중심을 항상 먼저 보여준다(`screen-design.md` S2 목업
+
+    "남이섬(중심) 외 2곳" — 중심이 목록 맨 앞). `OpportunityPlace`엔 정렬 컬럼이 없어
+    (관계에 `order_by` 미지정, `models.py`) 조회 순서가 삽입 순서와 다를 수 있으므로 여기서
+    명시적으로 정렬한다. 중심 내부는 `rank`(F-O3 A4 순위, 작을수록 상위) 오름차순, `rank`가
+    없으면(F-O2 대체 중심 등) 맨 뒤로.
+    """
+    role_order = 0 if place.role == cards.ROLE_CENTER else 1
+    rank_order = place.rank if place.rank is not None else 10**9
+    return (role_order, rank_order, place.place_name)
+
+
+def _to_card_out(card: OpportunityCard, region: Region) -> dict:
+    places = sorted(card.places, key=_place_sort_key)
+    return {
+        "id": str(card.id),
+        "regionCode": region.ldong_code,
+        "regionName": region.sigungu_name,
+        "theme": card.theme,
+        "productFormat": card.product_format,
+        "score": float(card.score),
+        "reason": card.reason,
+        "evidencePlaces": [
+            {
+                "placeId": str(p.place_id) if p.place_id is not None else None,
+                "name": p.place_name,
+                "role": p.role,
+                "sourceApi": p.source_api,
+                "rank": p.rank,
+            }
+            for p in places
+        ],
+        "reviewBy": card.review_by.isoformat(),
+        "read": card.read_at is not None,
+        "computedAt": card.computed_at.isoformat(),
+        "pitch": card.pitch if card.pitch_status == "ok" else None,
+        "pitchStatus": card.pitch_status,
+    }
+
+
+def list_cards(
+    db: Session,
+    *,
+    region_code: str | None = None,
+    theme: str | None = None,
+    product_format: str | None = None,
+    min_score: float | None = None,
+    unread_only: bool = False,
+    sort_by: str = SORT_SCORE,
+) -> dict:
+    """`GET /api/opportunities` 응답 조립. **읽기 전용** — 재계산 없음(TTJ022가 이미 채워
+
+    둔 `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`를 조회·필터·정렬만 한다, `data-model.md`
+    4.3 결정 "캐시성 테이블" 그대로).
+
+    **`regionCode`가 `REGION`에 없거나 필터 조합에 맞는 카드가 0건이면 빈 배열이지 404가
+    아니다** — `trends`(TTJ017)의 "지역코드 없으면 404"와 다르게 처리한 것이 의도적이다.
+    `trends`는 지역 1곳을 **단수 리소스로 조회**하는 엔드포인트라 잘못된 코드와 "그 지역은
+    데이터 없음"을 구분해야 했지만, 여기는 처음부터 **목록을 필터링**하는 엔드포인트라
+    `regionCode`는 다른 필터(`theme`/`format`/`minScore`)와 같은 층위다 — 필터 하나가
+    아무것도 못 걸러도 나머지 필터는 정상 응답하는 게 목록 API의 통상 동작이고, 존재하지
+    않는 지역코드도 "그 조건에 맞는 카드가 없다"와 결과적으로 같다(과제 지시사항 및
+    `screen-design.md` S2 "기회 카드 0건 → 빈 상태" 문구와 일치 — 에러가 아니라 정상
+    빈 상태). 곡성(`12720`, F-O1 게이트 미달)이 이 경로를 실제로 시연한다.
+    """
+    if sort_by not in SORT_OPTIONS:
+        raise ValidationFailed(
+            f"정렬 기준이 올바르지 않습니다(허용값: {', '.join(SORT_OPTIONS)}).", field="sortBy"
+        )
+
+    stmt = (
+        select(OpportunityCard, Region)
+        .join(Region, OpportunityCard.region_id == Region.id)
+        .options(selectinload(OpportunityCard.places))
+    )
+
+    if region_code:
+        stmt = stmt.where(Region.ldong_code == region_code)
+    if theme:
+        stmt = stmt.where(OpportunityCard.theme == theme)
+    if product_format:
+        stmt = stmt.where(OpportunityCard.product_format == product_format)
+    if min_score is not None:
+        stmt = stmt.where(OpportunityCard.score >= min_score)
+    if unread_only:
+        stmt = stmt.where(OpportunityCard.read_at.is_(None))
+
+    if sort_by == SORT_REVIEW_BY:
+        stmt = stmt.order_by(OpportunityCard.review_by.asc(), OpportunityCard.score.desc())
+    else:
+        stmt = stmt.order_by(OpportunityCard.score.desc(), OpportunityCard.computed_at.desc())
+
+    rows = db.execute(stmt).all()
+    return {"cards": [_to_card_out(card, region) for card, region in rows]}

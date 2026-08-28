@@ -58,6 +58,7 @@ TTJ019가 세운 "재현성 요구는 결정적 계산 부분에만 건다"는 �
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 
 from app.shared.llm.base import LLMResult, Profile
@@ -74,6 +75,10 @@ class ThemeEvidencePlace:
     source_api: str  # A6 | A7 | A8 | A11 | A16
     sub_theme_name: str | None
     linked_to_place: bool  # place_id 연결 여부(=A1 마스터에 존재가 확인된 장소인지)
+    # PLACE(A1) FK. `linked_to_place`의 불리언 버전으로 이미 있던 정보를 UUID로도 노출한
+    # 것뿐이다(2026-08-28, TTJ022 — 카드 생성이 이 장소가 그 지역 PLACE_HUB와도 매칭되는지
+    # 판정하려면 이름이 아니라 이 id가 있어야 한다). 기본값 None이라 기존 호출부는 안 깨짐.
+    place_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
