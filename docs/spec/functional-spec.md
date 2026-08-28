@@ -381,17 +381,193 @@ score = 100 × ( w1·norm(visitor_change_rate)
 - `score_inputs` jsonb에 원 지표값 + 사용 가중치 + 정규화 기준일 저장 → 동일 입력 재현 보장 (R5)
 - 갱신: 스케줄러 주기 실행. 사용자 조회는 캐시 읽기 전용 (요구사항 4.3)
 
+#### 구현 정정 (2026-08-27, TTJ019 — `app/opportunities/scoring.py`)
+
+**`norm()`이 무엇인지 원문에 정의가 없다.** `app/metrics/derive.py::percentile_rank()`를
+그대로 썼다 — `app/trends/service.py::compare_regions()`(TTJ018)가 이미 같은 함수로
+`demand_score`·`diversity_gap`·`concentration_risk`를 화면 비교용으로 재정규화하는
+선례가 있고(이미 정규화된 합성치인 `demand_score`를 다시 정규화하는 것도 포함), "화면마다
+다른 정규화를 쓰면 안 된다"(F-D4 원칙)를 따르면 F-O1이 새 공식을 만들 이유가 없다.
+`percentile_rank()`가 0~100을 반환하므로 `norm(x) = percentile_rank(x, population) / 100`
+이고, 가중치 합이 1.0이면 `100 × Σ wᵢ·norm(metricᵢ) == Σ wᵢ·percentile_rankᵢ` — 구현은
+후자 형태로 곧장 계산한다(수학적으로 동일).
+
+**정정 1 — "`fetch_failed`면 카드를 만들지 않는다"는 실측 결과 이 네 지표에선 결코
+관측되지 않는 조건이었다.** `fetch_failed`는 "공공API 호출 자체가 실패했다"는 뜻이라
+원본 수집(`collect_*.py`)에만 나온다 — 파생 계산(`derive.py`, F-D4)은 원본이 없거나
+(`no_data`) 계산이 불가능하면(`unavailable`) 그 자체를 상태로 남기고, 원본 수집이
+`fetch_failed`였던 행은 애초에 `status == "ok"`가 아니라 파생 계산의 입력 후보에서
+자연히 빠진다. 따라서 F-O1 구현은 **`status != "ok"`(`no_data`/`unavailable`/
+`fetch_failed` 전부)를 "결측"으로 취급**한다 — `metrics/service.py::to_api_metric()`
+이 이미 세운 "세 결측 상태 모두 값이 없다"는 원칙과 같다.
+
+**정정 2 — `concentration_risk`는 계산 가능할 때만 포함, 아니면 제외 후 나머지
+가중치로 재정규화한다(원문엔 없던 규칙, TTJ018이 예고한 대로 TTJ019가 결정).**
+TTJ018 실측: A3가 `COLLECT_TARGET_REGIONS`(춘천만 `ok`)만 수집해 전국 표본이 항상
+1곳뿐이고, `percentile_rank()`는 표본 2곳 미만이면 `None`을 반환한다 — 즉 지금은
+이 지표를 F-O1에 넣어도 항상 계산 불가다. "그대로 반영"(0으로 채움, 존재하지 않는
+정보를 만들어 냄)과 "완전 제외"(A3 수집 범위가 넓어져도 코드를 다시 고쳐야 함) 대신,
+**계산 가능하면 포함하고 아니면 그 성분만 빼고 나머지 가중치를 1.0으로 재정규화**하는
+쪽을 택했다 — `derive.demand_score()`가 하위 그룹(수요·수요강도·다양성)에 이미 쓰는
+패턴과 정확히 같다. A3 수집 대상이 늘어 전국 표본이 2곳 이상 되면 코드 변경 없이
+자동으로 다시 반영된다(자기 치유). **필수 3개(`visitor_change_rate`·`demand_score`·
+`diversity_gap`)에는 이 재정규화를 적용하지 않는다** — A2·A13~15는 A3와 달리 전국
+커버라 결측이 나오면 "구조적으로 늘 결측"이 아니라 "그 지역에 실제 데이터 공백이
+있다"는 뜻이고, 그런 지역까지 점수를 만들면 근거가 옅은데도 숫자가 나와 버린다.
+
+**실측 검증 (2026-08-27, 로컬 DB `tteuljido_pgdata`, `scripts/opportunity_score_smoke.py`,
+전국 269개 지역)**: 재현성(전 지역 점수를 두 번 계산해 `score`·`reason`·`score_inputs`
+완전 일치) 확인, 임계치 경계값(59/60/61 → `aboveThreshold` False/True/True, `>=`
+정확히 동작) 확인. **`concentration_risk`는 실제로 269개 지역 전부에서 항상 제외됐다**
+(전국 표본 1곳 — TTJ018 예측 그대로 재현). 흥미로운 점: **춘천(`51110`)은
+`concentration_risk` 자체는 `status="ok"`(값 1.5657, A3 정상 수집)인데도 제외됐다**
+— "값이 없어서"가 아니라 "비교할 전국 표본이 없어서"다(제외 사유가 "전국 표본 1곳 —
+백분위 정의 불가"로 곡성의 "지표 결측"과 다르게 기록됨 — `score_inputs.excluded`로
+두 원인이 구분된다). 점수 산출 결과: 269곳 중 **248곳 `ok`, 21곳 `no_data`**(대부분
+인천 재획정 4곳처럼 F-D4가 이미 기록한 "전년 비교 영구 불가" 구조적 결측 — TTJ014),
+**74곳이 임계치(60) 이상.** 최고점은 태안군(`44825`, 84.43) — 세 지표 모두
+전국 상위권이면서 서로 다른 성격(방문자 증가·수요·다양성)이 겹친 사례.
+
 ### F-O2. 테마 후보 추론 (TTJ020)
 1. 지역 내 `PLACE_THEME.verified = true` 인 테마별 장소 수 집계
 2. 장소 수 ≥ 3 인 테마만 후보 (근거 1곳짜리 테마로 상품 못 만듦)
 3. `theme_fit` 내림차순 상위 3개 선택
 4. LLM에는 **선택된 테마의 근거 장소 목록만** 전달. 테마명 자체를 LLM이 창작하지 않음
 
+#### 구현 정정 (2026-08-27, TTJ020 — `app/opportunities/themes.py`·`service.py`)
+
+**1~3단계는 원문에 알고리즘이 그대로 적혀 있어 새로 판단할 게 없다.** TTJ019(F-O1)가
+`norm()` 정의를 새로 내려야 했던 것과 달리, 여기서 코드가 하는 새 판단은 "LLM 호출을
+언제·무엇으로 하는가"뿐이다 — 테마 선정·순위는 이미 저장된 `theme_fit:{테마}` 스냅샷
+(TTJ015)을 정렬하는 순수 함수(`themes.select_theme_candidates()`)이고, 완료 기준
+("모든 테마에 근거 장소가 1곳 이상")은 **이 함수만으로 이미 충족**되어 LLM 호출 성패와
+무관하다(`themes.py` 모듈 docstring "결정 5").
+
+**지역 게이팅 — `metrics/service.py::is_place_collected()`를 재사용.** `api-contract.md`
+트렌드 대시보드 절이 이미 "테마 화면(TTJ020 계열)은 `PLACE` 수집 대상(춘천·곡성)으로
+지역 선택을 제한한다"고 정책을 명시해 뒀다(TTJ014 결정) — 새로 정한 게 아니라 있는
+정책을 그대로 따랐다. `PLACE` 미수집 지역은 `theme_fit`이 항상 `unavailable`이라
+(TTJ015) 순위를 매길 근거 자체가 없다.
+
+**LLM 응답의 근거 검증은 스키마 `enum` 제약이 1차 방어선이다.** `usedPlaceNames`의
+JSON Schema를 `{"items": {"enum": [해당 테마의 evidence 이름 목록]}}`으로 만들었다 —
+자유 문자열이 아니라 **evidence 이름 집합 자체가 스키마**라, 스키마를 지키는 응답은
+구조적으로 근거 밖 이름을 낼 수 없다. `parse_theme_pitch_result()`의 후처리 필터(evidence
+밖 이름 제거)는 이 위에 얹는 방어 한 겹이다 — 스키마를 느슨하게 해석하는 프로바이더나
+자유 텍스트 폴백 경로까지 대비한 것이지, 정상 경로에서 걸릴 일은 드물다(mock 검증 참고).
+**단, `pitch` 자유 텍스트 문장 자체에 근거 밖 장소명이 섞여 들어가는 것은 이 방어선
+밖이다** — 문장 단위 고유명사·수치 전수 대조(F-Q1)는 TTJ058 몫이라 새로 만들지 않았다.
+
+**실측 검증 (2026-08-27, 로컬 DB `tteuljido_pgdata`, `scripts/theme_candidate_smoke.py`,
+`PLACE` 수집 대상 2곳 — 춘천·곡성)**:
+
+- **완료 기준 충족** — 후보로 뽑힌 모든 테마가 근거 장소를 갖는다. 춘천은 무장애(126곳,
+  1위)·반려동물(75곳, 2위)·캠핑(49곳, 3위) 3개, 곡성은 무장애(22곳, 1위)·캠핑(18곳,
+  2위) 2개가 후보로 나왔다.
+- **곡성은 애초에 5개 테마 중 2개만 계산 대상이 된다.** `PLACE_THEME` 집계 자체가
+  반려동물·웰니스·걷기 3개 테마에서 **행이 0건**이다(`_theme_aggregates()`가 GROUP
+  BY로 만들므로 행이 없으면 집계 자체가 생기지 않는다) — 이건 "후보에서 탈락"이
+  아니라 "계산 대상에 애초에 없음"이라 `excluded` 사유 목록에도 나타나지 않는다.
+  걷기 0건은 `test-plan.md` 9-3장이 이미 기록한 사실(두루누비 A8 코스 자체가 곡성에
+  없음)과 일치하지만, 반려동물·웰니스가 곡성에서 0건인 것은 이번에 처음 확인했다 —
+  곡성 F-O2 후보는 구조적으로 최대 2개까지만 나올 수 있다는 뜻이다(THEME_CANDIDATE_LIMIT
+  3을 채우지 못함). "후보 3개 미만"과 "결과가 잘못됨"을 구분하려면 화면(TTJ022~)이
+  이 차이를 알아야 한다.
+- **춘천 웰니스는 집계엔 잡히지만 순위 밖으로 밀린다.** 검증 장소 3곳(`THEME_MIN_PLACES`
+  경계값과 정확히 같다)으로 후보 자격은 얻지만 `theme_fit=0.0089`(4개 중 최하위)라
+  상위 3개 선정에서 제외된다 — `excluded` 목록에 "상위 3개 밖(순위 밀림)" 사유로 남는다.
+- **`theme_fit` formula가 커버리지 보정(TTJ015 "정정 3")을 그대로 물려받는다** — 예:
+  춘천 캠핑은 `49 / (338 + 49) = 0.127`으로, 분모의 커버리지 보정 49곳 전부가 A7(고캠핑,
+  `PLACE`와 다른 ID 공간)이라 연결 0/49다. `theme_fit` 값 자체가 이미 이 사정을 반영한
+  결과라 F-O2가 새로 보정할 게 없다.
+- **LLM 근거 필터링 — mock 프로바이더로 결정적 검증 + 실키(Gemini) 1건 종단 성공 확인.**
+  `LLM_PROVIDER=mock`으로는 결정적으로 3개 테마 전부 `status="ok"`,
+  `dropped_place_names=[]`(스키마 `enum` 제약 덕에 mock이 채우는 더미값 자체가 이미
+  evidence 첫 항목이라 걸러질 게 없음 — 위 "스키마 enum 제약" 문단이 예측한 그대로).
+  **실키(`LLM_PROVIDER=gemini`)로 여러 차례 호출한 결과 최소 1건은 완전히 성공했다**
+  (춘천 무장애 — `status="ok"`, `stop_reason="complete"`, `pitch`="춘천시는 남이섬,
+  소양강댐, 구곡폭포 등 다양한 자연 및 관광 자원을 보유하고 있어 무장애 여행 코스로
+  연계하기에 적합합니다...", `used_place_names=["남이섬","소양강댐","구곡폭포"]` — 셋
+  다 실제 evidence 목록에 있는 이름 그대로이고 `dropped_place_names=[]`) — **파이프라인
+  전체(프롬프트 조립 → 스키마 강제 → 파싱 → 근거 필터링)가 실키로도 의도대로 동작함을
+  실증**했다. 나머지 다수 호출은 `status="llm_failed"`로 끝났는데, 원인은 "네트워크
+  불안정"이 아니라 구체적으로 셋이다(`--region` 상세 로그로 확인): ① `stop_reason=
+  "max_tokens"` 1건 — `THEME_PITCH_MAX_OUTPUT_TOKENS`(400)가 `gemini-3.7-flash`의
+  구조화 출력(스키마 강제 + 내부 추론 토큰 포함)에 간혹 부족했을 가능성, ② 무료 티어
+  요청 한도 초과(`429 quota exceeded... limit: 20, model: gemini-3.7-flash`)가 대부분,
+  ③ `401 Request is missing required authentication credential` 1건. **②가 유독 많이
+  뜬 이유는 이 모듈 설계 문제가 아니라 이번 세션 운영상의 우연으로 보인다** — 절전으로
+  끊긴 이전 시도에서 죽지 않고 남아 있던 좀비 프로세스 2개가 같은 API 키로 이 실행과
+  동시에 계속 호출하고 있었다(무료 티어 분당 20건 한도를 여러 프로세스가 나눠 쓰면
+  정상적인 순차 호출로도 쉽게 소진된다). 어느 원인이든 `parse_theme_pitch_result()`는
+  설계한 대로 `status="llm_failed"`(`stop_reason != "complete"`)로 정확히 분류했고,
+  `pitch`는 `None`으로 버려졌다 — 성공/실패 모두 이 모듈이 의도대로 동작한 결과다.
+  재현성 요구가 걸린 근거 집합(테마·순위·evidence 목록)은 이 실패들과 무관하게
+  그대로였다("LLM 텍스트만 비결정"이라는 전제, `themes.py` "결정 5"). **다음 세션이
+  실키 전량 검증을 하려면** 좀비 프로세스가 없는 깨끗한 상태에서, `THEME_PITCH_MAX_
+  OUTPUT_TOKENS`를 좀 더 넉넉히(예: 800) 올려 재시도하는 것부터 볼 것 — 429는 시간이
+  지나면(응답 메시지의 `retry in Ns` 그대로) 자연 해소된다.
+
 ### F-O3. 방문 분산 기회 (TTJ021)
 1. `concentration_risk ≥ 1.3` 인 중심 관광지 추출
 2. `PLACE_RELATION`에서 해당 중심의 연관 장소 조회
 3. 연관 장소 중 **자체 집중률이 중앙값 이하**인 곳 = 분산 후보
 4. 카드에 중심·연관 관계와 `rank`를 함께 표시 (완료 조건)
+
+LLM 을 쓰지 않는다 — F-O3 4단계 어디에도 자유 텍스트 생성이 없고, 전부 이미 있는 값의
+필터링·정렬이다(F-O2 "결정 1"이 세운 "추론은 정렬이지 생성이 아니다"와 같은 판단).
+
+#### 구현 정정 (2026-08-27, TTJ021 — `app/opportunities/distribution.py`)
+
+**원문의 "장소 단위 집중률"은 우리 데이터에 없다 — 1·3단계 둘 다 대체 신호로 바꿨다.**
+`concentration_risk`(F-D4)는 `METRIC_SNAPSHOT`에 **지역 단위로만** 저장된다(TTJ008
+설계결정 2, A3 관광지별 원본을 지역 평균으로 이미 축약). 그 원본조차 관광지 식별자가
+**이름뿐**이라(`tAtsNm`, 코드 없음) A4·A5(Tmap 32자리 해시)와 조인할 방법이 없다 —
+있다면 A1↔A4/A5처럼 새 명칭 매칭 파이프라인을 또 만들어야 해서 이 작업 범위를 넘어선다.
+
+- **1단계(추출 기준)를 지역 단위 게이팅으로 바꿨다.** 그 지역의 최신 `concentration_risk`가
+  `status=="ok"` 이고 `CONCENTRATION_RISK_THRESHOLD`(1.3) 이상이면 지역 전체를 "분산 제안
+  대상"으로 본다 — **절대값 비교라 F-O1이 겪은 "전국 표본 부족" 문제(TTJ018·019)가 애초에
+  발생하지 않는다**(백분위 정규화가 필요 없다, 값 자체가 있으면 바로 비교 가능).
+- **"중심 관광지"는 `PLACE_HUB`(A4)가 아니라 `PLACE_RELATION.center`(A5)로 잡았다** —
+  완료 기준 원문이 "`PLACE_RELATION` 활용"이라고 명시했고, `PLACE_HUB`만 중심으로 인정하면
+  TTJ009가 이미 실측한 함정이 재현된다(**곡성군은 `PLACE_HUB`가 0건**이라 소규모 지역의
+  분산 제안이 통째로 사라진다 — `data-model.md` `PLACE_HUB` 절 "A5와 합치지 않는 이유"와
+  같은 이유). `PLACE_HUB`가 있으면(비어 있지 않으면) 교집합으로 후보를 좁히고(중심성이
+  약한 A5 단독 항목의 소음을 줄임), 0건인 지역만 `PLACE_RELATION` 중심 전체로 폴백한다.
+  **`hub_tats_cd`(A4)와 `center_tats_cd`(A5)는 명칭 매칭이 필요 없다** — 실측(로컬 DB
+  직접 JOIN, 2026-08-27) 결과 두 코드는 같은 Tmap POI 코드 공간이라 원본 코드로 바로
+  교집합이 나온다(춘천 25곳, `data-model.md`에 이미 적혀 있던 값과 일치) — A1↔A4/A5의
+  25% 매칭 상한은 여기 적용되지 않는다.
+- **3단계 "median 이하"는 계산할 수 없어 "이미 알려진 중심이 아님"으로 대체했다.**
+  연관 장소의 자체 집중률도 존재하지 않으므로 median 자체를 낼 데이터가 없다. 대신
+  연관 장소가 (어느 지역에서든) `PLACE_HUB`에 이미 올라 있으면 "이미 알려진 중심"으로
+  보고 제외한다 — `PLACE_HUB`가 "얼마나 중심적인가"를 이미 평가해 둔 유일한 장소 단위
+  신호이기 때문이다. **완전한 대체는 아니다** — `PLACE_HUB`에 없다고 반드시 한산하다는
+  뜻은 아니다. 이 한계를 카드 문구에 "median 이하로 검증됨"처럼 과장하지 않도록
+  `RegionDispersionResult.hub_basis`·`DispersionHub.excluded_related_count`로 근거를
+  투명하게 남긴다(TTJ022가 카드 문구를 쓸 때 참고).
+- **`place_id`(A1) 매칭 상한(25~45%, TTJ009·013)은 이 기능을 막지 않는다.** 관계 자체는
+  `center_tats_cd`·`related_tats_cd`·이름 같은 A5 원본 필드만으로 성립하고 `place_id`를
+  요구하지 않는다 — 어떤 중심에 연관 장소가 0건이면 "매칭 실패로 못 찾음"이 아니라 A5
+  원본에 그 중심의 데이터가 없다는 사실 그대로다(A5는 시군구 1콜로 전체를 주므로 부분
+  실패가 없다). `place_id`는 카드에 `PLACE` 부가 정보를 얹을 수 있는지의 문제일 뿐이다.
+- **`PLACE_HUB.base_ym`을 유니크 키에 넣은 이유로 미리 적혀 있던 "순위 변동이 TTJ021
+  입력"은 이번엔 쓰지 않았다.** 실측(2026-08-27) 결과 `PLACE_HUB`엔 지금 `base_ym`이
+  전 지역 `202607` 한 달치뿐이라(TTJ009 이후 재수집 없음) 월별 순위 변동 자체를 계산할
+  데이터가 아직 없다 — 2개월치가 쌓이면(TTJ016 월간 스케줄) 재검토할 수 있는 방향으로
+  남겨 둔다.
+
+**실측 검증(2026-08-27, 로컬 DB `tteuljido_pgdata`, `scripts/dispersion_opportunity_smoke.py`,
+춘천·곡성 대상)**: 재현성(두 지역 각각 두 번 계산해 완전 일치) 확인. 게이팅 확인 — 춘천
+(`concentration_risk=1.5657 ≥ 1.3`)은 통과, 곡성(`concentration_risk` 자체가 `no_data`,
+A3 관측 대상 관광지 없음 — TTJ008)은 `gated=True`. 춘천은 `PLACE_HUB`∩`PLACE_RELATION`
+중심 25곳 전부가 분산 후보를 1건 이상 냈다(제외된 중심 0곳). **부수 발견**: 연관 장소
+"카페감자밭"이 25곳 중 20곳의 후보 목록에 공통으로 등장한다(`PLACE_HUB`엔 없어 제외되지
+않음) — 실제로 인기 있는 곳이라 자체 신호로는 걸러지지 않는, "median 이하" 대체 신호의
+한계가 실측으로 드러난 사례다. 카드 생성(TTJ022)이 여러 중심에 반복 등장하는 연관
+장소를 어떻게 다룰지(그대로 둘지, 노출 빈도로 가산/감산할지)는 이번 세션에서 정하지
+않았다 — 다음 세션 판단 사항으로 남긴다.
 
 ### F-O4. 카드 생성·중복 방지 (TTJ022, 025)
 - `dedup_key = hash(region_id + theme + product_format)`
@@ -703,11 +879,14 @@ confirmed 전이 허용 조건:
 
 | 파라미터 | 초기값 | 관련 |
 |---|---|---|
-| `OPPORTUNITY_WEIGHTS` | `0.30 / 0.30 / 0.25 / 0.15` | F-O1 |
+| `OPPORTUNITY_WEIGHT_VISITOR` / `_DEMAND` / `_DIVERSITY` / `_CONCENTRATION` | `0.30 / 0.30 / 0.25 / 0.15` | F-O1 (2026-08-27 TTJ019 구현 — 문서 초안은 `OPPORTUNITY_WEIGHTS` 하나였으나, `.env`에서 개별 오버라이드하기 쉽도록 4개 키로 분리. `settings.opportunity_weights`가 `metric_type → weight` dict로 합쳐 준다) |
 | `OPPORTUNITY_SCORE_THRESHOLD` | `60` | F-O1 |
 | `OPPORTUNITY_RENOTIFY_DELTA` | `10` | F-O4 |
-| `CONCENTRATION_RISK_THRESHOLD` | `1.3` | F-D4, F-O3 |
+| `CONCENTRATION_RISK_THRESHOLD` | `1.3` | F-D4, F-O3 (2026-08-27 TTJ021 구현 — 이 표엔 이미 있었으나 코드로 옮긴 건 처음. F-O3에서 지역 단위 절대값 게이팅에 그대로 씀) |
 | `THEME_MIN_PLACES` | `3` | F-O2 |
+| `THEME_CANDIDATE_LIMIT` | `3` | F-O2 (2026-08-27 TTJ020 구현 — 원문 "상위 3개"를 설정값으로 뺌) |
+| `THEME_EVIDENCE_LIMIT` | `15` | F-O2 (TTJ020 — LLM 프롬프트에 넣을 테마당 근거 장소 상한. `EVIDENCE_TOKEN_BUDGET`과 같은 취지) |
+| `DISPERSION_CANDIDATES_PER_HUB` | `5` | F-O3 (2026-08-27 TTJ021 신설 — 중심 관광지 1곳당 노출할 분산 후보 상한, 화면 노출용이라 `THEME_EVIDENCE_LIMIT`보다 작게 잡음) |
 | `CHUNK_SIZE_TARGET` / `MAX` | `300~600` / `800`자 | F-R1 |
 | `RRF_K` | `60` | F-R4 |
 | `RERANK_WEIGHTS` | `0.40 / 0.25 / 0.20 / 0.15` | F-R5 |

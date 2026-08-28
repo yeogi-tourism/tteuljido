@@ -61,25 +61,78 @@
 | 영역 | 상태 |
 |---|---|
 | 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
-| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5 착수(TTJ017).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics`·`places`·`jobs`·**`trends`** 동작. `shared/llm/`도 완료(아래 LLM 행). 도메인 라우터(`opportunities`·`proposals`·`documents`)는 아직 빈 파일 |
+| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5 진행 중(TTJ017~021 완료).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics`·`places`·`jobs`·`trends` 동작 + **`opportunities/{scoring,service,themes,distribution}.py`**(TTJ019·020·021, HTTP 미노출). `shared/llm/`도 완료(아래 LLM 행) — TTJ020이 첫 실사용(`generate()` 호출 실측 확인), TTJ021은 LLM 미사용(순수 규칙 기반). 도메인 라우터는 `auth`·`org`·`regions`·`trends`만 등록됨 — `opportunities`(router·schema)·`proposals`·`documents`는 아직 빈 파일 |
 | DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **11개** 적용됨. 테이블 16개 — `organization`·`app_user`·`app_session`·`login_attempt`·`region`·`region_alias`·`region_legacy_code`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·`place_match_log`·**`job_run`**. [2026-08-24 TTJ016이 11번째 마이그레이션 추가 — `job_run` 신규 테이블] |
 | REGION | **269개 시군구 실시간 시드 완료** (2026-08-18, `ldongCode2` API). 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 걸 이때 발견 — 곡성 데모 코드 `46720`→`12720`. **별칭에 시도 17종 약칭 추가**(2026-08-19, A8이 약칭만 쓰기 때문 — TTJ010). **옛 코드 대응표(`region_legacy_code`) 27건 시드 완료**(2026-08-24, TTJ014 — `app/regions/seed_legacy_codes.py`) |
 | 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집: 16종 전량 완료(TTJ006~011, 2026-08-19).** **2026-08-24부터 `app.jobs.collect`로 스케줄 실행**(아래 TTJ016 행) |
 | 전처리·스케줄링 (P4) | **TTJ013·TTJ015·TTJ014·TTJ016 전부 완료 — P4 종료.** TTJ013(2026-08-19): `PLACE` 중복 2쌍 병합 + 미매칭 FK 606건 신규 연결. TTJ015(2026-08-20): 파생지표 5종 계산·저장. **TTJ014(2026-08-24)**: 결측 3유형 처리 — `visitor_change_rate` `no_data` 35→**8**. **TTJ016(2026-08-24)**: `app/jobs/{models,collect}.py` — 6개 수집기 + `derive_metrics`를 갱신 주기별(일간/주간/월간)로 묶는 진입점 `python -m app.jobs.collect` 완성, `JOB_RUN` 테이블로 job 단위 성공/실패·마지막 성공 시각 기록. 실제 배치 대상 지역으로 전량 실행 검증(7개 job 전부 success, 약 52초) + 주기 게이팅 재실행 검증. 착수 전 `derive_theme_fit` 중복 누적 버그(706행) 선결 완료. 상세는 아래 TTJ016 체크박스, `docs/spec/functional-spec.md` F-D5 |
 | LLM | **Google Gemini 확정, 완료** (2026-08-18). `shared/llm/`(base·factory·mock·gemini provider) + 실키 스모크 테스트 성공. `LLM_PROVIDER=mock`이 기본값이라 팀원2는 키 없이도 개발 가능 |
-| P5 (선제형 기획 API) | **TTJ017·TTJ018 완료(2026-08-24), 정규화 방식 결정(2026-08-27) 완료, 나머지 미착수.** `app/trends/{router,service,schema}.py` — `GET /api/trends?regionCode=`·`GET /api/trends/compare?regionCodes=`. `app/metrics/service.py::to_api_metric()`(TTJ014) 재사용, 정규화는 `derive.percentile_rank()`(2026-08-27, min-max에서 전환 — 아래 참고). 실제 DB(로컬 `tteuljido_pgdata` 볼륨)로 실측 검증 완료. **`functional-spec.md` 10장 미확정 #1(정규화 방식)이 백분위 순위로 확정·구현·재계산·재검증까지 완료됐다** — 상세는 아래 TTJ017·TTJ018 체크박스와 "정규화 방식 확정" 절 |
+| P5 (선제형 기획 API) | **TTJ017·TTJ018·정규화 방식 결정·TTJ019·TTJ020·TTJ021 완료(2026-08-27), TTJ022~023·025 미착수.** `app/trends/{router,service,schema}.py` — `GET /api/trends?regionCode=`·`GET /api/trends/compare?regionCodes=`. **`app/opportunities/{scoring,service,themes,distribution}.py`**(TTJ019·020·021) — F-O1 점수 산출 + F-O2 테마 후보 추론 + F-O3 방문 분산 기회, HTTP 미노출(`router.py`·`schema.py`는 TTJ023 몫). 정규화는 셋 다(`derive.py` 저장값·`trends` 비교화면·`opportunities` 점수) 같은 `derive.percentile_rank()` 하나로 통일 — 단 F-O3는 절대값 임계치(`CONCENTRATION_RISK_THRESHOLD=1.3`)라 정규화 자체가 필요 없다. `app/metrics/service.py::latest_snapshot()`·`national_values()`(2026-08-27, `trends/service.py`에서 이동)를 `trends`·`opportunities`가 공용으로 씀. 실제 DB(로컬 `tteuljido_pgdata` 볼륨)로 실측 검증 완료 — TTJ019는 269개 지역 전량 재현성·경계값·분포까지 확인(`scripts/opportunity_score_smoke.py`), TTJ020은 춘천·곡성 대상 완료 기준·게이팅·재현성 확인(`scripts/theme_candidate_smoke.py`, mock LLM로 근거 필터링까지 검증, 실키(Gemini)도 최소 1건 완전 성공(그라운딩까지 확인) — 나머지는 max_tokens 1건·429 다수·401 1건, 원인은 아래 참고), TTJ021은 춘천·곡성 대상 재현성·게이팅·완료기준(중심·연관 관계 표시) 확인(`scripts/dispersion_opportunity_smoke.py`). 상세는 아래 TTJ017·018·019·020·021 체크박스와 "정규화 방식 확정" 절 |
 
 담당 항목 수: **팀원1 단독 31개** · 두 사람 공동 7개(TTJ001, 024, 031, 047, 058, 064, 066) · 팀원2 단독 29개.
 
-**다음 세션이 바로 이어갈 것**: **TTJ017·TTJ018·정규화 방식 결정 전부 완료 — P5는
-TTJ019(기회 시그널)부터, 정규화 결정은 이미 끝났으니 새로 고민할 것 없이 그대로 쓰면 된다.**
+**다음 세션이 바로 이어갈 것**: **TTJ017·TTJ018·정규화 방식 결정·TTJ019·TTJ020·TTJ021 전부
+완료 — P5는 TTJ022(기회 카드 생성)부터.** TTJ019(2026-08-27)가 F-O1 점수 산출 로직
+(`app/opportunities/scoring.py`·`service.py`)을 완성하고 전국 269개 지역 실측까지 마쳤다
+— **248곳이 점수 `ok`(74곳이 임계치 60 이상), 21곳 `no_data`**, `concentration_risk`는
+269곳 전부에서 제외됨(전국 표본 1곳, TTJ018이 예고한 그대로 재현). TTJ020(같은 세션
+연속 작업, 2026-08-27)이 F-O2 테마 후보 추론(`app/opportunities/themes.py`·`service.py`
+확장)을 완성했다 — 선정(1~3단계)은 이미 계산된 `theme_fit`(TTJ015)을 정렬하는 순수
+함수라 새로 판단할 게 없었고, 새로 짠 건 LLM 근거 전달·검증뿐이다. 실측(춘천·곡성):
+춘천은 무장애(126곳)·반려동물(75곳)·캠핑(49곳) 3개 후보, 곡성은 무장애(22곳)·캠핑(18곳)
+2개뿐 — **곡성은 반려동물·웰니스·걷기 3개 테마가 `PLACE_THEME` 자체에 행이 0건이라
+애초에 계산 대상이 되지 못한다**(이번에 처음 확인, 걷기 0건만 기존에 알려져 있었음).
+상세는 아래 TTJ020 체크박스, `functional-spec.md` F-O2 "구현 정정" 절. **`OPPORTUNITY_CARD`
+테이블은 아직 없다** — TTJ022가 처음 만든다. TTJ020은 TTJ019 점수와 독립적으로
+`PLACE_THEME`·`theme_fit`만 보고 계산되므로 TTJ022가 둘을 어떻게 합칠지(카드 1장에
+점수+테마를 같이 넣을지, 테마 후보를 카드 종류로 분리할지)는 아직 결정된 바 없다 —
+TTJ022 착수 시 판단할 것.
+
+**TTJ021(방문 분산 기회, 같은 세션 연속 작업, 2026-08-27)이 F-O3를 완성했다** —
+`app/opportunities/distribution.py`(순수, 중심·연관 선정) + `service.py::
+get_dispersion_opportunities()`. LLM 미사용(F-O3는 전부 정렬·필터). **F-O3 원문의
+1·3단계가 전제하는 "장소 단위 집중률"이 우리 데이터에 없어서** — `concentration_risk`
+는 지역 단위로만 저장되고 A3 원본조차 관광지 식별자가 이름뿐이라 A4·A5(Tmap 코드)와
+조인할 방법이 없다 — **1단계는 지역 단위 절대값 게이팅으로, 3단계 "median 이하"는
+"연관 장소가 PLACE_HUB에 이미 올라 있지 않음"(대체 신호)으로 바꿨다.** 실측(춘천·곡성):
+춘천(`concentration_risk=1.5657 ≥ 1.3`) 통과, 곡성(`no_data`) 게이팅. 춘천은
+`PLACE_HUB`∩`PLACE_RELATION` 중심 25곳 전부가 분산 후보를 냈다(완료 기준인 "중심·연관
+관계 표시" 충족, 재현성도 확인). **`hub_tats_cd`(A4)·`center_tats_cd`(A5)가 같은
+Tmap POI 코드 공간임을 실측으로 새로 확인**했다 — A1↔A4/A5의 25% 매칭 상한이 여기엔
+적용되지 않는다(원본 코드로 직접 JOIN). 부수 발견 하나: 연관 장소 "카페감자밭"이
+춘천 25개 중심 중 20곳에 공통 등장한다(대체 신호로는 안 걸러짐) — 카드 생성(TTJ022)이
+반복 등장 연관 장소를 어떻게 다룰지는 정하지 않고 남겼다. 상세는 아래 TTJ021 체크박스,
+`functional-spec.md` F-O3 "구현 정정" 절.
+
+**LLM 실사용 첫 사례이자 알게 된 것**: TTJ020이 `shared/llm/` 완성(2026-08-18) 이후
+도메인 코드에서 `get_llm_client().generate()`를 실제로 호출하는 첫 지점이다(TTJ019는
+LLM을 쓰지 않는 순수 계산). `LLM_PROVIDER=gemini`(실키)로 여러 차례 호출해 본 결과
+**최소 1건은 완전히 성공**했다(춘천 무장애 — `status="ok"`, `stop_reason="complete"`,
+`pitch`가 남이섬·소양강댐·구곡폭포를 언급하는 정상 문장, `used_place_names`가 그 셋과
+정확히 일치하고 `dropped_place_names=[]`) — 프롬프트 조립부터 스키마 강제·파싱·근거
+필터링까지 파이프라인 전체가 실키로도 의도대로 동작함을 확인했다. 나머지 다수 호출은
+`status="llm_failed"`로 끝났는데, 원인은 뭉뚱그려 "네트워크 불안정"이 아니라 `--region`
+상세 로그로 셋을 구체적으로 확인했다: ① `stop_reason="max_tokens"` 1건(`THEME_PITCH_
+MAX_OUTPUT_TOKENS`=400이 구조화 출력엔 간혹 빠듯했을 가능성), ② 무료 티어 `429 quota
+exceeded`(분당 20건 한도) 다수, ③ `401 인증 자격 누락` 1건. **②가 이렇게 많이 뜬 건
+이 모듈 설계 문제가 아니라 이번 세션 운영상 우연이었다** — 절전으로 끊긴 이전 시도의
+좀비 프로세스 2개가 같은 API 키로 이 실행과 동시에 계속 호출하고 있었던 게 원인으로
+보인다(무료 티어 분당 한도를 여러 프로세스가 나눠 쓰면 정상 순차 호출로도 쉽게 소진).
+애초에 걱정했던 "타임아웃 없는 무한 대기"(`gemini_provider.py`가 `genai.Client` 호출에
+타임아웃을 안 걸어 둔 것 — 좀비 프로세스 자체가 그 증거)도 사실이지만, 실패 대부분의
+직접 원인은 429였다. **이번 세션에서는 고치지 않았다** — `shared/llm/`은 여러 도메인이
+같이 쓰는 공용 모듈이라 여기서 임의로 바꾸면 영향 범위가 이 작업(TTJ020) 밖으로 번진다. 다음에
+LLM을 실사용하는 세션(TTJ037 상품 후보 생성 등)이 실키로 넘어갈 때 먼저 마주칠
+문제이니 그때 ① `gemini_provider.py`에 명시적 타임아웃 추가, ② `THEME_PITCH_MAX_
+OUTPUT_TOKENS` 상향(예: 800) 검토, ③ 동시에 같은 키로 여러 프로세스를 돌리지 않는
+운영 규칙을 함께 검토할 것.
+
 TTJ018(2026-08-24)에서 실측한 결과 min-max 정규화를 지역별 반복 호출에 얹는 구조는
 예견대로 그대로 맞았지만, min-max 자체의 붕괴가 비교 화면(S3)에서 **더 구체적으로**
 재현됐다 — 아래 TTJ018 체크박스 참고. 그 근거로 **2026-08-27 세션이
 `functional-spec.md` 10장 미확정 #1을 백분위 순위(percentile rank)로 확정하고
 `app/metrics/derive.py`·`derive_metrics.py`·`app/trends/service.py` 세 파일을 전부
 고쳐 구현·재계산·재검증까지 마쳤다** — 상세는 아래 "정규화 방식 확정" 절.
-TTJ020~023·TTJ025는 TTJ019 이후 순서 그대로 유효.
 
 ✅ **정규화 방식 확정 (2026-08-27) — min-max → 백분위 순위, `functional-spec.md` 10장
 미확정 #1 해결.** TTJ018까지 쌓인 실측 근거(아래 문단들 참고: `demand_score` 중앙값이
@@ -696,13 +749,137 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
       - 전국 분포(`_national_range()`)는 **매 요청마다 SQL로 재계산**한다(캐시 없음) — `metric_snapshot`이
         지역당 4종 × 269개뿐이라 윈도우함수 쿼리 4개가 요청당 수십 ms 수준(실측 체감상 무시 가능). 지표·지역
         수가 지금보다 훨씬 커지면 재검토 대상.
-- [ ] **TTJ019 · 기회 시그널 산출** — 임계치·가중치는 설정값으로. 완료 기준: **같은 입력에는 항상 같은 점수와 설명**(재현성)
-      **착수 전제 조건 완료(2026-08-27)**: F-O1 가중합산이 쓸 `demand_score`·`diversity_gap`의
-      정규화 방식(min-max → 백분위 순위)이 확정·구현·재계산까지 끝났다 — 위 "정규화 방식
-      확정" 절, `functional-spec.md` F-D4 "정정 4"·10장 "확정된 항목" 참고. TTJ019는 이
-      결정을 다시 고민할 필요 없이 `METRIC_SNAPSHOT`의 재계산된 값을 그대로 가중합산하면 된다.
-- [ ] **TTJ020 · 상품 테마 후보 추론** — LLM에는 검색된 테마 근거만 전달. 완료 기준: 모든 테마에 근거 장소가 1곳 이상
-- [ ] **TTJ021 · 방문 분산 기회 감지** — `PLACE_RELATION` 활용. 완료 기준: 분산 제안에 중심·연관 관계 표시
+- [x] **TTJ019 · 기회 시그널 산출** (2026-08-27) — 임계치·가중치는 설정값으로. 완료 기준: **같은 입력에는 항상 같은 점수와 설명**(재현성) ✅
+      **구현**: `app/opportunities/scoring.py`(F-O1 점수식 — DB 비의존 순수 함수) +
+      `app/opportunities/service.py`(`MetricSnapshot` 조회 → `scoring.py` 호출). 가중치·임계치는
+      전부 `app/config.py`(`OPPORTUNITY_WEIGHT_VISITOR`/`_DEMAND`/`_DIVERSITY`/`_CONCENTRATION`,
+      `OPPORTUNITY_SCORE_THRESHOLD`) — 하드코딩 없음. `norm()`은 `app/metrics/derive.py::
+      percentile_rank()`를 그대로 재사용(TTJ018 비교 화면과 같은 정규화, F-D4 원칙 유지) —
+      이 재사용을 위해 `trends/service.py`의 `_latest_snapshot()`·`_national_values()`를
+      `app/metrics/service.py::latest_snapshot()`·`national_values()`로 옮기고 `trends/`가
+      그걸 가져다 쓰게 리팩터링했다(trends·opportunities 공용화, 동작은 변경 없음 — 리팩터링
+      후 `/api/trends`·`/api/trends/compare` 재검증 완료).
+
+      **결정 1 — `concentration_risk`는 조건부 제외.** TTJ018이 예고한 대로 이번에 결정했다:
+      계산 가능하면(전국 표본 ≥2) 가중합에 포함, 아니면 그 성분만 빼고 나머지 가중치를
+      1.0으로 재정규화한다(`derive.demand_score()`의 하위 그룹 재정규화와 같은 패턴) —
+      "그대로 반영"(0으로 위장)도 "완전 제외"(A3 수집 범위가 넓어져도 코드를 다시 고쳐야
+      함)도 아닌 자기 치유형 선택. **필수 3개(`visitor_change_rate`·`demand_score`·
+      `diversity_gap`)에는 적용 안 함** — 결측이면 점수 자체를 만들지 않는다(F-O1 원문
+      "0점 처리 아님"). 상세 근거는 `app/opportunities/scoring.py` 모듈 docstring.
+
+      **결정 2 — "결측" 판정은 `fetch_failed` 문자열이 아니라 `status != "ok"` 전체.**
+      F-O1 원문의 "`fetch_failed`면 카드를 만들지 않는다"는 실측 결과 이 네 파생지표
+      계층에서 **결코 관측되지 않는 조건**이었다(`fetch_failed`는 원본 수집 실패에만
+      나오고, 파생 계산은 `no_data`/`unavailable`로만 남는다) — `no_data`·`unavailable`·
+      `fetch_failed` 셋 다 "결측"으로 묶어 처리(`metrics/service.py::to_api_metric()`이
+      이미 세운 원칙과 동일).
+
+      **실측 검증(로컬 DB `tteuljido_pgdata`, `scripts/opportunity_score_smoke.py`, 전국
+      269개 지역)**: 재현성(전 지역 점수 2회 계산 완전 일치) ✅, 임계치 경계값(59/60/61 →
+      False/True/True, `>=` 정확 동작) ✅. **`concentration_risk`는 269곳 전부에서 제외됨**
+      (전국 표본 1곳 — TTJ018 예측 재현). 춘천은 `concentration_risk` 자체는 `ok`(값
+      1.5657)인데도 제외됐다 — "지표 결측"이 아니라 "전국 표본 부족"이 사유로 구분되어
+      기록됨(`score_inputs.excluded`). 269곳 중 **248곳 `ok` / 21곳 `no_data`**(대부분
+      인천 재획정 등 TTJ014가 이미 기록한 구조적 결측), **74곳이 임계치(60) 이상**. 최고점
+      태안군(`44825`, 84.43). 상세는 `functional-spec.md` F-O1 "구현 정정" 절.
+- [x] **TTJ020 · 상품 테마 후보 추론** (2026-08-27) — LLM에는 검색된 테마 근거만 전달. 완료 기준: 모든 테마에 근거 장소가 1곳 이상 ✅
+      **구현**: `app/opportunities/themes.py`(F-O2 순수 함수 + LLM 프롬프트 조립, DB 비의존) +
+      `app/opportunities/service.py`(TTJ020 확장분 — `PLACE_THEME` 집계·근거 조회·LLM 호출을 감쌈).
+      1~3단계(집계·최소장소수 필터·상위 3개 선정)는 이미 저장된 `theme_fit:{테마}` 스냅샷(TTJ015)을
+      정렬하는 결정적 로직이라 새로 판단할 게 없었다 — 새로 짠 건 4단계(LLM 근거 전달·검증)뿐.
+      `THEME_MIN_PLACES`(3)·`THEME_CANDIDATE_LIMIT`(3, 신설)·`THEME_EVIDENCE_LIMIT`(15, 신설,
+      프롬프트에 넣을 테마당 근거 상한)는 전부 `config.py` — 하드코딩 없음.
+
+      **지역 게이팅**: `metrics/service.py::is_place_collected()`를 그대로 재사용 —
+      `api-contract.md`가 이미 "테마 화면은 PLACE 수집 대상(춘천·곡성)으로 제한"이라고
+      명시해 둔 정책(TTJ014)을 새로 정하지 않고 그대로 따랐다. `PLACE` 미수집 지역은
+      `theme_fit`이 항상 `unavailable`이라 순위를 매길 수 없다.
+
+      **LLM 근거 검증**: `usedPlaceNames`의 JSON Schema를 `enum: [evidence 이름 목록]`으로
+      만들어 **스키마 자체가 evidence 밖 이름을 낼 수 없게** 구조적으로 막았다 — 자유
+      문자열을 받은 뒤 사후 검증하는 것보다 강한 방어다. `parse_theme_pitch_result()`의
+      후처리 필터(evidence 밖 이름 제거)는 그 위에 얹는 방어 한 겹(느슨한 스키마 해석·
+      폴백 경로 대비). **한계**: `pitch` 자유 텍스트 문장 안에 근거 밖 장소명이 섞이는
+      것은 이 방어선 밖 — 문장 단위 전수 대조(F-Q1)는 TTJ058 몫이라 새로 만들지 않았다.
+
+      **재현성 경계**: TTJ019(F-O1)의 "같은 입력엔 항상 같은 점수"와 달리, 이 도메인은
+      결정적 부분(테마·순위·근거 장소 목록, `select_theme_candidates()`)과 비결정 부분
+      (`pitch` LLM 텍스트)이 분리돼 있다 — **완료 기준("근거 장소 1곳 이상")은 전자만으로
+      이미 충족**되고 LLM 성패와 무관하다(`themes.py` 모듈 docstring "결정 5"). 이 경계
+      구분 자체가 재현성 요구를 결정적 계산에만 거는 TTJ019 전례를 따른 것.
+
+      **실측 검증**(로컬 DB `tteuljido_pgdata`, `scripts/theme_candidate_smoke.py`,
+      `PLACE` 수집 대상 2곳): 완료 기준 충족 확인(춘천 3후보·곡성 2후보, 전부 근거
+      ≥1곳 — 실제로는 `THEME_MIN_PLACES` 이상), 지역 게이팅 확인(종로구 `11110`
+      gated=True), 결정적 부분 재현성 확인(두 지역 모두 두 번 계산 결과 완전 일치).
+      **곡성은 반려동물·웰니스·걷기 3개 테마가 `PLACE_THEME`에 행 자체가 0건**이라
+      애초에 계산 대상이 되지 못함을 이번에 처음 확인(걷기 0건만 기존 문서에 있었음,
+      `test-plan.md` 9-3장) — 곡성 F-O2 후보는 구조적으로 최대 2개까지만 나온다.
+      춘천 웰니스는 검증 장소 3곳(`THEME_MIN_PLACES` 경계값과 정확히 같음)으로 후보
+      자격은 얻지만 `theme_fit=0.0089`(최하위)라 상위 3개 밖으로 밀림 — "탈락"과
+      "애초에 대상 아님"이 다른 사유로 구분됨을 확인.
+
+      **LLM 호출**: mock 프로바이더로 근거 필터링 로직 결정적 검증 완료(3개 테마 전부
+      `status="ok"`, `dropped_place_names=[]` — `enum` 스키마 제약 예측 그대로). 실키
+      (`LLM_PROVIDER=gemini`)로도 여러 차례 호출했고 **최소 1건은 완전히 성공**했다
+      (춘천 무장애 — `status="ok"`, `stop_reason="complete"`, `pitch`="춘천시는 남이섬,
+      소양강댐, 구곡폭포 등 다양한 자연 및 관광 자원을 보유하고 있어 무장애 여행
+      코스로 연계하기에 적합합니다...", `used_place_names=["남이섬","소양강댐",
+      "구곡폭포"]` — 전부 evidence 목록에 실제로 있는 이름, `dropped_place_names=[]`)
+      — 프롬프트 조립→스키마 강제→파싱→근거 필터링 파이프라인 전체가 실키로도 의도한
+      대로 동작함을 실증했다. 나머지 다수 호출은 `status="llm_failed"`로 끝났는데,
+      `--region` 상세 로그로 원인을 셋으로 구체화했다: ① `stop_reason="max_tokens"`
+      1건(`THEME_PITCH_MAX_OUTPUT_TOKENS`=400이 부족했을 가능성), ② 무료 티어 `429
+      quota exceeded`(분당 20건 한도) 다수, ③ `401` 인증 오류 1건. **②가 유독 많이 뜬
+      건 이 모듈 설계 문제가 아니라 이번 세션 운영상 우연**이었다 — 절전으로 끊긴 이전
+      시도의 좀비 프로세스 2개가 같은 API 키로 이 실행과 동시에 계속 호출하고 있었던
+      게 원인으로 보인다(무료 티어 분당 한도를 여러 프로세스가 나눠 쓰면 정상 순차
+      호출로도 쉽게 소진). `parse_theme_pitch_result()`는 설계한 대로 `stop_reason !=
+      "complete"`를 전부 `status="llm_failed"`로 정확히 분류했다 — 성공·실패 모두 이
+      모듈이 의도대로 동작한 결과다. TTJ020이 `shared/llm/`(2026-08-18 완성)을 도메인
+      코드에서 실사용하는 첫 사례이고,
+      `gemini_provider.py`에 명시적 타임아웃이 없다는 것도 이번에 처음 드러났다(좀비
+      프로세스가 무기한 대기했던 게 그 증거, TTJ019는 LLM을 안 써서 안 겪음) — 이
+      세션에서는 고치지 않았다(공용 모듈 영향 범위가 이 작업 밖으로 번짐). 다음에
+      LLM을 실사용하는 세션(TTJ037 등)이 실키로 넘어갈 때 ① `gemini_provider.py`
+      타임아웃 추가, ② `THEME_PITCH_MAX_OUTPUT_TOKENS` 상향(예: 800), ③ 동시에 같은
+      키로 여러 프로세스를 돌리지 않는 운영 규칙을 함께 검토할 것.
+      상세는 `functional-spec.md` F-O2 "구현 정정" 절, `scripts/theme_candidate_smoke.py`.
+- [x] **TTJ021 · 방문 분산 기회 감지** — `PLACE_RELATION` 활용. 완료 기준: 분산 제안에 중심·연관 관계 표시.
+      **완료 2026-08-27.** `app/opportunities/distribution.py`(순수, F-O3 1~3단계 선정)·
+      `service.py::get_dispersion_opportunities()`(1지역 조회). LLM 미사용(F-O3는 전부
+      정렬·필터, 자유 텍스트 생성이 없음). 실측(로컬 DB, 춘천·곡성, `scripts/
+      dispersion_opportunity_smoke.py`): 재현성·게이팅 확인 — 춘천(`concentration_risk
+      =1.5657 ≥ 1.3`) 통과, 곡성(`concentration_risk` no_data) `gated=True`. 춘천은
+      `PLACE_HUB`∩`PLACE_RELATION` 중심 25곳 전부가 분산 후보(중심·연관 장소명·rank·
+      관계유형)를 1건 이상 반환, 완료 기준(중심·연관 관계 표시) 충족.
+      - ⚠️ **F-O3 원문 1·3단계는 장소 단위 집중률을 전제하지만 우리 데이터엔 없다** —
+        `concentration_risk`는 지역 단위로만 저장되고(TTJ008), A3 원본조차 관광지
+        식별자가 이름뿐이라 A4·A5(Tmap 코드)와 조인할 방법이 없다. **1단계는 지역
+        단위 절대값 게이팅**(`concentration_risk >= 1.3`, 백분위 아님 — F-O1이 겪은
+        "전국 표본 부족" 문제가 애초에 없다)으로, **3단계 "median 이하"는 "연관 장소가
+        `PLACE_HUB`에 이미 올라 있지 않음"**(대체 신호, 완전한 대체 아님)으로 바꿨다.
+        상세 근거·한계는 `functional-spec.md` F-O3 "구현 정정" 절.
+      - ⚠️ **"중심 관광지"는 `PLACE_HUB`가 아니라 `PLACE_RELATION.center`로 잡았다** —
+        완료 기준이 "`PLACE_RELATION` 활용"이라고 명시했고, `PLACE_HUB`만 쓰면 TTJ009가
+        이미 잡아 둔 함정(곡성군 `PLACE_HUB` 0건)이 재현된다. `PLACE_HUB`가 있으면
+        교집합으로 좁히고(춘천 25곳), 0건인 지역만 `PLACE_RELATION` 전체로 폴백한다.
+      - ✅ **`hub_tats_cd`(A4)와 `center_tats_cd`(A5)는 명칭 매칭이 필요 없다** — 실측
+        (로컬 DB 직접 JOIN)으로 확인, 같은 Tmap POI 코드 공간이라 원본 코드로 바로
+        교집합(춘천 25곳, `data-model.md` 기존 값과 일치) — A1↔A4/A5의 25% 매칭 상한이
+        여기엔 적용 안 됨. **`place_id`(A1) 매칭 여부는 이 기능을 막지 않는다** — 관계
+        자체가 A5 원본 필드(`center_tats_cd`·`related_tats_cd`·이름)만으로 성립한다.
+      - ⚠️ **부수 발견: 연관 장소 "카페감자밭"이 춘천 25개 중심 중 20곳의 후보에
+        공통 등장한다**(`PLACE_HUB`엔 없어 대체 신호로 걸러지지 않음) — "median 이하"
+        대체 신호의 한계가 실측으로 드러난 사례. 카드 생성(TTJ022)이 여러 중심에 반복
+        등장하는 연관 장소를 어떻게 다룰지는 정하지 않고 다음 세션에 남김.
+      - ⚠️ **`PLACE_HUB.base_ym`이 아직 전 지역 `202607` 한 달치뿐**이라(TTJ009 이후
+        재수집 없음) 그 스키마 주석에 적혀 있던 "순위 변동이 TTJ021 입력"은 이번엔 쓸
+        수 없었다 — 2개월치가 쌓이면(TTJ016 월간 스케줄) 재검토 가능.
+      - `GET /api/opportunities` 미노출은 TTJ019·020과 동일(TTJ023 몫). **F-O3는 지역
+        단위로만 게이팅되고 TTJ019의 `compute_all_scores()` 같은 "전 지역 일괄" 진입점이
+        아직 없다** — 필요해지면 TTJ022가 같은 패턴으로 추가.
 - [ ] **TTJ022 · 기회 카드 생성** — `OPPORTUNITY_CARD`, `OPPORTUNITY_PLACE`. 카드 설명이 근거 데이터 범위를 벗어나지 않을 것
 - [ ] **TTJ023 · 기회 카드 목록 및 필터** — `GET /api/opportunities`. 필터 초기화·정렬 제공
 - [ ] **TTJ025 · 신규 기회 알림** — `NOTIFICATION`. 같은 조건의 중복 알림 방지, 읽음 처리

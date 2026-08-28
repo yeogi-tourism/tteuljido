@@ -206,6 +206,24 @@
 
 ### GET `/api/opportunities?regionCode=&theme=&format=&minScore=&unreadOnly=`
 기회 카드 목록/필터. TTJ019~023.
+
+> **⚠️ 이 엔드포인트는 아직 없다 [2026-08-27]** — `app/opportunities/router.py`는 여전히 빈 파일이다
+> (`main.py`에도 등록되지 않았다). TTJ019·TTJ020·TTJ021(2026-08-27)이 완료한 것은 F-O1 점수 산출
+> 로직(`app/opportunities/scoring.py`·`service.py`), F-O2 테마 후보 추론 로직(`app/opportunities/
+> themes.py`·`service.py`), F-O3 방문 분산 후보 로직(`app/opportunities/distribution.py`·
+> `service.py`)뿐이고, `OPPORTUNITY_CARD` 테이블도 아직 없다(TTJ022 몫). 지금 검증 가능한 건
+> `scripts/opportunity_score_smoke.py`(F-O1 재현성·경계값)·`scripts/theme_candidate_smoke.py`
+> (F-O2 완료기준·게이팅·재현성)·`scripts/dispersion_opportunity_smoke.py`(F-O3 재현성·게이팅·완료기준
+> "중심·연관 관계 표시")로 돌리는 계산 자체뿐이다. 아래 응답 예시는 TTJ022·023이 구현할
+> 최종 형태 — 그대로 유효하다. **테마 후보(F-O2)·분산 후보(F-O3)가 이 카드 응답에 어떤 모양으로
+> 들어갈지는 TTJ022가 정한다** — `app/opportunities/themes.py::ThemeCandidateResult`·
+> `app/opportunities/distribution.py::DispersionHub`를 그대로 노출할지, 카드 필드 일부로
+> 흡수할지 아직 결정된 바 없다. **F-O3는 지역 단위로만 게이팅된다**(`get_dispersion_opportunities()`
+> 가 `ldongCode` 1개 조회) — `regionCode` 파라미터 없이 이 카드 목록 전체를 만들려면 TTJ022가
+> 전 지역을 반복 호출해야 한다(TTJ019의 `compute_all_scores()`와 달리 TTJ021엔 아직 "전 지역
+> 일괄" 진입점이 없다 — 필요해지면 TTJ022가 같은 패턴으로 추가).
+
+
 `unreadOnly=true`면 미읽음 카드만 — 홈(S1) 알림 영역이 이걸 쓴다. 별도 알림 엔드포인트를 만들지 않는 이유: 알림 = 미읽음 기회 카드이므로 리소스가 같다 (TTJ025).
 
 응답:

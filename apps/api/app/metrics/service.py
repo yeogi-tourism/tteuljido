@@ -24,12 +24,25 @@ TTJ006~008·TTJ015가 정확히 구분해서 채워 준다 — 이 모듈이 새
 
 값이 없는 행(`status != ok`)은 애초에 "최신성"을 말할 대상이 아니라서 전부 `None`이다
 — "이용불가인데 신선도만 fresh"처럼 모순된 조합이 나오지 않게 한다.
+
+## 지역별 최신 스냅샷 · 전국 분포 조회 (2026-08-27, TTJ019 착수 시 이 모듈로 이동)
+
+`latest_snapshot()`·`national_values()`는 원래 `app/trends/service.py`(TTJ017·18)에
+`_latest_snapshot()`·`_national_values()`로 있었다. TTJ019(`app/opportunities/`)가
+똑같은 조회(지역의 지표별 최신값, 지표별 전국 분포)를 그대로 필요로 해서 여기로
+옮겼다 — "화면마다 다른 정규화를 쓰면 안 된다"는 원칙(`app/metrics/derive.py`)이
+정규화 공식(`percentile_rank`)뿐 아니라 **그 공식에 넣는 입력을 만드는 조회 자체**에도
+적용된다고 봤다. `trends/service.py`는 이제 이 함수들을 import 해서 쓴다.
 """
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import date
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.metrics.models import MetricSnapshot
@@ -119,6 +132,62 @@ def to_api_metric(snapshot: MetricSnapshot | None, *, today: date | None = None)
         freshnessScore=freshness.freshnessScore,
     )
     return base
+
+
+def latest_snapshot(db: Session, region_id: uuid.UUID, metric_type: str) -> MetricSnapshot | None:
+    """지역 1곳의 `metric_type` 최신 스냅샷 — `base_date` 내림차순 1건.
+
+    "최신"의 기준은 `base_date`(계산이 언제 일어났는가)다, `target_date`가 아니다.
+    `concentration_risk`처럼 예측형 지표는 `target_date`가 예측창 마지막 날(미래)이고
+    매일 재계산될 때마다 `base_date`·`target_date`가 함께 밀린다(F-D4) — 실측(TTJ017):
+    춘천에 `base_date=2026-08-18`과 `2026-08-24` 두 행이 같은 `target_date=2026-09-13`로
+    남아 있었다. `target_date` 정렬만 쓰면 어느 행이 뽑힐지 순서가 보장되지 않는다.
+    """
+    return db.scalar(
+        select(MetricSnapshot)
+        .where(MetricSnapshot.region_id == region_id, MetricSnapshot.metric_type == metric_type)
+        .order_by(MetricSnapshot.base_date.desc(), MetricSnapshot.target_date.desc())
+        .limit(1)
+    )
+
+
+def national_values(db: Session, metric_type: str) -> list[float]:
+    """`metric_type`의 **전국** 최신값(지역별 1개, `status == "ok"`) 리스트 — 백분위 모집단.
+
+    `derive.percentile_rank()`에 그대로 넘기는 모집단이다. "최신"의 기준은
+    `latest_snapshot()`과 동일하게 지역별 `base_date` 내림차순 1건 — 그 최신 행이
+    `ok`가 아니면(결측) 그 지역은 전국 분포에서 빠진다(값이 없으니 순위 계산에 넣을
+    수 없다).
+
+    돌려주는 리스트엔 **호출한 지역 자신의 최신값도 포함된다** — 별도로 빼지 않는다.
+    이 쿼리가 원래 전 지역을 대상으로 하므로 자연히 포함되고, `percentile_rank()`는
+    "자기 자신을 포함한 모집단 안에서의 등수"를 전제로 한다.
+
+    실측(2026-08-24, TTJ018): `demand_score`·`diversity_gap` 표본 256개(전국),
+    `concentration_risk` 표본 **1개**(A3가 `COLLECT_TARGET_REGIONS` 대상만 수집해서다
+    — TTJ008). 표본이 2개 미만이면 `percentile_rank()`가 `None`을 반환한다.
+    """
+    latest = (
+        select(
+            MetricSnapshot.region_id,
+            MetricSnapshot.value,
+            MetricSnapshot.status,
+            func.row_number()
+            .over(
+                partition_by=MetricSnapshot.region_id,
+                order_by=(MetricSnapshot.base_date.desc(), MetricSnapshot.target_date.desc()),
+            )
+            .label("rn"),
+        )
+        .where(MetricSnapshot.metric_type == metric_type)
+        .subquery()
+    )
+    rows = db.execute(
+        select(latest.c.value)
+        .select_from(latest)
+        .where(latest.c.rn == 1, latest.c.status == "ok")
+    ).scalars().all()
+    return [float(v) for v in rows if v is not None]
 
 
 def is_place_collected(ldong_code: str) -> bool:

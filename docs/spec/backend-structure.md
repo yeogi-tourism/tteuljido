@@ -37,7 +37,9 @@ apps/api/
 │   │   ├── backfill_legacy_visitor.py  # 옛 코드 A2 로그 재반영 — 공공API 재호출 없음 (TTJ014)
 │   │   ├── derive.py              # F-D4 계산식 5종 — DB 를 모르는 순수 함수 + formula 문자열
 │   │   ├── derive_metrics.py      # 파생지표 배치 (공공API 를 부르지 않는 유일한 배치)
-│   │   └── service.py             # MetricSnapshot → API 응답 정규화 + 최신성 점수 (TTJ014)
+│   │   └── service.py             # MetricSnapshot → API 응답 정규화 + 최신성 점수 (TTJ014).
+│   │                               # + latest_snapshot()·national_values() (2026-08-27 TTJ019 착수 시
+│   │                               #   trends/service.py 에서 이동 — trends·opportunities 공용 조회)
 │   │
 │   ├── places/                    # 팀원1 — 장소 수집·전처리 (TTJ009~011,013)
 │   │   ├── models.py              # PLACE, PLACE_HUB, PLACE_RELATION, PLACE_THEME, PLACE_MEDIA, PLACE_MATCH_LOG
@@ -53,15 +55,21 @@ apps/api/
 │   │   └── collect.py             # `python -m app.jobs.collect` — cron 03:00 진입점.
 │   │                               # 6개 수집기 + derive_metrics 를 주기별로 순서대로 호출
 │   │
-│   ├── trends/                    # 팀원1 — 대시보드/비교지역 (TTJ017 완료 2026-08-24, TTJ018 미착수)
+│   ├── trends/                    # 팀원1 — 대시보드/비교지역 (TTJ017·18 완료 2026-08-24)
 │   │   ├── router.py              # GET /api/trends?regionCode=
 │   │   ├── service.py             # metrics/service.py::to_api_metric() 재사용, base_date 내림차순으로 "최신" 선택
 │   │   └── schema.py
 │   │
 │   ├── opportunities/             # 팀원1 — 기회시그널/기회카드/알림 (TTJ019~025)
-│   │   ├── router.py
-│   │   ├── service.py
-│   │   └── schema.py
+│   │   ├── scoring.py             # F-O1 점수식 — DB 를 모르는 순수 함수 (TTJ019, 2026-08-27)
+│   │   ├── themes.py              # F-O2 테마 후보 선정(순수) + LLM 프롬프트 조립·근거 검증 (TTJ020, 2026-08-27)
+│   │   ├── distribution.py        # F-O3 방문 분산 후보 선정 — DB 를 모르는 순수 함수, LLM 미사용 (TTJ021, 2026-08-27)
+│   │   ├── service.py             # MetricSnapshot 조회→scoring.py(TTJ019) + PLACE_THEME 집계→
+│   │   │                          # themes.py→LLM 호출(TTJ020) + PLACE_HUB·PLACE_RELATION 조회→
+│   │   │                          # distribution.py(TTJ021). OPPORTUNITY_CARD 저장은 아직
+│   │   │                          # 없음(TTJ022 몫) — 이 모듈은 계산만 해서 돌려준다
+│   │   ├── router.py              # 빈 파일 — GET /api/opportunities 는 TTJ023
+│   │   └── schema.py              # 빈 파일 — TTJ023
 │   │
 │   ├── proposals/                 # 팀원2 — 자연어파싱/조건구조화/3안생성/코스편집 (TTJ034~049)
 │   │   ├── router.py
@@ -97,19 +105,22 @@ apps/api/
 ├── migrations/                    # Alembic. 컨테이너 기동 시 `alembic upgrade head`
 ├── scripts/                       # 수동 실행 확인용 (배치 아님)
 │   ├── tour_api_smoke.py          # 공공API 연동 점검
-│   └── llm_smoke.py               # LLM 프로바이더 점검
+│   ├── llm_smoke.py               # LLM 프로바이더 점검
+│   ├── opportunity_score_smoke.py # F-O1 점수 재현성·경계값·분포 실측 검증 (TTJ019, 2026-08-27)
+│   └── theme_candidate_smoke.py   # F-O2 완료기준·게이팅·재현성·LLM 근거검증 실측 (TTJ020, 2026-08-27)
 ├── .env.example
 ├── .python-version                # 3.14 — Dockerfile·실행과 항상 같이 바꾼다
 ├── Dockerfile
 └── requirements.txt
 ```
 
-> **빈 파일이 많다 [2026-08-24 갱신].** 위 트리는 **폴더 소유권 설계**를 보여주는 것이고 구현 상태와는 다르다.
-> 지금 내용이 있는 것은 `auth/` · `regions/` · `metrics/` · `places/` · `jobs/` · **`trends/`**(TTJ017, 2026-08-24) ·
-> `shared/`(`rag/evidence.py`·`schema.py` 포함)까지고,
-> **`opportunities/` · `proposals/` · `documents/`의 4개 파일(각 `router.py`·`service.py`·`schema.py` 중 이미
-> 채워진 `trends/`를 뺀 나머지)과 `rag/`의 `chunking`·`embedding`·`search`·`rerank`는 0바이트다.** 파일을 미리
-> 만들어 둔 것은 담당 경계를 먼저 못박기 위해서지 구현됐다는 뜻이 아니다.
+> **빈 파일이 많다 [2026-08-27 갱신].** 위 트리는 **폴더 소유권 설계**를 보여주는 것이고 구현 상태와는 다르다.
+> 지금 내용이 있는 것은 `auth/` · `regions/` · `metrics/` · `places/` · `jobs/` · `trends/`(TTJ017·18) ·
+> **`opportunities/scoring.py`·`themes.py`·`distribution.py`·`service.py`**(TTJ019·020·021, 2026-08-27) ·
+> `shared/`(`rag/evidence.py`·`schema.py` 포함)까지고, **`opportunities/router.py`·`schema.py`
+> (TTJ023 몫) · `proposals/` · `documents/` 전 파일과
+> `rag/`의 `chunking`·`embedding`·`search`·`rerank`는 여전히 0바이트다.** 파일을 미리 만들어 둔 것은 담당
+> 경계를 먼저 못박기 위해서지 구현됐다는 뜻이 아니다.
 > 진행 상태의 원본은 `checklist-team1.md` 0장 · `checklist-team2.md` 0장.
 
 ## 설계 이유

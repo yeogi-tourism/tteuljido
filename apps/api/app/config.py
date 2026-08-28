@@ -93,6 +93,64 @@ class Settings(BaseSettings):
     LLM_DAILY_CALL_BUDGET: int = 300  # deployment-spec.md 374행
     LLM_RETRY_MAX: int = 2
 
+    # ---- 기회 시그널 (TTJ019, F-O1) ----
+    # score = Σ weight_i × percentile(metric_i) → 0~100 (`app/opportunities/scoring.py`).
+    # 4개 가중치 합은 1.0 이어야 정상 범위(0~100)가 나온다 — F-O1 초기값 그대로.
+    # `concentration_risk` 는 계산 불가(전국 표본 2곳 미만)일 때만 제외되고 나머지
+    # 셋으로 자동 재정규화된다(`scoring.py` 모듈 docstring "결정 1") — 즉 이 넷의 합이
+    # 항상 1.0 일 필요는 없지만, 초기값은 F-O1 원문(0.30/0.30/0.25/0.15)을 그대로 쓴다.
+    OPPORTUNITY_WEIGHT_VISITOR: float = 0.30
+    OPPORTUNITY_WEIGHT_DEMAND: float = 0.30
+    OPPORTUNITY_WEIGHT_DIVERSITY: float = 0.25
+    OPPORTUNITY_WEIGHT_CONCENTRATION: float = 0.15
+
+    # F-O1 카드 생성 임계치. TTJ019 는 점수만 산출하고(카드 생성은 TTJ022), 여기서는
+    # 산출 결과에 `aboveThreshold` 로만 반영한다.
+    OPPORTUNITY_SCORE_THRESHOLD: float = 60.0
+
+    @property
+    def opportunity_weights(self) -> dict[str, float]:
+        """`metric_type`(`MetricSnapshot.metric_type` 문자열 그대로) → 가중치.
+
+        `app.metrics.derive` 의 `MT_*` 상수를 import 하지 않고 리터럴 문자열을 쓴다 —
+        `config.py` 는 앱에서 가장 먼저·가장 널리 import 되는 모듈이라 도메인 모듈에
+        의존을 걸지 않는 게 원칙이다(순환 import 방지). 이 문자열은 `data-model.md`
+        `METRIC_SNAPSHOT.metric_type` 값과 `derive.py` 의 `MT_*` 상수 값 그 자체라
+        임의로 바뀌지 않는다.
+        """
+        return {
+            "visitor_change_rate": self.OPPORTUNITY_WEIGHT_VISITOR,
+            "demand_score": self.OPPORTUNITY_WEIGHT_DEMAND,
+            "diversity_gap": self.OPPORTUNITY_WEIGHT_DIVERSITY,
+            "concentration_risk": self.OPPORTUNITY_WEIGHT_CONCENTRATION,
+        }
+
+    # ---- 테마 후보 추론 (TTJ020, F-O2) ----
+    # F-O2 2단계 — 근거 장소가 이 수 미만인 테마는 애초에 후보에서 뺀다("근거 1곳짜리
+    # 테마로 상품 못 만듦"). `functional-spec.md` 9장 설정값 표에 이미 `3`으로 문서화돼
+    # 있었다(TTJ015 이전 세션이 먼저 적어 둠) — 이 커밋에서 실제 코드값으로 옮긴다.
+    THEME_MIN_PLACES: int = 3
+
+    # F-O2 3단계 — `theme_fit` 내림차순 상위 몇 개를 후보로 낼지. 원문이 "상위 3개"라고
+    # 수치를 명시해서 설정값으로 뺐다(9장 원칙 — 코드에 매직넘버 금지).
+    THEME_CANDIDATE_LIMIT: int = 3
+
+    # 후보 테마 1개당 LLM 프롬프트에 넣을 근거 장소 수 상한. 테마당 검증 장소가
+    # 수십~수백 건(A7 캠핑 등)까지 있어 전량을 넣으면 프롬프트가 불필요하게 커진다 —
+    # `EVIDENCE_TOKEN_BUDGET`(prompt-spec.md PRM-02, 8000토큰) 과 같은 취지의 상한이다.
+    THEME_EVIDENCE_LIMIT: int = 15
+
+    # ---- 방문 분산 기회 (TTJ021, F-O3) ----
+    # F-O3 1단계 임계치. `functional-spec.md` 9장에 이미 `1.3`으로 문서화돼 있었으나
+    # (F-D4·F-O3 공용) 코드로 옮긴 건 TTJ021이 처음이다 — F-O1은 이 지표를 백분위로
+    # 재정규화해서 쓰지 절대값 임계치로 쓰지 않는다(`opportunities/scoring.py`).
+    CONCENTRATION_RISK_THRESHOLD: float = 1.3
+
+    # F-O3 2~3단계 — 중심 관광지 1곳당 분산 후보로 노출할 연관 장소 수 상한. 중심 하나당
+    # 관계가 최대 35개(춘천 실측 평균)까지 있어 전부 노출하면 카드가 장황해진다.
+    # `THEME_EVIDENCE_LIMIT`과 달리 LLM 프롬프트가 아니라 화면 노출 상한이라 더 작게 잡았다.
+    DISPERSION_CANDIDATES_PER_HUB: int = 5
+
     # ---- 수집 작업 스케줄링 (TTJ016, `app/jobs/collect.py`) ----
     # HTTP 호출 1건의 재시도는 이미 `TOUR_API_MAX_RETRIES`(2s→4s→8s)가 처리한다.
     # 이건 그 위층 — job(=`collect_*.run()` 호출 1건) 전체가 **예기치 못한 예외**로

@@ -14,15 +14,25 @@
 값"을 고르려면 **계산이 언제 일어났는지**를 봐야 하므로 `base_date` 내림차순이 맞다
 — `target_date` 내림차순으로 정렬해도 이 지표에선 결과가 같지만(둘 다 단조 증가),
 의미상 맞는 컬럼을 명시적으로 쓴다.
+
+**2026-08-27 (TTJ019 착수) — `_latest_snapshot()`·`_national_values()`를
+`app/metrics/service.py::latest_snapshot()`·`national_values()`로 옮겼다.**
+`app/opportunities/`(F-O1)가 이 지역과 똑같이 "지역의 지표별 최신값"·"지표별 전국
+분포"를 필요로 해서다 — 여기 그대로 두고 opportunities가 이 비공개(`_` 접두) 함수를
+가져다 쓰게 하는 대신, 두 도메인이 공통으로 의존하는 `app/metrics/service.py`로
+옮겼다(둘 다 이미 `to_api_metric()`을 그렇게 재사용하고 있었다). 이 파일은 호환을
+위해 같은 이름(`_latest_snapshot`, `_national_values`)으로 다시 import해 아래 호출부는
+바꾸지 않았다.
 """
 
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.metrics import derive
-from app.metrics.models import MetricSnapshot
+from app.metrics.service import latest_snapshot as _latest_snapshot
+from app.metrics.service import national_values as _national_values
 from app.metrics.service import to_api_metric
 from app.regions.models import Region
 from app.shared.exceptions import NotFound, ValidationFailed
@@ -53,18 +63,6 @@ def _find_region(db: Session, ldong_code: str) -> Region:
     return region
 
 
-def _latest_snapshot(db: Session, region_id, metric_type: str) -> MetricSnapshot | None:
-    return db.scalar(
-        select(MetricSnapshot)
-        .where(
-            MetricSnapshot.region_id == region_id,
-            MetricSnapshot.metric_type == metric_type,
-        )
-        .order_by(MetricSnapshot.base_date.desc(), MetricSnapshot.target_date.desc())
-        .limit(1)
-    )
-
-
 def get_trends(db: Session, ldong_code: str) -> dict:
     """`GET /api/trends?regionCode=` 응답 조립.
 
@@ -87,50 +85,6 @@ def get_trends(db: Session, ldong_code: str) -> dict:
         "diversityGap": to_api_metric(snapshots[derive.MT_DIVERSITY_GAP]),
         "concentrationRisk": to_api_metric(snapshots[derive.MT_CONCENTRATION_RISK]),
     }
-
-
-def _national_values(db: Session, metric_type: str) -> list[float]:
-    """`metric_type`의 **전국** 최신값(지역별 1개, `status == "ok"`) 리스트 — 백분위 모집단.
-
-    비교 화면(S3)도 `derive.percentile_rank()`를 반드시 이 리스트로 쓴다(F-D4 각주 —
-    "화면마다 다른 정규화를 쓰면 같은 지역의 같은 지표가 화면에 따라 다른 값으로
-    보인다"). "최신"의 기준은 `_latest_snapshot()`과 동일하게 지역별 `base_date`
-    내림차순 1건이다 — 그 최신 행이 `ok`가 아니면(결측) 그 지역은 전국 분포에서
-    빠진다(값이 없으니 순위 계산에 넣을 수 없다).
-
-    이 함수가 돌려주는 리스트엔 **호출한 지역 자신의 최신값도 포함된다** — 별도로
-    빼지 않는다. 이 쿼리가 원래 전 지역을 대상으로 하므로 자연히 포함되고,
-    `percentile_rank()`는 "자기 자신을 포함한 모집단 안에서의 등수"를 전제로 하므로
-    (모듈 docstring 참고) 빼면 오히려 틀린다.
-
-    실측(2026-08-24, TTJ018): `demand_score` 표본 256개(전국), `concentration_risk`
-    표본 **1개**(A3가 `COLLECT_TARGET_REGIONS` 대상만 수집해서다 — TTJ008). 표본이
-    2개 미만이면 `derive.percentile_rank()`가 `None`을 반환한다(2026-08-27 이전엔
-    `minmax_norm()`이 `hi <= lo` 분기로 50.0을 반환했었다 — "정규화됐다"가 아니라
-    "비교 기준 자체가 없다"는 뜻인데 값처럼 보여 틀렸었다). `nationalCount`를 응답에
-    그대로 노출해 프론트가 이 상황을 구분할 수 있게 한다(아래 `compare_regions`).
-    """
-    latest = (
-        select(
-            MetricSnapshot.region_id,
-            MetricSnapshot.value,
-            MetricSnapshot.status,
-            func.row_number()
-            .over(
-                partition_by=MetricSnapshot.region_id,
-                order_by=(MetricSnapshot.base_date.desc(), MetricSnapshot.target_date.desc()),
-            )
-            .label("rn"),
-        )
-        .where(MetricSnapshot.metric_type == metric_type)
-        .subquery()
-    )
-    rows = db.execute(
-        select(latest.c.value)
-        .select_from(latest)
-        .where(latest.c.rn == 1, latest.c.status == "ok")
-    ).scalars().all()
-    return [float(v) for v in rows if v is not None]
 
 
 def compare_regions(db: Session, ldong_codes: list[str]) -> dict:
