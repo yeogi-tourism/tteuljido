@@ -49,7 +49,7 @@
 
 | 환경 | 프론트 | 백엔드 | 오리진 | DB | 공공API | LLM |
 |---|---|---|---|---|---|---|
-| **local** | `localhost:3000` (`next dev`) | `localhost:8000` | **다름** → CORS 필요 | 로컬 docker Postgres | mock 우선 | `mock` |
+| **local** | `localhost:3000` (`next dev`) | `localhost:8000` | **다름** → CORS 필요 | 로컬 docker Postgres | #15부터 완성 엔드포인트는 API, 자동 테스트만 mock | `gemini`(수동 통합) / `mock`(테스트) |
 | **demo** (=운영) | `https://<도메인>/` | `https://<도메인>/api/` | **같음** → CORS 불필요 | EC2 docker Postgres | 실제 개발계정 키 | 실제 프로바이더 |
 
 > **local만 오리진이 다르다.** `next dev`의 HMR 때문에 로컬에서까지 Caddy를 띄우진 않는다. 따라서 **CORS 설정은 local 전용으로 남긴다**(5-1). demo에서는 동작하지 않아도 무방하지만, 설정을 지우면 로컬 개발이 깨지므로 유지한다.
@@ -415,6 +415,11 @@ demo에서는 `NEXT_PUBLIC_API_BASE_URL`을 비워 **상대경로**로 호출한
 > **미설정이 곧 mock**이고, 에러도 경고도 나지 않는다 — 심사 시연에서 가장 사고나기 쉬운 형태다.
 > 단, `lib/api/auth.ts`만은 mock 분기가 없어 로그인은 항상 실제 서버로 간다. 즉 **로그인은 되는데
 > 대시보드 숫자만 가짜인 상태**가 성립한다. 11장 데모 체크리스트에서 반드시 확인한다.
+
+> **로컬 점진 전환 원칙 (2026-09-01):** 팀원2는 #15의 parse부터 실제 API를 사용한다.
+> #16 저장·목록, #17 생성 순으로 완성된 엔드포인트를 즉시 연결한다. #17까지 mock/fixture로
+> 남겨도 되는 것은 실제 RAG 미완성 때문에 필요한 관광지 근거 패키지뿐이다. 전역
+> `NEXT_PUBLIC_DATA_SOURCE`가 미완성 도메인까지 함께 바꾼다면 도메인별 전환으로 분리한다.
 
 **`lib/fetchJson.ts`는 아래 형태여야 한다** — `?? ""` 가 없으면 demo에서 `undefined/api/...`로 요청이 나간다.
 (2026-08-14 확인: 실제 코드·`frontend-structure.md` 모두 반영 완료)

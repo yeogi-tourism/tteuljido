@@ -118,9 +118,10 @@ cp apps/web/.env.local.example apps/web/.env.local
 `SEED_ADMIN_PASSWORD` 를 비워두면 시드가 **거부한다.** 코드에 동작하는 기본 비밀번호를
 두지 않기 위해서다 — 그대로 배포되면 알려진 비밀번호로 관리자 계정이 만들어진다.
 
-**LLM 키는 안 넣어도 된다** *(2026-08-18 이후)*. `LLM_PROVIDER` 기본값이 `mock` 이라
-`shared/llm/mock_provider.py` 가 물리고, 전 구간 개발이 키 없이 돌아간다. 실제 Gemini 호출이
-필요할 때만 `LLM_PROVIDER=gemini` + `LLM_API_KEY`(`aistudio.google.com/apikey` 무료 발급)를 넣는다.
+**LLM 키 없이 단위 테스트는 가능하다** *(2026-08-18 이후)*. `LLM_PROVIDER` 기본값이 `mock`이라
+`shared/llm/mock_provider.py`가 결정적인 테스트 응답을 준다. 그러나 팀원2의 이슈 #15부터는
+개발·수동 통합검증에서 `LLM_PROVIDER=gemini` + `LLM_API_KEY`를 사용해 실제 호출 경로를 함께 검증한다.
+mock은 CI·단위·보안 회귀 테스트용이며, 완성된 운영 엔드포인트를 계속 가리는 용도가 아니다.
 **공공API 키(`TOUR_API_SERVICE_KEY`)는 Decoding 키다** — Encoding 키를 넣으면 이중 인코딩으로
 오류코드 30(미등록 키)이 난다.
 

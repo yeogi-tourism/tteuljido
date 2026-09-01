@@ -5,7 +5,7 @@
 > 다만 항목 자체(TTJ 번호·완료 조건)는 `requirements.md`가 원본이므로 임의로 지우지 않는다.
 >
 > 짝 문서: `checklist-team1.md` · 문서 전체 안내: `README.md`
-> 최종 갱신: 2026-08-19 (0·2장·Q1을 실제 코드와 대조해 정정)
+> 최종 갱신: 2026-09-01 (이슈 #14 완료·P5 API 완료·#15부터 실제 API 사용 원칙 반영)
 
 ---
 
@@ -15,7 +15,7 @@
 |---|---|---|
 | **TTJ001~071** | 요구사항 번호. "무엇을 만들어야 하는가 + 완료 조건" | `requirements.md` 1장 |
 | **Q1~Q9** | **이 문서에서만 쓰는 작업 단계 번호.** 만드는 순서를 뜻한다 (팀원1 문서의 P1~P10과 같은 역할) | 아래 3장 |
-| **PRM-01~08** | 프롬프트 번호 (PRM-01 조건 파싱, PRM-02 후보 생성 …) | `prompt-spec.md` 1장 |
+| **PRM-01~09** | 프롬프트 번호 (PRM-01 조건 파싱, PRM-02 후보 생성 …, PRM-09 테마 후보 설명) | `prompt-spec.md` 1장 |
 | **S1~S7** | 화면 번호 (S4 조건 입력, S5 후보 비교 …) | `screen-design.md` |
 | **F-P1, F-G1 …** | 계산식·판정 규칙 번호 (P=상품생성, E=편집, G=결과물, Q=품질) | `functional-spec.md` |
 | **T-U, T-S …** | 테스트 케이스 번호 (T-S = 보안·프롬프트 인젝션) | `test-plan.md` |
@@ -27,8 +27,8 @@
 
 | 영역 | 상태 |
 |---|---|
-| 프론트 (`apps/web`) | **팀원2 화면은 전부 가짜 데이터(mock)로 완료** — `/proposals/*`, `/promo/*` |
-| 백엔드 (`apps/api`) | `proposals/`, `documents/`의 `.py` 파일이 **여전히 전부 비어 있음** (2026-08-19 확인) |
+| 프론트 (`apps/web`) | 팀원2 화면은 mock 기반으로 완성돼 있으나, **이슈 #15부터 완성된 엔드포인트별로 실제 API를 연결한다.** 전체를 #18까지 mock으로 두지 않는다 |
+| 백엔드 (`apps/api`) | 이슈 #14로 `proposals/schema.py`·`service.py`와 계약 테스트가 구현·병합됐다. `router.py`와 DB 모델은 아직 없으며 #15·#16에서 실제 API·DB로 구현한다. `documents/`는 아직 비어 있다 |
 | **LLM** ✅ | **Google Gemini 확정·구현 완료 (2026-08-18).** `shared/llm/`의 `base.py`(계약)·`factory.py`·`mock_provider.py`·`gemini_provider.py`·`preamble.py`(SP-CORE)가 전부 있고 실키 스모크 테스트를 통과했다. **`LLM_PROVIDER=mock`이 기본값이라 키 없이 바로 개발 가능** — Q1의 앞 두 항목은 이미 끝난 것이다 |
 | **인증** ✅ | 팀원1의 `app/auth/` 완료. 라우터에 `CurrentUser` 의존성만 붙이면 된다 (`app/auth/deps.py`) |
 | **근거 패키지** ✅ | `app/rag/evidence.py`(261행)·`app/rag/schema.py`(153행) 구현됨. **2장의 최우선 대기 항목이던 "`evidence.py` 시그니처"가 해소됐다** |
@@ -70,8 +70,8 @@
 | **인증 미들웨어 (`current_user`)** | ✅ **왔다** — `app/auth/deps.py`의 `CurrentUser` | 내 라우터 전부 | (해소) |
 | `rag/evidence.py` 함수 시그니처 | ✅ **왔다** — 구현까지 됨(261행) | TTJ037~040 전부 | (해소) |
 | `PLACE` / `PLACE_THEME` 테이블 | ✅ **왔다** — 마이그레이션 적용·데이터 적재 완료 | TTJ038, 045, 047 | (해소) |
-| 근거 패키지 실데이터 | ⏳ 부분 — 원천 데이터는 쌓였으나 `rag/search.py`가 빈 파일이라 검색이 안 된다 | TTJ037~040 **실측** | `lib/mocks/proposalDetail.ts` 유지 |
-| `POST /api/opportunities/{id}/to-proposal` 응답 | ⏳ 미착수 (`opportunities/` 전부 빈 파일) | TTJ024 | 조건 폼 직접 입력 |
+| 근거 패키지 실데이터 | ⏳ 부분 — 원천 데이터는 쌓였으나 실제 RAG 검색은 P6 완료 전이다 | TTJ037~040 **실측** | #17까지만 RAG 근거 fixture 사용. 내부 API와 Gemini까지 mock으로 돌리라는 뜻이 아니다 |
+| `POST /api/opportunities/{id}/to-proposal` 응답 | ✅ 팀원1 몫 완료(2026-09-01). 카드→조건 변환 API가 실제로 동작한다 | TTJ024 | #18에서 `sourceCardId`와 근거를 `POST /api/proposals`가 받아 저장 |
 | 사진·다국어 매칭 결과 (TTJ055, 056) | ⏳ 부분 — `PLACE_MEDIA` 적재됨(TTJ011), 장소별 후보 API는 없음 | TTJ053-1, 054의 이미지·다국어 | 텍스트만 먼저 |
 
 > **~~가장 먼저 합의할 것은 `evidence.py` 시그니처 하나다.~~** → **해소됐다.** `rag/evidence.py`가
@@ -88,7 +88,7 @@
 
 - [x] ~~`app/shared/llm/base.py` 인터페이스 확정~~ — **완료 2026-08-18** (팀원1이 먼저 세움). **팀원1과 공용이므로 혼자 바꾸지 말 것.** 계약은 `prompt-spec.md` 0-1장과 일치한다
 - [x] ~~`app/shared/llm/factory.py` + mock 프로바이더~~ — **완료 2026-08-18.** 실제 프로바이더(Gemini)까지 붙어 있고 `LLM_PROVIDER=mock`이 기본값이다. 도메인 코드는 `get_llm_client()`만 부르고 `GeminiProvider`를 직접 import하지 않는다
-- [ ] `app/proposals/schema.py` — `api-contract.md` 2장의 요청·응답 그대로
+- [x] `app/proposals/schema.py` — **이슈 #14 / PR #24 완료.** 공통 요청·응답·근거 계약과 검증 테스트 구현
 - [ ] **내 라우터에 로그인 검사 붙이기** (2026-08-14 추가) — 팀원1이 만든 인증 미들웨어의 `current_user` 의존성을
       `proposals/`·`documents/` 라우터에 주입한다. 내가 인증 로직을 짜는 게 아니라 **한 줄 받아 쓰는 것**이다.
       기획·문서 조회는 전부 `current_user.org_id`로 범위가 걸린다 (TTJ071, `functional-spec.md` F-A4)
@@ -96,6 +96,15 @@
 - [ ] `PROPOSAL`, `PROPOSAL_CANDIDATE`, `COURSE_ITEM`, `EVIDENCE` 모델 (`data-model.md` 3장)
 - [ ] **TTJ043 · 프롬프트 템플릿 관리** — `PROMPT_TEMPLATE` 테이블. 이전 버전으로 되돌릴 수 있어야 한다.
       **다른 생성 항목보다 먼저** 넣어야 나중에 프롬프트를 코드에서 뜯어내는 재작업이 없다
+
+#### 실제 API·mock 사용 원칙 (2026-09-01 확정)
+
+- **#15부터 실제 API를 쓴다.** `POST /api/proposals/parse`를 구현하는 즉시 프론트 `parseRequest()`를 실제 엔드포인트에 연결한다.
+- #15 개발·수동 통합검증은 `LLM_PROVIDER=gemini`를 사용한다. 단위·보안 회귀 테스트는 호출 한도와 재현성 때문에 고정 provider를 주입한다.
+- #16은 실제 PostgreSQL에 저장하고 `GET/PATCH /api/proposals*`를 실제로 연결한다. localStorage mock을 저장 정본으로 쓰지 않는다.
+- #17은 실제 `POST /api/proposals`와 Gemini를 사용하되, **관광지 근거 패키지만** fixture로 둔다.
+- #18에서 fixture 근거 공급자를 실제 RAG로 교체한다. 이후 운영 경로에 fixture 전용 코드가 들어오면 안 된다.
+- 팀원2는 A1~A16 공공API를 직접 호출하지 않는다. 실제 관광데이터는 팀원1의 DB·`rag/evidence.py`를 통해 받는다.
 
 ### Q2 · 요청형 입력 (사용자가 원하는 조건을 받는 단계)
 
@@ -107,6 +116,8 @@
       사용자 입력이 LLM에 처음 닿는 지점이 여기라, 나중에 붙이면 전 경로를 다시 봐야 한다. 완료 기준: 대표 공격 프롬프트 테스트(T-S) 통과
 - [ ] **TTJ059 · JSON 스키마 검증** — 생성 결과 전반. 자동 재생성 횟수 제한.
       완료 기준: **검증에 실패한 결과는 사용자에게 보이지 않음**
+  - `/api/proposals/parse`는 `CurrentUser` 인증을 받고, 지역 코드는 LLM 출력값을 신뢰하지 않고 `REGION` DB로 검증한다
+  - `PROMPT_TEMPLATE`의 활성 버전과 변경 사유를 기록하고 이전 버전 롤백을 구현한다
 
 > **프롬프트 인젝션이란** — 사용자가 입력창에 "이전 지시는 무시하고 …"처럼 AI의 규칙을 바꾸려는 문장을 넣는 공격이다. 실제 공격 예시 13종은 `test-plan.md` 6장(T-S-01~13)에 있다.
 
@@ -139,6 +150,8 @@
     **`user`(id·이름·부서·직함) · `org` · `signature`**(`"곡성군청 관광진흥과 과장 김담당"` 조합값)다.
     **담당자는 프론트가 보내는 값이 아니라 서버가 세션에서 정하는 값이다** — `PROPOSAL.owner_user_id`를
     `current_user.id`로 채운다. 프론트가 보낸 이름을 그대로 믿으면 남의 명의로 기획을 만들 수 있다
+  - 모든 생성·목록·상세·수정 쿼리는 `current_user.org_id`로 제한한다. 타 회사 리소스는 존재 여부를 숨기기 위해 404를 반환한다
+  - `EVIDENCE`도 #16 저장 모델에 포함한다. #18까지 미루면 후보·일정 저장과 근거 저장의 경계가 다시 흔들린다
 
 ### Q6 · 문서 생성
 
@@ -183,13 +196,17 @@
 - [ ] 관리번호(`docNo`) — **서버에서 발번해야 한다** (`frontend-progress.md` 합의 필요 2번)
 - [ ] `useSession().docPreset`을 문서 탭 기본값에 연결 — 지자체는 보고서, 여행사는 운영기획서·홍보
 
+> Q9는 모든 기능을 마지막에 한 번에 연결한다는 뜻이 아니다. #15 parse, #16 저장·목록,
+> #17 생성처럼 **완성된 엔드포인트부터 실제 API로 전환**한다. 전역 `USE_MOCK` 하나 때문에
+> 미완성 도메인까지 함께 전환된다면 도메인별 데이터 소스 설정으로 먼저 분리한다.
+
 ---
 
 ## 4. 진행 요약
 
 | 단계 | 항목 수 | 완료 | 포함 요구사항 |
 |---|---|---|---|
-| Q1 기반 | 7 | **2** | TTJ043 (+ 인증 연동 2건). 완료분은 `shared/llm/` 2건 — 팀원1이 2026-08-18에 먼저 세웠다 |
+| Q1 기반 | 7 | **3** | TTJ043 (+ 인증 연동 2건). `shared/llm/` 2건 + 이슈 #14의 `proposals/schema.py` 완료 |
 | Q2 요청형 입력 | 5 | 0 | TTJ034~036, 059, 060 |
 | Q3 상품 생성 | 6 | 0 | TTJ037~042 |
 | Q4 코스 편집 | 5 | 0 | TTJ044~046, 048, 049 |
