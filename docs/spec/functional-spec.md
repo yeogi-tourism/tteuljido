@@ -951,6 +951,69 @@ F-R1의 핵심 로직(문단 분할)은 완전히 순수 함수로 떨어지지�
 - 중심·연관 관광지 점수 반영: `PLACE_RELATION`에 중심으로 등장하면 `+0.1`, 연관이면 `+0.05×(1/rank)`
 - 상위 결과에 검색 점수와 매칭 근거 동봉(완료 조건)
 
+> **구현(완료 2026-09-01).** `app/rag/search.py::hybrid_search(db, EvidenceRequest,
+> *, top_k=None) -> list[SearchMatch]` — `apply_hard_filters()`(TTJ028)가 돌려준
+> `Select`를 재실행하지 않고 그대로 이어받아, 그 위에 두 채널의 `.where()`/
+> `.order_by()`/`.limit()`만 각각 얹어 실행한다(F-R3 필터가 두 채널 모두에
+> 동일하게 유지됨을 실측 확인 — 아래 검증). `SearchMatch`(청크·`keyword_rank`·
+> `vector_rank`·`rrf_score`·`relation_bonus`·`final_score`·`match_reasons`)가
+> 완료 조건 "검색 점수와 매칭 근거 동봉"을 만족하는 반환 타입이다. `RRF_K`(60)·
+> `HYBRID_SEARCH_TOP_K`(30, 채널당)·`HYBRID_SEARCH_CENTRAL_BONUS`(0.10)·
+> `HYBRID_SEARCH_RELATED_BONUS`(0.05)는 전부 `config.py` 설정값.
+>
+> **판단 1 — 쿼리 임베딩.** `app/rag/embedding.py`(TTJ027)의 `needs_embedding`·
+> `batched`는 증분 갱신 판정·배치 분할용이라 쿼리 1건 임베딩과 무관하다 —
+> 실제 텍스트→벡터 변환은 처음부터 `EmbeddingClient.embed(texts: list[str])`
+> 하나뿐이고 이미 "목록"을 받게 설계돼 있어 `[query]`(길이 1)를 그대로 넣는
+> 것만으로 재사용된다. 별도 프로토콜을 새로 만들 필요가 없었다 — `search.py::
+> _embed_query()`는 그 결과를 벡터 하나 또는 `None`(실패 시)으로 얇게 감싸는
+> 헬퍼일 뿐이다.
+>
+> **판단 2 — PostgreSQL FTS `simple` 설정의 한계 (실측).** 새 형태소 분석기
+> 설치는 스코프 밖이라 `simple`(무변환 토큰화)을 그대로 썼다. 실측(로컬 DB,
+> 594청크): `plainto_tsquery('simple', '반려동물과 함께 걷기 좋은 곳')`(조사
+> 결합)는 **0건** — 본문엔 `'반려동물'`(조사 없는 원형)이 33건 있는데도 토큰
+> 자체가 다르다. 반대로 조사 없는 명사구(`'남이섬'`→5건, `'카페 체험'`→2건 AND
+> 결합)는 정상 매칭된다. **결론: 이 FTS는 "정확한 형태의 토큰 포함 여부"에
+> 가깝고 조사를 뗀 형태소 매칭은 못 한다.** 고치지 않고 한계로 남긴다 — 대신
+> RRF 결합 안에서 벡터 채널이 그 빈틈을 메운다(질의 1 실측: 키워드 0건이어도
+> 벡터 30건으로 결과가 채워짐, `hybrid_search_smoke.py` §1). TTJ034(자연어 조건
+> 파싱)가 질의를 짧은 핵심 명사구로 다듬어 주면 키워드 채널 기여도가 실질적으로
+> 올라간다 — 이번 세션은 검색기만 만들고 다듬기는 TTJ034 몫.
+>
+> **판단 3 — 관계 가산점은 `PLACE_RELATION.center_place_id`/`related_place_id`
+> (TTJ009가 이미 채워 둔 NULLABLE FK)로 잡는다.** `PLACE_CHUNK.place_id`(A1,
+> NOT NULL)로 직접 조인 가능 — 새 명칭 매칭 파이프라인이 필요 없다. 매칭률
+> 실측(로컬 DB): `PLACE_CHUNK`가 커버하는 고유 장소 432곳 중 39곳(9%)이 중심,
+> 134곳(31%)이 연관으로 등장 — TTJ009·013이 확인한 A1↔A5 매칭 상한(25~75%)과
+> 같은 구조. **안 붙는 나머지(60%)는 가산점이 0.0이다 — 배제가 아니다**(이
+> 프로젝트가 반복해 온 원칙 그대로). 같은 장소가 중심·연관 양쪽에 걸리면 중심
+> 가산점(고정 0.10, 연관 가산점 최댓값 0.05보다 항상 큼)을 우선한다. 연관으로
+> 여러 중심에 걸리면(TTJ021이 실측한 "카페감자밭" 반복 등장과 같은 패턴) 가장
+> 좋은(최소) `rank` 하나만 반영 — 합산하지 않는다(합산은 여러 중심과 연관됐다는
+> 사실 자체가 검색 순위를 조작하는 수단이 될 수 있어서).
+>
+> **판단 4 — `request.query`가 없으면 키워드·벡터 채널을 건너뛰고 하드 필터
+> 통과분을 `id` 오름차순(결정적)으로 `top_k*2`개까지 반환한다**(`rrf_score=0.0`
+> 전원, 관계 가산점은 그대로 적용). 완전히 빈 리스트를 주지 않아 TTJ031이 이
+> 함수를 질의 유무와 무관하게 항상 호출 가능한 것으로 다룰 수 있다.
+>
+> **실측 검증(로컬 DB, 594청크, `scripts/hybrid_search_smoke.py`)**: ①질의
+> `"반려동물과 함께 걷기 좋은 곳"`(조사 결합) → 키워드 0건·벡터 30건, 결과가
+> 비지 않음(판단 2 그대로 재현) ②질의 `"카페 체험"`(조사 없음) → 키워드 2건·
+> 벡터 30건, 두 채널 다 0건이 아님(RRF가 실제로 두 결과를 섞음) ③관계 가산점이
+> 순위를 바꾸는 사례 실측 확인 — 질의 `"산책"`(top_k=60)에서 RRF만으로 4위였던
+> 문서가 최종 1위로(중심 가산점 +0.10), 질의 `"카페 체험"`에서 RRF만 28위였던
+> 문서가 최종 1위로(연관 1위 가산점 +0.05) 이동 ④상위 결과 전부 `match_reasons`
+> 비어있지 않음 ⑤`query=None` 폴백 — 결정적 순서(2회 호출 동일), `rrf_score`
+> 전부 0.0 ⑥`regionCode=99999`(존재 안 함) → 예외 없이 빈 결과(F-R3 판단 4가
+> 그대로 전파됨) ⑦F-R3 필터가 하이브리드 검색 결과에도 유지됨을 별도 확인
+> (`barrierFree=True` + 질의 조합 32건 전부 위반 0건).
+>
+> 한계: `evidence.py::build_evidence_package`는 여전히 `NotImplementedError` —
+> 이번 세션은 검색·점수·근거만 만들고 F-R5(TTJ030) 리랭킹·F-R6(TTJ031) 패키지
+> 조립은 손대지 않았다(지시된 스코프 그대로).
+
 ### F-R5. 리랭킹 (TTJ030)
 ```
 rerank_score = 0.40×조건적합도 + 0.25×theme_fit + 0.20×연결성 + 0.15×data_completeness
@@ -1233,7 +1296,10 @@ confirmed 전이 허용 조건:
 | `THEME_EVIDENCE_LIMIT` | `15` | F-O2 (TTJ020 — LLM 프롬프트에 넣을 테마당 근거 장소 상한. `EVIDENCE_TOKEN_BUDGET`과 같은 취지) |
 | `DISPERSION_CANDIDATES_PER_HUB` | `5` | F-O3 (2026-08-27 TTJ021 신설 — 중심 관광지 1곳당 노출할 분산 후보 상한, 화면 노출용이라 `THEME_EVIDENCE_LIMIT`보다 작게 잡음) |
 | `CHUNK_TARGET_MIN_CHARS` / `_MAX_CHARS` / `CHUNK_HARD_MAX_CHARS` | `300` / `600` / `800`자 | F-R1 (2026-09-01 TTJ026 구현 — `config.py`엔 이 3개 키로 노출하되, `app/rag/chunking.py`는 순수 함수 원칙상 이 설정을 import하지 않고 같은 기본값을 함수 인자 기본값으로 갖는다. 원문 표기 `CHUNK_SIZE_TARGET`/`MAX`에서 실제 구현 키 이름으로 정정) |
-| `RRF_K` | `60` | F-R4 |
+| `RRF_K` | `60` | F-R4 (2026-09-01 TTJ029 구현 — 원문 그대로 관례값) |
+| `HYBRID_SEARCH_TOP_K` | `30` | F-R4 (TTJ029 신설 — 키워드·벡터 채널당 상위 K개. 원문에 값이 없어 `EvidenceRequest.limit` 기본값(30)에 맞춰 정함) |
+| `HYBRID_SEARCH_CENTRAL_BONUS` | `0.10` | F-R4 (TTJ029 — 원문 그대로) |
+| `HYBRID_SEARCH_RELATED_BONUS` | `0.05` | F-R4 (TTJ029 — 원문 그대로, ×1/rank) |
 | `RERANK_WEIGHTS` | `0.40 / 0.25 / 0.20 / 0.15` | F-R5 |
 | `EVIDENCE_TOKEN_BUDGET` | `8000` | F-R6 |
 | `DEDUP_DISTANCE_M` / `NAME_SIMILARITY` | `100` / `0.9` | F-D3 |

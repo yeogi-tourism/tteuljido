@@ -506,6 +506,23 @@ docstring: ① `content_id`/`region_id`/`category`는 `place_id` FK로 조인해
 > 증명(우연히 0건이 아님). 생성 SQL을 직접 출력해 EXISTS가 진짜 `WHERE` 절로
 > 컴파일됨도 확인. 상세는 `functional-spec.md` F-R3, `scripts/hard_filter_smoke.py`.
 
+> **TTJ029 실측(2026-09-01).** F-R4 하이브리드 검색(`app/rag/search.py::
+> hybrid_search`)은 새 테이블·컬럼 없이 기존 `PLACE_CHUNK`·`embedding`(TTJ027)·
+> `PLACE_RELATION`(A5, TTJ009·013)만으로 구현됐다 — `apply_hard_filters()`가
+> 돌려준 `Select` 위에 키워드(`to_tsvector('simple', content)`)·벡터
+> (`embedding <=> 쿼리벡터`, HNSW) 정렬 조건만 이어 걸고 RRF로 합친다. **관계
+> 가산점은 `PLACE_CHUNK.place_id`(NOT NULL)와 `PLACE_RELATION.center_place_id`/
+> `related_place_id`(NULLABLE FK, TTJ009가 이미 채워 둠)를 직접 조인**한다 —
+> `PLACE_CHUNK`가 처음부터 `place_id`로 연결돼 있어 새 매칭 파이프라인이 필요
+> 없다. 매칭률 실측: `PLACE_CHUNK` 커버 장소 432곳 중 39곳(9%) 중심, 134곳
+> (31%) 연관 — A1↔A5 매칭 상한(25~75%)과 같은 구조이며, 안 붙는 나머지는
+> 가산점 0.0(배제 아님). **PostgreSQL FTS `simple` 설정은 한국어 조사가 붙은
+> 자연어 질의에 취약함을 실측 확인**(`'반려동물과 함께 걷기 좋은 곳'` → 0건,
+> 조사 없는 `'반려동물'`은 본문에 33건 존재) — 새 형태소 분석기 설치는 스코프
+> 밖이라 한계로 남기고, RRF 결합 안에서 벡터 채널이 그 빈틈을 메우는 것으로
+> 완료 기준(상위 결과에 검색 점수·매칭 근거 동봉)을 충족시켰다. 상세는
+> `functional-spec.md` F-R4, `scripts/hybrid_search_smoke.py`.
+
 ### METRIC_SNAPSHOT — 지표 수집값
 TTJ006~008, TTJ015. 원본과 파생을 한 테이블에 `metric_type`으로 구분.
 

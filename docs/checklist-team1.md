@@ -61,7 +61,7 @@
 | 영역 | 상태 |
 |---|---|
 | 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
-| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5는 팀원1 몫 전부 완료(TTJ017~025 전부, TTJ024는 팀원1 몫만), P6 진행 중(TTJ026·TTJ027·**TTJ028** 완료).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`rag/chunking`·`rag/embedding`·**`rag/search`**·`regions`·`metrics`·`places`·`jobs`·`trends`·**`opportunities`** 동작. `shared/llm/`도 완료(생성+임베딩 둘 다, 아래 LLM 행) — TTJ020이 생성 첫 실사용(`generate()` 호출 실측 확인), TTJ021은 LLM 미사용(순수 규칙 기반), TTJ022는 `reason`에 LLM 텍스트를 아예 인용하지 않음(카드 생성 자체는 LLM 실패와 무관하게 동작, 실측 확인), TTJ027이 임베딩 첫 실사용. 도메인 라우터는 `auth`·`org`·`regions`·`trends`·**`opportunities`**(`GET /api/opportunities`+`POST /{id}/read`(TTJ025)+`POST /{id}/to-proposal`(TTJ024), 엔드포인트 3개 전부 등록 완료) 등록됨 — `proposals`·`documents`는 아직 빈 파일(TTJ024도 `POST /api/proposals`가 `sourceCardId`를 받는 쪽은 팀원2 몫으로 남아 있음). `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`(TTJ022)·`NOTIFICATION`(TTJ025)·**`PLACE_CHUNK`**(TTJ026, 이번 브랜치 rebase로 develop에 합류·TTJ027이 `embedding` 컬럼 확정) 테이블 — DB 테이블 총 20개(아래 DB 행) |
+| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5는 팀원1 몫 전부 완료(TTJ017~025 전부, TTJ024는 팀원1 몫만), P6 진행 중(TTJ026·TTJ027·TTJ028·**TTJ029** 완료, TTJ030부터 다음 세션).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`rag/chunking`·`rag/embedding`·**`rag/search`**(F-R3 필터+F-R4 하이브리드검색)·`regions`·`metrics`·`places`·`jobs`·`trends`·**`opportunities`** 동작. `shared/llm/`도 완료(생성+임베딩 둘 다, 아래 LLM 행) — TTJ020이 생성 첫 실사용(`generate()` 호출 실측 확인), TTJ021은 LLM 미사용(순수 규칙 기반), TTJ022는 `reason`에 LLM 텍스트를 아예 인용하지 않음(카드 생성 자체는 LLM 실패와 무관하게 동작, 실측 확인), TTJ027이 임베딩 첫 실사용. 도메인 라우터는 `auth`·`org`·`regions`·`trends`·**`opportunities`**(`GET /api/opportunities`+`POST /{id}/read`(TTJ025)+`POST /{id}/to-proposal`(TTJ024), 엔드포인트 3개 전부 등록 완료) 등록됨 — `proposals`·`documents`는 아직 빈 파일(TTJ024도 `POST /api/proposals`가 `sourceCardId`를 받는 쪽은 팀원2 몫으로 남아 있음). `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`(TTJ022)·`NOTIFICATION`(TTJ025)·**`PLACE_CHUNK`**(TTJ026, 이번 브랜치 rebase로 develop에 합류·TTJ027이 `embedding` 컬럼 확정) 테이블 — DB 테이블 총 20개(아래 DB 행) |
 | DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **15개** 적용됨(이 브랜치, P5 머지분 13개+P6분 2개 합산). 테이블 20개(TTJ027은 새 테이블 없이 `place_chunk`에 컬럼만 추가) — `organization`·`app_user`·`app_session`·`login_attempt`·`region`·`region_alias`·`region_legacy_code`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·`place_match_log`·`job_run`·`opportunity_card`·`opportunity_place`·`notification`·**`place_chunk`**. [2026-08-28 TTJ022가 12번째(`opportunity_card`/`opportunity_place`). 2026-08-29 TTJ025가 13번째(`notification`). **2026-09-01 TTJ026이 14번째**(`place_chunk`, `CREATE EXTENSION vector` 이번에 처음 활성화). **2026-09-01 TTJ027이 15번째**(`place_chunk.embedding`을 `vector(768)`로 확정 + `embedded_content_hash`·`deleted_at` 컬럼 + HNSW 부분 인덱스) — 이 브랜치(`feat/p6-ttj026-chunking`)를 P5 머지 후 `develop`(PR #23) 위로 rebase하면서 마이그레이션 체인을 job_run→opportunity_card→notification→place_chunk→embedding_dim 순으로 다시 이어붙였다] |
 | REGION | **269개 시군구 실시간 시드 완료** (2026-08-18, `ldongCode2` API). 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 걸 이때 발견 — 곡성 데모 코드 `46720`→`12720`. **별칭에 시도 17종 약칭 추가**(2026-08-19, A8이 약칭만 쓰기 때문 — TTJ010). **옛 코드 대응표(`region_legacy_code`) 27건 시드 완료**(2026-08-24, TTJ014 — `app/regions/seed_legacy_codes.py`) |
 | 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집: 16종 전량 완료(TTJ006~011, 2026-08-19).** **2026-08-24부터 `app.jobs.collect`로 스케줄 실행**(아래 TTJ016 행) |
@@ -1049,26 +1049,27 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
 
 > **RAG란** — AI에게 답을 지어내게 하는 대신, 우리 DB에서 실제 관광지 정보를 먼저 검색해 그것만 근거로 주는 방식이다. 이 서비스가 "AI가 지어낸 장소"를 막는 핵심 장치다.
 
-**다음 세션이 바로 이어갈 것 (P6, 이 브랜치 `feat/p6-ttj026-chunking` 기준)**: TTJ026·
-TTJ027·**TTJ028 전부 완료로 TTJ029(하이브리드 검색, F-R4)부터 시작한다.**
-`app/rag/search.py::apply_hard_filters(db, request: EvidenceRequest) -> Select`가
-F-R3 필수(hard) 필터(지역·반려동물·무장애·언어)를 SQL `WHERE`(반려동물·무장애는
-`PLACE_THEME`에 대한 EXISTS 상관 서브쿼리)로 건 `PLACE_CHUNK` `Select`를 돌려준다
-— **실행하지 않고 `Select`만 반환**하므로, TTJ029는 이 위에 키워드(FTS)/벡터 순위
-조건을 이어 걸면 된다(`db.scalars(...)`로 새로 실행하지 말 것 — 이미 필터가 걸린
-`Select`를 받아 `.where()`/`.order_by()`로 확장하는 게 맞는 사용법). 단독 실행이
-필요하면 `filter_chunks(db, request) -> list[PlaceChunk]`(같은 필터를 실행까지
-한 편의 함수)를 대신 쓴다. `PLACE_CHUNK` 594청크(춘천·곡성) 전량이
-`embedding vector(768)`과 HNSW 부분 인덱스(`ix_place_chunk_embedding_hnsw`,
-`WHERE deleted_at IS NULL`)를 이미 갖고 있어 TTJ029는 인덱스를 새로 만들 필요
-없이 이 인덱스로 벡터 유사도 순위만 붙이면 된다. `EvidenceRequest.themes`/
-`categories`(선호 soft 조건)는 `apply_hard_filters`가 아직 안 건드린다 —
-F-R5(TTJ030) 가산점 몫으로 그대로 남아 있다. `evidence.py`의
-`build_evidence_package`는 여전히 `NotImplementedError` — TTJ029(검색)까지
-끝나야 채울 수 있다(스코프 그대로 유지).
+**다음 세션이 바로 이어갈 것 (P6, 이 브랜치 `feat/p6-ttj026-chunking` 기준)**: TTJ026~
+**TTJ029 전부 완료로 TTJ030(검색 결과 리랭킹, F-R5)부터 시작한다.**
+`app/rag/search.py::hybrid_search(db, request: EvidenceRequest, *, top_k=None) ->
+list[SearchMatch]`가 F-R4 하이브리드 검색(키워드 FTS + 벡터 pgvector, RRF 결합 +
+`PLACE_RELATION` 중심·연관 가산점)까지 끝냈다 — `apply_hard_filters()`가 돌려준
+`Select`를 그대로 이어받아 두 채널에 `.where()`/`.order_by()`/`.limit()`만 얹고
+실행한다(새 필터링 없음). `SearchMatch`는 `chunk`·`keyword_rank`·`vector_rank`·
+`rrf_score`·`relation_bonus`·`final_score`·`match_reasons`(사람이 읽는 근거 문구
+목록)를 담는다 — **F-R5의 4항목 가중합(조건적합도·테마적합도·연결성·데이터
+충족도)과는 다른 점수**이니 TTJ030이 이 `final_score`를 그대로 재사용하면 안 되고,
+`SearchMatch`를 입력으로 받아 새 가중합을 계산하는 함수를 추가하는 형태가 맞다.
+`EvidenceRequest.themes`/`categories`(선호 soft 조건)는 여전히 아무도 안 건드렸다
+— F-R5(TTJ030)가 처음 손대는 지점이다. `evidence.py`의 `build_evidence_package`는
+여전히 `NotImplementedError` — TTJ030까지 끝나야 F-R6(TTJ031) 조립을 시작할 수
+있다(스코프 그대로 유지). **PostgreSQL FTS `simple` 설정이 조사 붙은 한국어
+질의에 취약함을 TTJ029가 실측 확인해 뒀다**(`functional-spec.md` F-R4 판단 2) —
+TTJ030이 조건적합도를 계산할 때 이 특성을 감안할 것(키워드 채널 기여가 0이어도
+벡터 채널만으로 결과가 있다는 게 정상이지 결함이 아니다).
 **병합 유의사항**: 이 브랜치는 `develop`에서 갈라져 P5(TTJ019~025, `feat/p5-normalization-
 percentile` 브랜치)와 독립적으로 작업했다 — 이 문서·`data-model.md`·`functional-
-spec.md`·`CLAUDE.md`의 TTJ026·TTJ027 관련 서술은 P5 브랜치 병합 시 함께 병합해야 한다
+spec.md`·`CLAUDE.md`의 TTJ026~029 관련 서술은 P5 브랜치 병합 시 함께 병합해야 한다
 (마이그레이션 체인은 이 브랜치의 12·13번째(`place_chunk` 생성 + 컬럼·인덱스 추가)와
 P5의 13번째(`notification`)를 순서대로 이어붙여야 함 — 어느 쪽이 먼저 병합되든 나중
 브랜치의 `down_revision`을 다시 잡아야 한다).
@@ -1149,7 +1150,48 @@ P5의 13번째(`notification`)를 순서대로 이어붙여야 함 — 어느 �
       `WHERE`로 컴파일됨을 확인(애플리케이션 레벨 우회 아님).
       한계: `evidence.py::build_evidence_package`는 여전히 `NotImplementedError` —
       이번 세션은 필터 함수만 만들고 그 자체를 검증했다(지시된 스코프 그대로).
-- [ ] **TTJ029 · 하이브리드 검색** — 키워드 + 벡터 검색을 결합하고 중심·연관 점수 반영. `PLACE_CHUNK.embedding`에 HNSW 인덱스
+- [x] **TTJ029 · 하이브리드 검색** — 키워드 + 벡터 검색을 결합하고 중심·연관 점수 반영. `PLACE_CHUNK.embedding`에 HNSW 인덱스
+      **완료 2026-09-01.** `app/rag/search.py::hybrid_search(db, EvidenceRequest,
+      *, top_k=None) -> list[SearchMatch]`(신규, `filter_chunks`·
+      `apply_hard_filters` 아래에 추가) + `SearchMatch`(`chunk`·`keyword_rank`·
+      `vector_rank`·`rrf_score`·`relation_bonus`·`final_score`·`match_reasons`).
+      새 테이블·컬럼 없음 — 마이그레이션 추가 없이 기존 `PLACE_CHUNK.embedding`
+      (TTJ027, HNSW 인덱스 이미 있음)·`PLACE_RELATION`(TTJ009·013)만 사용.
+      `config.py`에 `RRF_K`(60)·`HYBRID_SEARCH_TOP_K`(30, 채널당)·
+      `HYBRID_SEARCH_CENTRAL_BONUS`(0.10)·`HYBRID_SEARCH_RELATED_BONUS`(0.05) 신설.
+      **판단 1(쿼리 임베딩)**: `EmbeddingClient.embed(texts: list[str])`가 이미
+      "목록"을 받게 설계돼 있어 `[query]`(길이 1)로 그대로 재사용 — 새 프로토콜
+      불필요, `search.py::_embed_query()`가 결과를 벡터 하나/`None`으로 얇게 감쌈.
+      **판단 2(FTS 한계, 실측)**: `to_tsvector('simple', content)`는 조사가 붙은
+      자연어 질의에 취약하다 — `plainto_tsquery('simple', '반려동물과 함께 걷기
+      좋은 곳')`가 본문에 조사 없는 `'반려동물'`이 33건 있음에도 **0건**을
+      반환(조사 결합 토큰이 본문 토큰과 안 맞음). 조사 없는 명사구(`'남이섬'`·
+      `'카페 체험'`)는 정상 매칭. 형태소 분석기 신규 설치는 스코프 밖이라 한계로
+      남기고, RRF 결합 안에서 벡터 채널이 그 빈틈을 메우는 것으로 완료 기준을
+      충족(실측: 질의 1이 키워드 0건이어도 벡터 30건으로 결과가 채워짐).
+      **판단 3(관계 가산점)**: `PLACE_CHUNK.place_id`(NOT NULL)로 `PLACE_RELATION.
+      center_place_id`/`related_place_id`(TTJ009가 이미 채운 NULLABLE FK)와 직접
+      조인 — 새 명칭 매칭 불필요. 매칭률 실측: `PLACE_CHUNK` 커버 장소 432곳 중
+      39곳(9%) 중심, 134곳(31%) 연관, 안 붙는 나머지는 가산점 0.0(배제 아님).
+      중심·연관 동시 해당 시 중심 우선(고정값이 항상 큼), 연관으로 여러 중심에
+      걸리면 최선(최소) rank 하나만 반영(합산 안 함 — TTJ021이 실측한 "카페감자밭"
+      반복 등장 편중이 검색 순위에도 재현되는 것을 막기 위함).
+      **판단 4(query 없음)**: 키워드·벡터 채널 스킵, 하드 필터 통과분을 `id`
+      오름차순(결정적)으로 `top_k*2`개까지 반환(`rrf_score=0.0`, 관계 가산점은
+      적용) — 완전히 빈 리스트를 주지 않아 TTJ031이 질의 유무와 무관하게 항상
+      호출 가능.
+      실측 검증(로컬 DB, 594청크, `scripts/hybrid_search_smoke.py`): ①질의
+      `"반려동물과 함께 걷기 좋은 곳"` → 키워드 0건·벡터 30건, 결과 안 빔(판단 2
+      재현) ②질의 `"카페 체험"` → 키워드 2건·벡터 30건, 두 채널 다 0건 아님(RRF가
+      실제로 두 결과를 섞음) ③관계 가산점이 순위를 바꾸는 사례 확인 — 질의
+      `"산책"`(top_k=60)에서 RRF만 4위였던 문서가 최종 1위로(중심 가산점 +0.10),
+      질의 `"카페 체험"`에서 RRF만 28위였던 문서가 최종 1위로(연관 1위 가산점
+      +0.05) 이동 ④상위 결과 전부 `match_reasons` 비어있지 않음 ⑤`query=None`
+      폴백 결정적(2회 호출 동일 순서), `rrf_score` 전부 0.0 ⑥`regionCode=99999`
+      → 예외 없이 빈 결과 ⑦F-R3 필터가 하이브리드 검색에도 유지됨을 별도 확인
+      (`barrierFree=True` + 질의 조합 32건 전부 위반 0건, `hard_filter_smoke.py`
+      재실행으로 기존 TTJ028 회귀도 없음을 확인).
+      상세는 `functional-spec.md` F-R4, `data-model.md` PLACE_CHUNK절.
 - [ ] **TTJ030 · 검색 결과 리랭킹** — 가중치는 설정값. 완료 기준: 순서 평가 로그 저장
 - [ ] **TTJ032 · 생성 장소 존재 검증** — AI가 답한 장소를 콘텐츠ID 또는 정규화 명칭으로 원본 DB와 대조.
       완료 기준: **존재하지 않는 장소가 최종 일정에 저장되지 않음**
@@ -1203,7 +1245,7 @@ P5의 13번째(`notification`)를 순서대로 이어붙여야 함 — 어느 �
 | P3 공공API 수집 | 6 | **6** | TTJ006~011 |
 | P4 전처리 | 4 | **1** | TTJ013~016 |
 | P5 선제형 기획 | 8 | **7** | TTJ017~023, 025 |
-| P6 RAG 검색 | 7 | **2** | TTJ026~030, 032, 033 |
+| P6 RAG 검색 | 7 | **4** | TTJ026~030, 032, 033 |
 | P7 매칭·품질 | 3 | 0 | TTJ055, 056, 061 |
 | P8 공동 작업 | 7 | 1 (팀원1 몫만, TTJ024) | 합의 선행 |
 | P9 프론트 연동 | 3 | 0 | 백엔드 이후 |

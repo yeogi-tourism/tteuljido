@@ -94,7 +94,7 @@ apps/api/
 │   │   ├── collect_chunks.py      # 배치 진입점 `python -m app.rag.collect_chunks` (TTJ026)
 │   │   ├── embedding.py           # TTJ027 완료(2026-09-01) — 순수 함수(needs_embedding·batched), DB 모름
 │   │   ├── collect_embeddings.py  # 배치 진입점 `python -m app.rag.collect_embeddings` (TTJ027)
-│   │   ├── search.py              # TTJ028 완료(2026-09-01) — F-R3 필수(hard) 필터만. F-R4 하이브리드검색은 TTJ029 몫
+│   │   ├── search.py              # TTJ028·029 완료(2026-09-01) — F-R3 필수(hard) 필터 + F-R4 하이브리드검색(RRF+관계가산점)
 │   │   ├── rerank.py              # TTJ030
 │   │   ├── evidence.py            # 근거패키지 조립 + 장소존재검증 (TTJ031,032) — 팀원2가 여기 인터페이스만 알면 됨
 │   │   └── schema.py
@@ -144,10 +144,13 @@ apps/api/
 > `opportunities` 엔드포인트 3개가 전부 등록됐다 — `POST /api/proposals`의 `sourceCardId` 수신은
 > 여전히 팀원2 몫. `app.jobs.collect` 스케줄러 등록은 아직(그 모듈 "하지 않는 것" 절 참고) — 지금은
 > `python -c "..."` 또는 `scripts/{opportunity_card_smoke,notification_smoke,to_proposal_smoke,
-> hard_filter_smoke}.py`로만 실행된다. **`rag/search.py`는 F-R3 필수(hard) 필터만 구현했다** — 필터가
-> 걸린 SQLAlchemy `Select`를 실행 없이 돌려주는 `apply_hard_filters()`가 계약이고, TTJ029(하이브리드
-> 검색)가 이 위에 키워드(FTS)/벡터 순위 조건을 이어 건다. 진행 상태의 원본은 `checklist-team1.md`
-> 0장 · `checklist-team2.md` 0장.
+> hard_filter_smoke,hybrid_search_smoke}.py`로만 실행된다. **`rag/search.py`는 F-R3 필수(hard) 필터 +
+> F-R4 하이브리드 검색까지 구현했다(TTJ029, 2026-09-01)** — `apply_hard_filters()`(실행 없이 필터가
+> 걸린 `Select`만 반환)를 `hybrid_search(db, EvidenceRequest) -> list[SearchMatch]`가 그대로 이어받아
+> 키워드(FTS)·벡터(pgvector HNSW) 정렬 조건만 얹고 RRF로 결합, `PLACE_RELATION` 중심·연관 가산점을
+> 더한다. **F-R5 리랭킹(TTJ030)·F-R6 패키지 조립(TTJ031, `evidence.py::build_evidence_package`)은
+> 여전히 미구현**(`NotImplementedError` 유지) — 다음 세션이 TTJ030부터 이어간다. 진행 상태의 원본은
+> `checklist-team1.md` 0장 · `checklist-team2.md` 0장.
 
 ## 설계 이유
 

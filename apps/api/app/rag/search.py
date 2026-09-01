@@ -1,9 +1,94 @@
-"""F-R3 메타데이터 필수(hard) 필터 (TTJ028).
+"""F-R3 메타데이터 필수(hard) 필터 (TTJ028) + F-R4 하이브리드 검색 (TTJ029).
 
-`build_evidence_package`(F-R6, TTJ031)가 이 함수를 1단계로 호출할 예정이다
-(`evidence.py::build_evidence_package` docstring "처리 순서" 1). 이 세션은 그
-파이프라인 중 **1단계만** 구현한다 — 하이브리드 검색(F-R4, TTJ029)·리랭킹(F-R5,
-TTJ030)은 손대지 않는다.
+`build_evidence_package`(F-R6, TTJ031)가 이 함수들을 1·2단계로 순서대로 호출할
+예정이다(`evidence.py::build_evidence_package` docstring "처리 순서"). 리랭킹
+(F-R5, TTJ030)은 다음 세션 몫으로 손대지 않는다 — `hybrid_search()`가 돌려주는
+`SearchMatch.final_score`(RRF + 관계 가산점)는 TTJ030의 4항목 가중합(조건적합도·
+테마적합도·연결성·데이터충족도) 중 어디에도 속하지 않는, 검색 랭커 자체의 점수다.
+
+## F-R4 — 하이브리드 검색 (`hybrid_search`, TTJ029 신규)
+
+`apply_hard_filters()`가 돌려준 `Select`(F-R3 필수 필터 통과분)를 그대로 이어받아
+그 위에 정렬 조건만 SQL 레벨로 얹는다 — 새로 필터링하지 않는다. 키워드(PostgreSQL
+FTS, `to_tsvector('simple', content)`) 상위 K개 + 벡터 유사도(pgvector HNSW,
+`embedding <=> 쿼리벡터`) 상위 K개를 뽑아 RRF(Reciprocal Rank Fusion)로 결합하고,
+`PLACE_RELATION`의 중심·연관 가산점을 더한다.
+
+## 판단 1 — 쿼리 임베딩은 `EmbeddingClient.embed()`를 그대로 쓴다, 새 프로토콜 안 만든다
+
+`app/rag/embedding.py`(TTJ027)의 `needs_embedding`·`batched`는 **증분 갱신 판정과
+배치 분할**을 위한 함수라 쿼리 1건 임베딩과는 관계가 없다 — 실제로 텍스트를
+벡터로 바꾸는 호출은 애초부터 `EmbeddingClient.embed(texts: list[str])`
+(`shared/llm/base.py`)뿐이고, 이 계약은 이미 "목록"을 받게 설계돼 있어 `[query]`
+길이 1짜리 리스트를 넣는 것만으로 쿼리 임베딩에 그대로 재사용된다 — 배치용
+함수를 억지로 우회하거나 쿼리 전용 Protocol을 새로 만들 필요가 없었다. 이 파일의
+`_embed_query()`는 그 결과(`EmbeddingResult`)를 벡터 하나 또는 `None`(실패 시)으로
+얇게 감싸는 것뿐이다 — I/O 호출이라 `embedding.py`(순수 함수 전용)가 아니라 이미
+DB 세션을 다루는 `search.py`에 둔다(`collect_embeddings.py`가 실제 API 호출을
+`embedding.py` 밖에 둔 것과 같은 경계).
+
+## 판단 2 — PostgreSQL FTS `simple` 설정은 조사가 붙은 자연어 질의에 취약하다 (실측)
+
+한국어 형태소 분석기(`mecab` 등)를 새로 설치하는 건 스코프 밖이라(과제 지시)
+PostgreSQL 기본 제공 `simple`/`english` 중 `simple`을 썼다 — `english`는 라틴
+문자 전용 스테머라 한글에 스테밍을 전혀 적용하지 않고 원문 그대로 토큰화하는
+점에서 `simple`과 실질적으로 같지만, `simple`이 이름 그대로 "형태소 분석 없음"
+임을 명시하기 때문에 더 정직한 선택이다.
+
+**실측(로컬 DB, 594청크)으로 확인한 한계**: `to_tsvector('simple', ...)`는 공백
+단위로 토큰을 자르되 조사를 어절에서 분리하지 않는다 — `'반려동물과 함께 걷기
+좋은 곳'` → `to_tsvector`가 `'반려동물과'`(조사 결합 원형 그대로) 하나의 토큰을
+만든다. 본문에 `'반려동물'`(조사 없는 원형)만 33건 있는 이 DB에서
+`plainto_tsquery('simple', '반려동물과 함께 걷기 좋은 곳')`는 **0건**을 반환했다
+— "함께"·"좋은"·"곳"도 각각 본문과 정확히 일치하는 토큰이 없어 AND 결합
+자체가 항상 실패한다. 반대로 조사 없는 명사 그대로("남이섬", "카페 체험")를
+질의하면 정상적으로 매칭된다(각각 5건, 3건, `hybrid_search_smoke.py` 실측).
+**결론: 이 FTS는 "정확히 그 형태의 단어가 포함됐는가"에 가깝고, 자연어 문장에서
+조사를 뗀 형태소 매칭은 못 한다.** 이 한계는 고치지 않고 그대로 둔다(스코프 밖) —
+대신 벡터 검색이 같은 RRF 결합 안에서 이 빈틈을 메운다: 조사가 붙어 키워드 채널이
+0건이어도 벡터 채널은 의미 유사도로 여전히 후보를 낸다(`hybrid_search_smoke.py`
+질의 1이 실측으로 이를 보여준다 — 키워드 0건이어도 최종 결과가 빔이 아니다).
+TTJ034(자연어 조건 파싱)가 이 청크 검색에 넘길 질의 문자열을 짧은 핵심 명사구로
+다듬어 주면(예: "반려동물과 함께 걷기 좋은 곳" → "반려동물 동반 산책") 키워드
+채널의 기여도가 실질적으로 올라간다 — 이번 세션은 검색기만 만들고 그 다듬기는
+TTJ034 몫으로 남긴다.
+
+## 판단 3 — 중심·연관 가산점은 `PLACE_RELATION.center_place_id`/`related_place_id`로 잡는다
+
+`PLACE_RELATION`은 `PLACE`(A1) 기준이 아니라 A4/A5 Tmap 코드(`center_tats_cd`/
+`related_tats_cd`) 기준이지만, TTJ009가 이미 `place_id`(NULLABLE FK)로 매칭
+성공분을 연결해 뒀다(`center_place_id`/`related_place_id`) — 그 컬럼을 그대로
+쓰면 된다. `PLACE_CHUNK.place_id`(NOT NULL, A1 원본)로 `PLACE_RELATION.
+center_place_id`/`related_place_id`와 직접 조인 가능하다.
+
+**매칭률 실측(로컬 DB)**: `PLACE_CHUNK`가 커버하는 고유 장소 432곳 중 39곳
+(9%)이 `PLACE_RELATION`의 중심으로, 134곳(31%)이 연관으로 등장한다 — TTJ009·013이
+이미 확인해 둔 A1↔A5 매칭 상한(25~75%)과 같은 구조이므로 새로울 것은 없다. **안
+붙는 청크(장소가 어느 쪽에도 없음, 60%)는 가산점이 그냥 0.0이 된다 — 배제가
+아니다.** RRF 점수만으로 결과에 남고, 매칭 근거(`match_reasons`)에도 관계
+가산점 항목이 빠질 뿐 다른 근거(키워드·벡터 랭크)는 그대로 유지된다.
+
+**같은 장소가 중심과 연관 양쪽에 동시에 걸리면 중심 가산점을 우선한다** — 고정
+가산점(+0.10)이 연관 가산점의 최댓값(+0.05 × 1/1위 = 0.05)보다 항상 크므로,
+가산점 크기 순으로 자연스럽게 우선순위가 매겨진다. **연관으로 여러 중심에
+동시에 걸리면(예: TTJ021이 실측한 "카페감자밭"처럼 여러 중심의 연관으로 반복
+등장) 가장 좋은(가장 작은) `rank`만 반영한다** — `MIN(rank) GROUP BY
+related_place_id`. 여러 관계의 가산점을 합산하지 않는다 — 합산하면 "여러
+중심과 연관됐다"는 사실이 곧 검색 순위 조작 수단이 될 수 있어(TTJ021이 실측한
+"카페감자밭 편중" 문제가 검색 랭킹에도 재현될 것), 최선의 관계 하나만 신호로
+쓴다.
+
+## 판단 4 — `request.query`가 없으면 키워드·벡터 채널 둘 다 건너뛴다
+
+F-R4는 "질의 텍스트"를 전제로 한 규칙이라 `EvidenceRequest.query`가 `None`이면
+RRF를 계산할 랭크 자체가 없다. 이 경우 하드 필터 통과분을 `id` 오름차순(결정적)
+으로 `HYBRID_SEARCH_TOP_K * 2`개까지 가져와 `rrf_score=0.0`으로 채운다 — 그래도
+`PLACE_RELATION` 가산점은 그대로 적용되므로, 질의 없이도 "중심 관광지가 앞에
+온다" 정도의 순서는 유지된다. 완전히 빈 리스트를 주지 않는 이유는 TTJ031이 이
+함수를 항상 호출 가능한 것으로 다루게 하기 위해서다(질의 유무로 반환 타입이
+갈리면 호출부 분기가 늘어난다).
+
+## 이전 세션(TTJ028) 문서 — F-R3 필수(hard) 필터
 
 ## 무엇에 필터를 거는가
 
@@ -75,15 +160,27 @@ place_chunk` → `{"ko"}` 1개뿐임을 확인.
 
 from __future__ import annotations
 
-from sqlalchemy import Select, exists, false, select
+import uuid
+from dataclasses import dataclass, field
+
+from sqlalchemy import Select, exists, false, func, select
 from sqlalchemy.orm import Session
 
-from app.places.models import PlaceTheme
+from app.config import settings
+from app.places.models import PlaceRelation, PlaceTheme
 from app.rag.models import PlaceChunk
 from app.rag.schema import EvidenceRequest
 from app.regions.models import Region
+from app.shared.llm.factory import get_embedding_client
 
-__all__ = ["apply_hard_filters", "filter_chunks", "THEME_BARRIER_FREE", "THEME_PET_ALLOWED"]
+__all__ = [
+    "apply_hard_filters",
+    "filter_chunks",
+    "hybrid_search",
+    "SearchMatch",
+    "THEME_BARRIER_FREE",
+    "THEME_PET_ALLOWED",
+]
 
 THEME_BARRIER_FREE = "무장애"
 THEME_PET_ALLOWED = "반려동물"
@@ -137,3 +234,175 @@ def filter_chunks(db: Session, request: EvidenceRequest) -> list[PlaceChunk]:
     TTJ029가 이 위에 검색(FTS·벡터)을 얹기 전까지, 검증 스크립트와 단독 호출용.
     """
     return list(db.scalars(apply_hard_filters(db, request)))
+
+
+# ---------------------------------------------------------------------------
+# F-R4 — 하이브리드 검색 (TTJ029)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SearchMatch:
+    """하이브리드 검색 결과 1건 — 청크 + 점수 + 매칭 근거 (완료 조건).
+
+    `rerankScore`(F-R5, TTJ030)와는 다른 점수다 — 이건 검색 랭커 자체의 점수
+    (RRF + 관계 가산점)이고, TTJ030은 이 위에 조건적합도·테마적합도 등을 새로
+    가중합한다. `evidence.py::build_evidence_package`가 F-R6 조립 단계에서 이
+    필드들을 `EvidencePlace`로 옮길 때 참고할 원재료다.
+    """
+
+    chunk: PlaceChunk
+    keyword_rank: int | None  # FTS 채널 순위(1부터). 그 채널에 없으면 None
+    vector_rank: int | None  # 벡터 채널 순위(1부터). 그 채널에 없으면 None
+    rrf_score: float  # 판단 4 — query 없으면 항상 0.0
+    relation_bonus: float  # PLACE_RELATION 가산점. 안 붙으면 0.0 (배제 아님)
+    final_score: float  # rrf_score + relation_bonus. 정렬 기준
+    match_reasons: list[str] = field(default_factory=list)  # 사람이 읽는 근거 문구
+
+
+def _embed_query(query: str) -> list[float] | None:
+    """쿼리 텍스트 1건을 벡터로 바꾼다 (판단 1).
+
+    `EmbeddingClient.embed()`는 이미 텍스트 목록을 받게 설계돼 있어 길이 1짜리
+    리스트로 그대로 재사용한다 — 별도 쿼리 전용 프로토콜을 만들지 않는다. 실패
+    (쿼터·인증 등)하면 `None` — 호출부(`hybrid_search`)는 이를 "벡터 채널 없음"
+    으로 취급하고 키워드 채널만으로 진행한다(F-Q2 재시도 정책과 같은 원칙 —
+    이 함수 자신은 재시도하지 않는다).
+    """
+    result = get_embedding_client().embed([query])
+    if result.status != "ok" or not result.vectors:
+        return None
+    return result.vectors[0]
+
+
+def _rank_map(rows: list[PlaceChunk]) -> dict[uuid.UUID, int]:
+    return {chunk.id: i + 1 for i, chunk in enumerate(rows)}
+
+
+def _relation_bonuses(
+    db: Session, place_ids: set[uuid.UUID]
+) -> tuple[set[uuid.UUID], dict[uuid.UUID, int]]:
+    """`place_ids` 중 (중심으로 등장하는 집합, 연관으로 등장할 때 최선 rank) (판단 3).
+
+    중심·연관 둘 다 없는 place_id 는 두 자료구조 어디에도 없다 — 가산점 0.0,
+    배제 아님(모듈 docstring 판단 3).
+    """
+    if not place_ids:
+        return set(), {}
+
+    center_ids = set(
+        db.scalars(
+            select(PlaceRelation.center_place_id)
+            .where(PlaceRelation.center_place_id.in_(place_ids))
+            .distinct()
+        ).all()
+    )
+
+    related_rows = db.execute(
+        select(PlaceRelation.related_place_id, func.min(PlaceRelation.rank))
+        .where(PlaceRelation.related_place_id.in_(place_ids))
+        .group_by(PlaceRelation.related_place_id)
+    ).all()
+    related_best_rank = {pid: rank for pid, rank in related_rows}
+
+    return center_ids, related_best_rank
+
+
+def hybrid_search(
+    db: Session,
+    request: EvidenceRequest,
+    *,
+    top_k: int | None = None,
+) -> list[SearchMatch]:
+    """F-R4 하이브리드 검색. `apply_hard_filters()`가 돌려준 `Select` 위에 키워드
+    (FTS)·벡터(pgvector) 순위 조건을 이어 걸고 RRF로 결합한 뒤, `PLACE_RELATION`
+    중심·연관 가산점을 더한다. 결과는 `final_score` 내림차순(동점은 `chunk.id`
+    오름차순 — 결정적 재현성).
+
+    F-R3 필터를 다시 실행하지 않는다 — `apply_hard_filters()`가 반환한 `Select`
+    자체에 두 채널 각각 `.where()`/`.order_by()`/`.limit()`만 추가로 얹는다
+    (모듈 docstring "이 위에 정렬 조건만 SQL 레벨로 얹는 게 이번 과제" 그대로).
+
+    Args:
+        top_k: 채널(키워드·벡터)당 상위 몇 개를 가져올지. 생략 시
+            `settings.HYBRID_SEARCH_TOP_K`.
+    """
+    k = top_k or settings.HYBRID_SEARCH_TOP_K
+    base_stmt = apply_hard_filters(db, request)
+
+    if not request.query:
+        # 판단 4 — 질의 없음. 결정적 순서로 후보만 확보해 관계 가산점만 적용한다.
+        chunks = list(
+            db.scalars(base_stmt.order_by(PlaceChunk.id).limit(k * 2))
+        )
+        keyword_rows: list[PlaceChunk] = []
+        vector_rows: list[PlaceChunk] = []
+    else:
+        tsvector = func.to_tsvector("simple", PlaceChunk.content)
+        tsquery = func.plainto_tsquery("simple", request.query)
+        keyword_stmt = (
+            base_stmt.where(tsvector.op("@@")(tsquery))
+            .order_by(func.ts_rank(tsvector, tsquery).desc(), PlaceChunk.id)
+            .limit(k)
+        )
+        keyword_rows = list(db.scalars(keyword_stmt))
+
+        query_vector = _embed_query(request.query)
+        if query_vector is None:
+            vector_rows = []
+        else:
+            vector_stmt = (
+                base_stmt.where(PlaceChunk.embedding.is_not(None))
+                .order_by(PlaceChunk.embedding.cosine_distance(query_vector))
+                .limit(k)
+            )
+            vector_rows = list(db.scalars(vector_stmt))
+
+        chunk_by_id = {c.id: c for c in keyword_rows} | {c.id: c for c in vector_rows}
+        chunks = list(chunk_by_id.values())
+
+    chunk_by_id = {c.id: c for c in chunks}
+    kw_ranks = _rank_map(keyword_rows)
+    vec_ranks = _rank_map(vector_rows)
+
+    place_ids = {c.place_id for c in chunks}
+    center_place_ids, related_best_rank = _relation_bonuses(db, place_ids)
+
+    rrf_k = settings.RRF_K
+    matches: list[SearchMatch] = []
+    for cid, chunk in chunk_by_id.items():
+        kr = kw_ranks.get(cid)
+        vr = vec_ranks.get(cid)
+        rrf_score = 0.0
+        reasons: list[str] = []
+        if kr is not None:
+            rrf_score += 1.0 / (rrf_k + kr)
+            reasons.append(f"키워드 검색 {kr}위")
+        if vr is not None:
+            rrf_score += 1.0 / (rrf_k + vr)
+            reasons.append(f"벡터 검색 {vr}위")
+
+        pid = chunk.place_id
+        relation_bonus = 0.0
+        if pid in center_place_ids:
+            relation_bonus = settings.HYBRID_SEARCH_CENTRAL_BONUS
+            reasons.append(f"PLACE_RELATION 중심 관광지 (+{relation_bonus:.2f})")
+        elif pid in related_best_rank:
+            rank = related_best_rank[pid]
+            relation_bonus = settings.HYBRID_SEARCH_RELATED_BONUS * (1.0 / rank)
+            reasons.append(f"PLACE_RELATION 연관 관광지 {rank}위 (+{relation_bonus:.3f})")
+
+        matches.append(
+            SearchMatch(
+                chunk=chunk,
+                keyword_rank=kr,
+                vector_rank=vr,
+                rrf_score=rrf_score,
+                relation_bonus=relation_bonus,
+                final_score=rrf_score + relation_bonus,
+                match_reasons=reasons,
+            )
+        )
+
+    matches.sort(key=lambda m: (-m.final_score, str(m.chunk.id)))
+    return matches

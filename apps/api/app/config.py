@@ -210,6 +210,21 @@ class Settings(BaseSettings):
     # (`app/rag/collect_embeddings.py` 모듈 docstring).
     EMBEDDING_BATCH_SIZE: int = 80
 
+    # ---- RAG 하이브리드 검색 (TTJ029, F-R4) ----
+    # 키워드(FTS)·벡터(pgvector) 각 채널에서 몇 개씩 뽑아 RRF 로 합칠지. F-R4 원문은
+    # "상위 K개"라고만 적고 값을 안 줬다 — 594청크 규모(현재 데모 지역 2곳)에서 두
+    # 채널이 충분히 겹칠 여지를 주면서도 관계없는 하위권까지 끌어오지 않는 값으로 30을
+    # 골랐다(`EvidenceRequest.limit` 기본값 30과 맞춤 — F-R6 최종 반환 개수와 자릿수를
+    # 맞춰 상류에서 부족하게 뽑는 일이 없게).
+    HYBRID_SEARCH_TOP_K: int = 30
+    # RRF 완충 상수. F-R4 원문이 "k=60(관례값)"으로 이미 값을 명시했다 — 원 논문
+    # (Cormack et al. 2009)의 관례값 그대로, 설정값으로만 뺀다(재실험 여지를 위해).
+    RRF_K: int = 60
+    # F-R4 원문 그대로 — 중심 관광지 고정 가산점.
+    HYBRID_SEARCH_CENTRAL_BONUS: float = 0.10
+    # F-R4 원문 그대로 — 연관 관광지 가산점 계수(× 1/rank).
+    HYBRID_SEARCH_RELATED_BONUS: float = 0.05
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
