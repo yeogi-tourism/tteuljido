@@ -25,7 +25,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects import postgresql
 
 revision: str = 'c3330fd102e7'
-down_revision: Union[str, None] = '385cac0a66d3'
+down_revision: Union[str, None] = 'b47d0e91c6aa'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
