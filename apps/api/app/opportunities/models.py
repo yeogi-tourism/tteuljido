@@ -74,6 +74,9 @@ class OpportunityCard(Base):
     places: Mapped[list["OpportunityPlace"]] = relationship(
         back_populates="card", cascade="all, delete-orphan"
     )
+    notifications: Mapped[list["Notification"]] = relationship(
+        back_populates="card", cascade="all, delete-orphan"
+    )
 
 
 class OpportunityPlace(Base):
@@ -113,3 +116,72 @@ class OpportunityPlace(Base):
     rank: Mapped[int | None] = mapped_column(Integer, nullable=True)  # F-O3 PLACE_RELATION.rank (F-O2는 NULL)
 
     card: Mapped["OpportunityCard"] = relationship(back_populates="places")
+
+
+class Notification(Base):
+    """신규 기회 알림 1건 (`NOTIFICATION`, TTJ025).
+
+    **카드가 아니라 "알림이 발생한 사건"이 1행이다.** 같은 카드가 F-O4 재알림 규칙
+    (`|Δscore| >= OPPORTUNITY_RENOTIFY_DELTA`)으로 여러 번 알릴 수 있으므로 카드 : 알림은
+    1 : N 이다.
+
+    ## `card.read_at` 과 `notification.read_at` 은 왜 둘 다 있는가
+
+    같은 사용자 동작(`POST /api/opportunities/{id}/read`)이 둘을 동시에 채우지만 답하는
+    질문이 다르다 — `card.read_at`은 **지금 이 카드가 미읽음인가**(`GET /api/opportunities?
+    unreadOnly=true`가 보는 현재 상태, TTJ023이 이미 쓰고 있다), `notification.read_at`은
+    **그 알림 사건이 소비됐는가**(이력). 카드 쪽 하나만 두면 "한 번도 알림이 안 난 카드"와
+    "알림이 났고 읽은 카드"를 구분할 수 없고, 알림 쪽 하나만 두면 화면(S1)이 쓰는
+    `unreadOnly` 필터를 카드 목록 쿼리에서 만들 수 없다.
+
+    **재알림이 나면 `card.read_at`을 다시 `NULL`로 되돌린다**(`service.py::
+    _persist_notifications()`) — 이게 없으면 F-O4 "±10 이상이면 갱신 + 신규 알림"이
+    화면에서 아무 일도 일으키지 않는다(읽은 카드는 `unreadOnly=true`에서 영영 빠진다).
+    실측으로 확인한 사항 — 아래 `dedup_key` 주석과 `functional-spec.md` F-O4 "TTJ025 구현" 절.
+
+    ## `card_id` 는 `ON DELETE CASCADE` 다 — 알림만 남기지 않는다
+
+    완료 기준이 "읽음 처리와 **해당 기회 카드 이동**이 가능하다"(`requirements.md` TTJ025)라
+    카드가 사라진 알림은 이동할 대상이 없어 화면에서 죽은 줄이 된다. `OPPORTUNITY_CARD`는
+    캐시성 테이블이라(`data-model.md` 4.3) 게이팅 조건이 바뀌면 `generate_cards()`가
+    지운다 — 그때 알림도 같이 사라진다. 대가는 아래 `dedup_key` 주석에 적었다.
+    """
+
+    __tablename__ = "notification"
+    __table_args__ = (Index("ix_notification_card_created", "card_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    card_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("opportunity_card.id", ondelete="CASCADE")
+    )
+
+    # F-O4 가 정의한 알림 발생 사유는 둘뿐이다 — 신규 카드 / 점수 ±10 이상 변동.
+    # `notifications.py` 의 NOTIFY_REASON_* 상수와 같은 값.
+    reason: Mapped[str] = mapped_column(String(20))  # new_card | score_changed
+
+    # 알림이 난 시점의 카드 점수. 카드의 `score`는 다음 배치에서 덮어써지므로,
+    # "무슨 값 때문에 알렸는가"를 여기 남기지 않으면 이력이 사후 재구성 불가능해진다.
+    score: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    score_delta: Mapped[Decimal | None] = mapped_column(
+        Numeric(6, 2), nullable=True
+    )  # reason=="new_card" 면 NULL(비교 대상이 없다)
+
+    # **중복 방지를 DB 제약으로 만든다** — `sha256(카드 dedup_key : reason : score)`.
+    # F-O4 의 재알림 판정(`cards.score_delta_triggers_renotify()`)만으로도 정상 흐름에서는
+    # 중복이 안 나지만(같은 데이터로 재실행하면 Δ=0 이라 renotify=False), 그건 "호출 순서가
+    # 항상 옳다"에 기댄 보장이다. 같은 카드·같은 사유·같은 점수의 알림이 두 행이 되는 것을
+    # 스키마가 막아야 재시도·부분 실패·수동 재실행에서도 안전하다(TTJ020 이 LLM 근거를
+    # enum 스키마로 구조적으로 막은 것과 같은 원칙).
+    #
+    # **한계(문서화된 대가)**: 카드가 스테일 삭제되면 CASCADE 로 알림도 사라져 이 기억이
+    # 지워진다 — 점수가 임계치(60) 근처에서 오르내리는 지역은 카드가 사라졌다 다시 생길 때
+    # 같은 점수로도 다시 알림이 난다. 이건 버그가 아니라 의도다: 기회가 사라졌다 다시
+    # 나타난 것은 실제로 새 사건이고, 반대로 알림만 남기면 위 "카드 이동" 완료 기준이 깨진다.
+    dedup_key: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    card: Mapped["OpportunityCard"] = relationship(back_populates="notifications")

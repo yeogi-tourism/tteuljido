@@ -5,11 +5,14 @@
 `team-conventions.md` 4장). **읽기 전용** — `service.py::list_cards()`는 재계산하지 않는다
 (TTJ022가 채운 캐시를 조회만 함, `data-model.md` 4.3 결정).
 
-`POST /api/opportunities/{id}/read`(TTJ025)·`POST /api/opportunities/{id}/to-proposal`
-(TTJ024)은 이번 세션 범위 밖 — 계속 없다.
+`POST /api/opportunities/{id}/read`(TTJ025)가 2026-08-29 에 추가됐다 — 목록과 달리
+**상태를 바꾸는** 유일한 요청이다. `POST /api/opportunities/{id}/to-proposal`(TTJ024)은
+아직 없다.
 """
 
-from fastapi import APIRouter, Query
+import uuid
+
+from fastapi import APIRouter, Query, status
 
 from app.auth.deps import CurrentUser, DbSession
 from app.opportunities import service
@@ -44,3 +47,18 @@ def list_opportunities(
             sort_by=sort_by,
         )
     )
+
+
+@opportunities_router.post("/{card_id}/read", status_code=status.HTTP_204_NO_CONTENT)
+def mark_read(card_id: uuid.UUID, ctx: CurrentUser, db: DbSession) -> None:
+    """읽음 처리 (TTJ025, `api-contract.md` — `204 No Content`).
+
+    **`{card_id}`는 알림 id 가 아니라 기회 카드 id 다** — `screen-design.md` S1 이 알림
+    목록을 `GET /api/opportunities?unreadOnly=true`(카드 목록)로 그리므로 프론트가 손에
+    쥔 id 는 카드 id 뿐이다. 카드와 그 카드의 미읽음 알림이 함께 읽음 처리된다
+    (`service.mark_card_read()`).
+
+    `card_id`가 UUID 형식이 아니면 FastAPI 가 `400 VALIDATION_FAILED`(공통 핸들러),
+    형식은 맞지만 없는 카드면 `404 NOT_FOUND`. 이미 읽은 카드도 `204`(멱등).
+    """
+    service.mark_card_read(db, card_id)

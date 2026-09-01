@@ -1,10 +1,25 @@
-"""요청·응답 스키마 (`docs/spec/api-contract.md` 1장, TTJ023).
+"""요청·응답 스키마 (`docs/spec/api-contract.md` 1장, TTJ023·TTJ025).
 
-`GET /api/opportunities` 하나만 다룬다 — `POST /api/opportunities/{id}/read`(TTJ025)·
-`POST /api/opportunities/{id}/to-proposal`(TTJ024)은 이 세션 범위 밖(여전히 빈 채로 둔다).
+`GET /api/opportunities`(TTJ023)와 `POST /api/opportunities/{id}/read`(TTJ025)를 다룬다 —
+후자는 요청 본문도 응답 본문도 없어서(`204 No Content`) 여기 모델이 없다.
+`POST /api/opportunities/{id}/to-proposal`(TTJ024)은 아직 범위 밖.
 """
 
 from pydantic import BaseModel
+
+
+class NotificationOut(BaseModel):
+    """그 카드에서 가장 최근에 발생한 알림 1건 (TTJ025). 알림이 없으면 카드의 이 필드가 `null`.
+
+    별도 알림 목록 엔드포인트는 만들지 않는다는 정본 결정(`api-contract.md`: "알림 =
+    미읽음 기회 카드이므로 리소스가 같다")을 유지하되, `screen-design.md` S1 알림 줄이
+    "새 기회"와 "점수가 크게 바뀐 기존 기회"를 구분해 보여줄 수 있도록 사유만 얹었다.
+    미읽음 여부는 카드의 `read` 필드가 그대로 답한다(중복 필드를 두지 않는다).
+    """
+
+    reason: str  # new_card(그 조건의 카드가 처음 생김) | score_changed(F-O4 ±10 이상 변동)
+    createdAt: str
+    scoreDelta: float | None  # reason == "new_card" 면 null(비교 대상이 없다)
 
 
 class OpportunityPlaceOut(BaseModel):
@@ -47,6 +62,10 @@ class OpportunityCardOut(BaseModel):
     # "참고용 LLM 설명"과 "검증된 reason"을 프론트가 구분해서 쓰라는 TTJ022 의도를 그대로 전달
     pitch: str | None
     pitchStatus: str | None
+
+    # TTJ025 추가 — 이 카드에서 마지막으로 발생한 알림(없으면 null). 위 `read`가 미읽음
+    # 여부이고, 이 필드는 "왜 알림이 났는가"다.
+    notification: NotificationOut | None
 
 
 class OpportunityListResponse(BaseModel):

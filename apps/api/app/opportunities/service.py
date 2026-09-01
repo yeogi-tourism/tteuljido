@@ -89,7 +89,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
@@ -98,8 +98,8 @@ from app.config import settings
 from app.metrics.derive import MT_CONCENTRATION_RISK, theme_fit_metric_type
 from app.metrics.models import MetricSnapshot
 from app.metrics.service import is_place_collected, latest_snapshot, national_values
-from app.opportunities import cards, distribution, scoring, themes
-from app.opportunities.models import OpportunityCard, OpportunityPlace
+from app.opportunities import cards, distribution, notifications, scoring, themes
+from app.opportunities.models import Notification, OpportunityCard, OpportunityPlace
 from app.places.models import PlaceHub, PlaceRelation, PlaceTheme
 from app.regions.models import Region
 from app.shared.exceptions import NotFound, ValidationFailed
@@ -547,7 +547,7 @@ def get_dispersion_opportunities(db: Session, ldong_code: str) -> RegionDispersi
 
 @dataclass(frozen=True)
 class CardGenerationSummary:
-    """`generate_cards()` 1회 실행 결과 — 사람이 읽는 요약 + TTJ025가 쓸 재알림 후보."""
+    """`generate_cards()` 1회 실행 결과 — 사람이 읽는 요약 + 재알림 결과(TTJ025)."""
 
     regions_evaluated: int  # compute_all_scores() 가 돌려준 전체 지역 수
     regions_gated_in: int  # F-O1 게이트(status=="ok" and above_threshold) 통과 지역 수
@@ -555,6 +555,10 @@ class CardGenerationSummary:
     cards_updated: int
     cards_deleted_stale: int
     cards_total: int  # 이번 실행 후 남은 카드 총수(= created + updated)
+    # --- TTJ025 ---
+    notifications_created: int = 0  # 이번 실행에서 실제로 새로 만든 NOTIFICATION 행 수
+    notifications_deduped: int = 0  # 알림 대상이었으나 같은 dedup_key 가 이미 있어 건너뛴 수
+    cards_marked_unread: int = 0  # 재알림으로 read_at 을 다시 NULL 로 되돌린 카드 수
     results: list[cards.CardUpsertResult] = field(default_factory=list)
 
 
@@ -647,10 +651,15 @@ def generate_cards(
     existing = {c.dedup_key: c for c in db.scalars(select(OpportunityCard)).all()}
     seen_keys: set[str] = set()
     results: list[cards.CardUpsertResult] = []
+    # TTJ025 — 알림 행을 붙일 카드 객체와 그 카드에 써 넣은 점수. 신규 카드는 아직
+    # `id`가 없어(flush 전) `dedup_key`로만 찾을 수 있다.
+    card_by_key: dict[str, OpportunityCard] = {}
+    score_by_key: dict[str, float] = {}
     created = updated = 0
 
     for draft in drafts:
         seen_keys.add(draft.dedup_key)
+        score_by_key[draft.dedup_key] = draft.score
         prior = existing.get(draft.dedup_key)
         if prior is None:
             card = OpportunityCard(
@@ -667,6 +676,7 @@ def generate_cards(
             )
             _apply_places(card, draft.places)
             db.add(card)
+            card_by_key[draft.dedup_key] = card
             created += 1
             results.append(
                 cards.CardUpsertResult(
@@ -691,6 +701,7 @@ def generate_cards(
             prior.pitch_status = draft.pitch_status
             prior.review_by = draft.review_by
             _apply_places(prior, draft.places)
+            card_by_key[draft.dedup_key] = prior
             updated += 1
             results.append(
                 cards.CardUpsertResult(
@@ -708,6 +719,8 @@ def generate_cards(
     for c in stale:
         db.delete(c)
 
+    notify = _persist_notifications(db, results, card_by_key, score_by_key)
+
     db.commit()
 
     return CardGenerationSummary(
@@ -717,8 +730,127 @@ def generate_cards(
         cards_updated=updated,
         cards_deleted_stale=len(stale),
         cards_total=created + updated,
+        notifications_created=notify.created,
+        notifications_deduped=notify.deduped,
+        cards_marked_unread=notify.marked_unread,
         results=results,
     )
+
+
+# ================================================================== TTJ025 (신규 기회 알림)
+
+
+@dataclass(frozen=True)
+class _NotifyOutcome:
+    created: int
+    deduped: int
+    marked_unread: int
+
+
+def _persist_notifications(
+    db: Session,
+    results: list[cards.CardUpsertResult],
+    card_by_key: dict[str, OpportunityCard],
+    score_by_key: dict[str, float],
+) -> _NotifyOutcome:
+    """TTJ025 — 카드 upsert 결과에서 알림 행을 만든다. **`generate_cards()`와 같은 트랜잭션.**
+
+    ## 왜 호출부가 아니라 `generate_cards()` 안인가 (원래 지시는 "호출부가 읽어 쓰게")
+
+    **알림을 카드 갱신과 다른 트랜잭션에 두면 알림이 영구히 유실될 수 있다.** F-O4 재알림
+    판정은 "직전에 저장된 카드 점수"와의 차이로만 결정되는데(`cards.
+    score_delta_triggers_renotify()`), 카드 점수는 이미 새 값으로 덮어써진 상태다 — 그
+    사이에 알림 쓰기가 실패하면 다음 배치는 Δ=0 을 보고 "변동 없음"으로 판단해 **그
+    알림은 다시는 발생하지 않는다.** 카드 갱신과 알림 생성은 원자적이어야 한다.
+
+    같은 이유로 배치 진입점을 하나로 유지한다 — 호출부(스모크 스크립트·향후 스케줄러
+    `app.jobs.collect`)마다 "알림도 써야 한다"를 기억해야 하는 구조는 이 프로젝트가
+    이미 한 번 겪은 실패 유형이다(TTJ016: 수집기 6종이 각자 예외를 안 잡아 스케줄러가
+    통째로 멈추던 문제 — 침습이 가장 적은 한 지점에서 처리했다).
+
+    ## 재알림이면 `card.read_at` 을 다시 `NULL` 로 되돌린다
+
+    화면(S1 알림 영역)은 `GET /api/opportunities?unreadOnly=true`, 즉 `card.read_at IS
+    NULL` 만 본다(`api-contract.md` "알림 = 미읽음 기회 카드"). 이미 읽은 카드의 점수가
+    ±10 이상 움직여 F-O4 가 "신규 알림"이라고 판정해도 `read_at` 이 남아 있으면 그
+    카드는 알림 영역에 **영영 다시 뜨지 않는다** — 알림 행만 늘고 사용자는 모른다.
+    TTJ022 의 upsert 는 `read_at` 을 건드리지 않으므로(코드 확인) 여기서 되돌린다.
+
+    ## 알림 이력이 없는 카드는 신규로 본다
+
+    `notifications.py` 결정 4 — TTJ022 가 `NOTIFICATION` 없던 시절에 만든 카드는
+    `Δscore=0` 이라 영원히 알림이 안 난다. 살아 있는 카드 중 알림 행이 0건인 것을
+    한 번에 찾아(`notified_card_ids`) 그 카드만 신규로 취급한다.
+    """
+    # 결정 4(`notifications.py`) — "알림 이력이 없는 살아 있는 카드"를 찾으려면 카드별
+    # 관계를 건드리지 말고 한 번에 모아야 한다(카드 수백 장이면 lazy load 가 N+1 이 된다)
+    notified_card_ids = set(db.scalars(select(Notification.card_id).distinct()).all())
+    cards_with_history = {
+        key for key, card in card_by_key.items() if card.id in notified_card_ids
+    }
+
+    drafts = notifications.plan_notifications(results, score_by_key, cards_with_history)
+    if not drafts:
+        return _NotifyOutcome(0, 0, 0)
+
+    keys = [d.dedup_key for d in drafts]
+    already = set(
+        db.scalars(select(Notification.dedup_key).where(Notification.dedup_key.in_(keys))).all()
+    )
+
+    created = deduped = marked_unread = 0
+    for draft in drafts:
+        if draft.dedup_key in already:
+            deduped += 1
+            continue
+        card = card_by_key[draft.card_dedup_key]
+        card.notifications.append(
+            Notification(
+                reason=draft.reason,
+                score=draft.score,
+                score_delta=draft.score_delta,
+                dedup_key=draft.dedup_key,
+            )
+        )
+        if card.read_at is not None:
+            card.read_at = None
+            marked_unread += 1
+        created += 1
+
+    return _NotifyOutcome(created, deduped, marked_unread)
+
+
+def mark_card_read(db: Session, card_id: uuid.UUID) -> None:
+    """`POST /api/opportunities/{id}/read` — 카드와 그 카드의 미읽음 알림을 함께 읽음 처리.
+
+    **경로 파라미터는 알림 id 가 아니라 카드 id 다.** `screen-design.md` S1 이 알림
+    목록을 `GET /api/opportunities?unreadOnly=true`(카드 목록)로 그리고 [읽음] 액션을
+    `POST /api/opportunities/{id}/read` 로 잡아 뒀다 — 프론트는 알림 id 를 아예 받지
+    않으므로 알림 id 를 요구하면 화면이 호출할 수 없다.
+
+    카드와 알림 양쪽을 **같은 시각으로** 채운다. 두 `read_at` 은 같은 사용자 동작의 두
+    측면이지 서로 다른 사건이 아니다(`models.py::Notification` 클래스 docstring).
+
+    **이미 읽은 카드는 최초 읽은 시각을 유지한다**(덮어쓰지 않는다) — 재호출이
+    "언제 읽었는가"를 갱신해 버리면 읽음 시각이 마지막 클릭 시각으로 흘러간다. 응답은
+    그래도 성공(204)이다: 읽음 처리는 멱등해야 프론트가 재시도해도 안전하다.
+
+    없는 카드 id 는 `404 NOT_FOUND` 다 — `GET /api/opportunities`의 `regionCode` 필터
+    (TTJ023 판단 1: 없는 코드도 빈 배열)와 다르게 처리한 것이 의도적이다. 여기서 `{id}`
+    는 필터가 아니라 **단수 리소스를 지목하는 경로 파라미터**이고, 상태를 바꾸는 요청이
+    아무 일도 안 했는데 성공으로 보이면 프론트가 "읽음 처리됐다"고 잘못 표시한다.
+    """
+    card = db.get(OpportunityCard, card_id)
+    if card is None:
+        raise NotFound("기회 카드를 찾을 수 없습니다.")
+
+    now = datetime.now(timezone.utc)
+    if card.read_at is None:
+        card.read_at = now
+    for n in card.notifications:
+        if n.read_at is None:
+            n.read_at = now
+    db.commit()
 
 
 # ================================================================== TTJ023 (기회 카드 목록/필터)
@@ -742,6 +874,25 @@ def _place_sort_key(place: OpportunityPlace) -> tuple[int, int, str]:
     role_order = 0 if place.role == cards.ROLE_CENTER else 1
     rank_order = place.rank if place.rank is not None else 10**9
     return (role_order, rank_order, place.place_name)
+
+
+def _latest_notification(card: OpportunityCard) -> dict | None:
+    """카드 1장의 가장 최근 알림(TTJ025) — 없으면 `None`.
+
+    `screen-design.md` S1 알림 줄("• 춘천시 · 웰니스 — 수요강도 상승")은 카드 목록에서
+    바로 그려진다("알림 = 미읽음 기회 카드", `api-contract.md`). 그 줄이 "새로 생긴
+    기회"인지 "점수가 크게 움직인 기존 기회"인지 구분하려면 **알림 사유**가 필요한데,
+    카드 컬럼만으로는 알 수 없다 — 그래서 카드 응답에 최신 알림 1건을 얹는다. 알림
+    목록 엔드포인트를 따로 만들지 않는다는 정본 결정은 그대로다(리소스가 같다).
+    """
+    if not card.notifications:
+        return None
+    latest = max(card.notifications, key=lambda n: n.created_at)
+    return {
+        "reason": latest.reason,
+        "createdAt": latest.created_at.isoformat(),
+        "scoreDelta": float(latest.score_delta) if latest.score_delta is not None else None,
+    }
 
 
 def _to_card_out(card: OpportunityCard, region: Region) -> dict:
@@ -769,6 +920,7 @@ def _to_card_out(card: OpportunityCard, region: Region) -> dict:
         "computedAt": card.computed_at.isoformat(),
         "pitch": card.pitch if card.pitch_status == "ok" else None,
         "pitchStatus": card.pitch_status,
+        "notification": _latest_notification(card),
     }
 
 
@@ -805,7 +957,11 @@ def list_cards(
     stmt = (
         select(OpportunityCard, Region)
         .join(Region, OpportunityCard.region_id == Region.id)
-        .options(selectinload(OpportunityCard.places))
+        .options(
+            selectinload(OpportunityCard.places),
+            # TTJ025 — 카드마다 알림을 다시 조회하면 N+1 이 된다(`_latest_notification()`)
+            selectinload(OpportunityCard.notifications),
+        )
     )
 
     if region_code:

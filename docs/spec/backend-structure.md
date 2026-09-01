@@ -70,9 +70,13 @@ apps/api/
 │   │   ├── service.py             # MetricSnapshot 조회→scoring.py(TTJ019) + PLACE_THEME 집계→
 │   │   │                          # themes.py→LLM 호출(TTJ020) + PLACE_HUB·PLACE_RELATION 조회→
 │   │   │                          # distribution.py(TTJ021) + generate_cards()(F-O1 게이트→
-│   │   │                          # cards.py 조립→OPPORTUNITY_CARD/PLACE upsert+스테일 삭제, TTJ022)
-│   │   ├── router.py              # GET /api/opportunities — 목록/필터/정렬, 읽기 전용 (TTJ023, 2026-08-28)
-│   │   └── schema.py              # OpportunityCardOut/OpportunityPlaceOut (TTJ023, 2026-08-28)
+│   │   │                          # cards.py 조립→OPPORTUNITY_CARD/PLACE upsert+스테일 삭제, TTJ022
+│   │   │                          # → 같은 트랜잭션에서 notifications.py 이어받아 NOTIFICATION 적재,
+│   │   │                          # TTJ025) + mark_card_read()(POST /{id}/read, TTJ025)
+│   │   ├── notifications.py       # F-O4 알림 판정 — DB 를 모르는 순수 함수(사유 분류·dedup_key,
+│   │   │                          # cards.py 의 renotify 판정을 이어받음) (TTJ025, 2026-08-29)
+│   │   ├── router.py              # GET /api/opportunities(TTJ023) + POST /{id}/read(TTJ025, 2026-08-29)
+│   │   └── schema.py              # OpportunityCardOut/OpportunityPlaceOut/NotificationOut (TTJ023·025)
 │   │
 │   ├── proposals/                 # 팀원2 — 자연어파싱/조건구조화/3안생성/코스편집 (TTJ034~049)
 │   │   ├── router.py
@@ -112,25 +116,27 @@ apps/api/
 │   ├── opportunity_score_smoke.py # F-O1 점수 재현성·경계값·분포 실측 검증 (TTJ019, 2026-08-27)
 │   ├── theme_candidate_smoke.py   # F-O2 완료기준·게이팅·재현성·LLM 근거검증 실측 (TTJ020, 2026-08-27)
 │   ├── dispersion_opportunity_smoke.py # F-O3 재현성·게이팅·완료기준(중심·연관 표시) 실측 (TTJ021, 2026-08-27)
-│   └── opportunity_card_smoke.py  # F-O4 게이트·근거범위·재현성·재알림·역할분배·스테일삭제 실측 (TTJ022, 2026-08-28)
+│   ├── opportunity_card_smoke.py  # F-O4 게이트·근거범위·재현성·재알림·역할분배·스테일삭제 실측 (TTJ022, 2026-08-28)
+│   └── notification_smoke.py      # 알림 생성·중복방지·읽음처리·HTTP 계층 실측 (TTJ025, 2026-08-29)
 ├── .env.example
 ├── .python-version                # 3.14 — Dockerfile·실행과 항상 같이 바꾼다
 ├── Dockerfile
 └── requirements.txt
 ```
 
-> **빈 파일이 많다 [2026-08-28 갱신].** 위 트리는 **폴더 소유권 설계**를 보여주는 것이고 구현 상태와는 다르다.
+> **빈 파일이 많다 [2026-08-29 갱신].** 위 트리는 **폴더 소유권 설계**를 보여주는 것이고 구현 상태와는 다르다.
 > 지금 내용이 있는 것은 `auth/` · `regions/` · `metrics/` · `places/` · `jobs/` · `trends/`(TTJ017·18) ·
-> **`opportunities/{models,scoring,themes,distribution,cards,service,router,schema}.py`**
-> (TTJ019~023, 2026-08-27·28, `router.py`·`schema.py`는 TTJ023이 마지막으로 채웠다) ·
+> **`opportunities/{models,scoring,themes,distribution,cards,notifications,service,router,schema}.py`**
+> (TTJ019~023·025, 2026-08-27~29) ·
 > `shared/`(`rag/evidence.py`·`schema.py` 포함)까지고, **`proposals/` · `documents/` 전 파일과
 > `rag/`의 `chunking`·`embedding`·`search`·`rerank`는 여전히 0바이트다.** 파일을 미리 만들어 둔 것은 담당
 > 경계를 먼저 못박기 위해서지 구현됐다는 뜻이 아니다. TTJ022로 `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`
-> 테이블·`generate_cards()` 배치 함수가 생겼지만, `app.jobs.collect` 스케줄러 등록은 아직(그 모듈
-> "하지 않는 것" 절 참고) — 지금은 `python -c "..."` 또는 `scripts/opportunity_card_smoke.py`로만 실행된다.
-> `GET /api/opportunities`(TTJ023)는 그 캐시를 읽기만 한다 — `POST /{id}/read`(TTJ025)·
-> `POST /{id}/to-proposal`(TTJ024)은 여전히 없다. 진행 상태의 원본은 `checklist-team1.md` 0장 ·
-> `checklist-team2.md` 0장.
+> 테이블·`generate_cards()` 배치 함수가 생겼고, TTJ025(2026-08-29)가 `NOTIFICATION` 테이블과
+> `POST /{id}/read`를 더했다 — 알림 적재는 `generate_cards()`와 같은 트랜잭션이라 별도 호출 지점이
+> 없다. `app.jobs.collect` 스케줄러 등록은 아직(그 모듈 "하지 않는 것" 절 참고) — 지금은
+> `python -c "..."` 또는 `scripts/opportunity_card_smoke.py`·`notification_smoke.py`로만 실행된다.
+> `POST /api/opportunities/{id}/to-proposal`(TTJ024)만 남았다. 진행 상태의 원본은
+> `checklist-team1.md` 0장 · `checklist-team2.md` 0장.
 
 ## 설계 이유
 

@@ -274,7 +274,22 @@
 `sortBy=bogus`(`400 VALIDATION_FAILED`) · 미로그인(`401 UNAUTHENTICATED`) 전부 기대대로.
 
 ### POST `/api/opportunities/{id}/read`
-읽음 처리. TTJ025. 응답: `204 No Content`
+읽음 처리. TTJ025. 응답: `204 No Content`.
+
+**`{id}`는 알림 id가 아니라 기회 카드 id다** — 별도 알림 목록이 없어(위 "알림 = 미읽음
+기회 카드") 프론트가 손에 쥔 id는 카드 id뿐이다. 카드와 그 카드의 미읽음 알림이 같은
+시각으로 함께 읽음 처리된다.
+
+- 없는 카드 id → `404 NOT_FOUND` (목록 API의 `regionCode`와 다르게 처리 — 여기 `{id}`는
+  필터가 아니라 단수 리소스를 지목하는 경로 파라미터이고, 상태를 바꾸는 요청이 성공
+  으로 보이면 프론트가 잘못 읽음 처리됐다고 믿는다)
+- id가 UUID 형식이 아님 → `400 VALIDATION_FAILED`
+- 미로그인 → `401 UNAUTHENTICATED`
+- 이미 읽은 카드도 `204`(멱등) — 재호출해도 최초 읽은 시각을 덮어쓰지 않는다
+
+실측 검증(2026-08-29, 로컬 DB, `FastAPI TestClient` + `scripts/notification_smoke.py`):
+204/404/400/401 전부 기대대로, 같은 조건 중복 알림 방지(`dedup_key` UNIQUE), F-O4 ±10
+재알림 시 읽음 상태가 미읽음으로 되돌아가는 것까지 확인.
 
 ### POST `/api/opportunities/{id}/to-proposal`
 "이 아이디어로 상품 만들기" — 기회 카드 근거를 요청형 생성 입력값으로 변환. TTJ024.

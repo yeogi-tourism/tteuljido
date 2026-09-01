@@ -640,14 +640,52 @@ TTJ009·013으로 이미 실측돼 있어 `place_id` NOT NULL로는 근거의 �
 이번 실행에서 재생성되지 않은 기존 카드(게이팅 조건이 더 이상 안 맞아 사라진 것)는
 **삭제**한다(실측: `OPPORTUNITY_SCORE_THRESHOLD`를 임시로 999로 올려 전 지역 게이트를
 닫으면 기존 카드 4장이 전부 `deleted_stale`로 삭제되는 것을 확인). F-O4 "±10" 재알림
-판정(`cards.score_delta_triggers_renotify()`)도 함께 구현했지만 `NOTIFICATION`
-테이블(TTJ025)이 아직 없어 알림 행을 만들지는 않는다 — `CardUpsertResult.renotify`로
-결과만 남겨 TTJ025가 그대로 읽어 쓰게 했다.
+판정(`cards.score_delta_triggers_renotify()`)도 함께 구현했다 — ~~`NOTIFICATION` 테이블
+(TTJ025)이 아직 없어 알림 행을 만들지는 않는다~~ → **TTJ025(2026-08-29)가 이어받아
+`NOTIFICATION` 테이블·알림 적재·`POST /{id}/read`를 완성했다.** 상세는 아래
+"TTJ025 구현" 절.
 
 **스케줄러(`app.jobs.collect`) 등록은 이번 세션 범위 밖이다** — 그 모듈 docstring
 "하지 않는 것" 절이 이미 "기회 카드 재계산(`deployment-spec.md` cron 03:30 줄)은
 다음 단계"라고 남겨 뒀다. `generate_cards()`는 지금은 스크립트(`scripts/
-opportunity_card_smoke.py`)로만 실행된다.
+opportunity_card_smoke.py`·`notification_smoke.py`)로만 실행된다.
+
+#### TTJ025 구현 (2026-08-29)
+
+`app/opportunities/notifications.py`(순수 함수 — 사유 분류·중복방지 키) +
+`service.py::_persist_notifications()`(영속화, `generate_cards()`와 **같은 트랜잭션**) +
+`mark_card_read()`(`POST /api/opportunities/{id}/read`).
+
+- **알림 생성이 `generate_cards()` 호출부가 아니라 그 함수 내부인 이유**: F-O4 재알림
+  판정은 "직전에 저장된 카드 점수"와의 차이로 결정되는데, 카드 갱신 시점에 이미 새
+  점수로 덮어써진다 — 그 사이에 알림 쓰기가 별도 트랜잭션에서 실패하면 다음 배치는
+  Δ=0으로 보고 그 알림은 영구히 유실된다. 원래 지시("호출부가 renotify 결과를 읽어
+  쓰게")보다 결합도를 높인 결정이다.
+- **`card.read_at`을 재알림 시 다시 `NULL`로 되돌린다** — TTJ022의 upsert는 이 컬럼을
+  건드리지 않으므로, 안 하면 이미 읽은 카드는 점수가 ±10 이상 움직여도 `unreadOnly=true`
+  알림 영역에 다시 뜨지 않는다.
+- **알림 이력이 없는 살아 있는 카드는 예외적으로 신규 알림 대상**(`notifications.py`
+  결정 4) — TTJ022가 `NOTIFICATION` 없던 시절 만든 카드 4장(춘천)이 실제로 이 케이스였다.
+  F-O4 판정만 그대로 썼으면 이 카드들은 영원히 알림 0건으로 남았을 것(실측 확인).
+- **중복 방지 키에 점수를 넣는다** — `sha256(카드 dedup_key : reason : score)`. 카드
+  `dedup_key`만 쓰면 그 조건의 카드는 평생 알림이 한 번만 가능해져 재알림 규칙이
+  죽는다. 점수는 카드 저장 정밀도와 같은 소수점 2자리로 고정해 부동소수 잔차로 키가
+  갈리지 않게 했다.
+- `POST /{id}/read`의 `{id}`는 **카드 id**(알림 id 아님) — 별도 알림 목록이 없어(위
+  "알림 = 미읽음 기회 카드") 프론트가 아는 id가 카드 id뿐이다. 카드와 그 카드의 모든
+  미읽음 알림을 같은 시각으로 함께 읽음 처리하며, 재호출해도 최초 읽은 시각을 유지한다
+  (멱등, `204`).
+
+실측 검증(2026-08-29, 로컬 DB `tteuljido_pgdata`, `scripts/notification_smoke.py` — DB
+상태를 변경하는 스크립트라 시작 시 알림·읽음 상태를 초기화한다): 알림 이력 없는 기존
+카드 4장이 전부 신규 알림 대상이 되는 것(결정 4), 데이터 무변경 재실행 시 알림 미증가,
+F-O4 ±10 재알림(점수 강제 조작→배치 재계산→원복) 시 `score_changed` 알림 1건 증가 +
+읽었던 카드가 미읽음으로 복귀, 같은 조건 반복 시 `dedup_key` UNIQUE로 중복 차단, 읽음
+처리 멱등성·`unreadOnly` 목록 반영, HTTP 계층 204/404/400/401 전부 확인. **스모크
+스크립트 자체에 버그가 하나 있었다** — docstring이 "시작 시 초기화한다"고 적어 뒀지만
+실제 구현이 빠져 있어(`argparse` import만 있고 파서 미사용) 재실행 시 이전 알림이
+누적돼 결정 4·재알림 검증이 거짓 실패로 나왔다 — 초기화 로직을 채운 뒤 전부 통과로
+정정.
 
 **실측 검증(2026-08-28, 로컬 DB `tteuljido_pgdata`, `scripts/opportunity_card_smoke.py`)**:
 F-O1 게이트(곡성 카드 0장) 확인, `reason` 숫자 전수가 `score_inputs`(문자열 리프
