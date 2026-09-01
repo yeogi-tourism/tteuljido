@@ -26,12 +26,31 @@
 4. **upsert 키는 `(place_id, chunk_type, theme, source_api, chunk_index)`.** 재실행해도
    안전하다(`collect_places.py`와 같은 관례) — 같은 원본에서 다시 만든 청크는 새 행이
    아니라 갱신 대상이다.
+
+**TTJ027 추가 — 소프트 삭제(F-R2 "삭제된 원본 콘텐츠의 청크는 soft delete").**
+`collect_theme_chunks_of_place()`가 이번 실행에서 실제로 만든(=touch한) 테마 청크
+id 집합을 모아, 같은 장소의 기존 테마 청크 중 **이번엔 안 만들어진 것**을
+`deleted_at`으로 소프트 삭제한다(`_soft_delete_stale_theme_chunks`). 이게 성립하는
+이유는 이 함수가 매번 **현재 `PLACE_THEME`을 그대로 다시 읽어** 청크를 재생성하기
+때문이다 — 이전엔 있었는데 이번엔 없다면, 그 테마 행이 삭제됐거나(`place_id`가
+비워짐 등) `PLACE_THEME`에서 사라진 것이다.
+
+**overview 청크는 이 소프트 삭제 대상이 아니다.** 설계 결정 2(이미 있으면 API
+재호출 안 함)가 여기서도 이어진다 — 재호출을 안 하니 "이번엔 안 생겼다"를 판단할
+근거 자체가 없다. 이 한계는 지어내지 않고 그대로 남겼다(다음에 overview 재검증이
+필요해지면 별도 판단이 필요하다).
+
+**`PLACE` 행 자체가 지워지는 경우(TTJ013 병합)는 여기서 다루지 않는다.**
+`place_chunk.place_id`가 `ondelete="CASCADE"`라 `PLACE` 삭제 시 그 청크는 DB
+레벨에서 이미 하드 삭제돼 있다 — 소프트 삭제할 대상 자체가 남아있지 않는다.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import uuid
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -57,8 +76,16 @@ _THEME_SOURCE_OPERATION: dict[str, str] = {
 }
 
 
-def _upsert_chunk(db: Session, place: Place, draft: ChunkDraft) -> bool:
-    """draft 1건을 upsert. 새 행이면 True."""
+@dataclass
+class UpsertOutcome:
+    id: uuid.UUID
+    is_new: bool
+
+
+def _upsert_chunk(db: Session, place: Place, draft: ChunkDraft) -> UpsertOutcome:
+    """draft 1건을 upsert. 만들어졌거나 갱신된 청크의 id 를 함께 돌려준다 —
+    호출부(`collect_theme_chunks_of_place`)가 "이번 실행에서 touch한 청크" 집합을
+    모아 소프트 삭제 판정(TTJ027)에 쓴다."""
     existing = db.scalar(
         select(PlaceChunk).where(
             PlaceChunk.place_id == place.id,
@@ -77,24 +104,26 @@ def _upsert_chunk(db: Session, place: Place, draft: ChunkDraft) -> bool:
         existing.content_id = place.content_id
         existing.region_id = place.region_id
         existing.category = place.category
-        return False
-    db.add(
-        PlaceChunk(
-            place_id=place.id,
-            content_id=place.content_id,
-            region_id=place.region_id,
-            category=place.category,
-            chunk_type=draft.chunk_type,
-            theme=draft.theme,
-            chunk_index=draft.chunk_index,
-            content=draft.content,
-            content_hash=draft.content_hash,
-            lang=draft.lang,
-            source_api=draft.source_api,
-            fetched_at=draft.fetched_at,
-        )
+        # 이전에 소프트 삭제됐다가 이번 실행에서 다시 만들어졌다면(테마가 재연결되는
+        # 등) 되살린다 — deleted_at 을 영구히 지운 채로 두면 다시는 검색에 안 잡힌다.
+        existing.deleted_at = None
+        return UpsertOutcome(id=existing.id, is_new=False)
+    new_chunk = PlaceChunk(
+        place_id=place.id,
+        content_id=place.content_id,
+        region_id=place.region_id,
+        category=place.category,
+        chunk_type=draft.chunk_type,
+        theme=draft.theme,
+        chunk_index=draft.chunk_index,
+        content=draft.content,
+        content_hash=draft.content_hash,
+        lang=draft.lang,
+        source_api=draft.source_api,
+        fetched_at=draft.fetched_at,
     )
-    return True
+    db.add(new_chunk)
+    return UpsertOutcome(id=new_chunk.id, is_new=True)
 
 
 async def collect_overview_chunk_of_place(
@@ -123,15 +152,22 @@ async def collect_overview_chunk_of_place(
         return f"    {place.name} — overview 빈 값"
 
     drafts = build_overview_chunks(overview, fetched_at=datetime.now(timezone.utc))
-    created = sum(_upsert_chunk(db, place, d) for d in drafts)
+    outcomes = [_upsert_chunk(db, place, d) for d in drafts]
+    created = sum(o.is_new for o in outcomes)
     db.commit()
     return f"    {place.name} — {len(drafts)}청크(신규 {created})"
 
 
-def collect_theme_chunks_of_place(db: Session, place: Place) -> int:
-    """DB의 기존 `PLACE_THEME`(place_id 매칭된 것만)로 테마 청크를 만든다. API 호출 없음."""
+def collect_theme_chunks_of_place(db: Session, place: Place) -> tuple[int, set[uuid.UUID]]:
+    """DB의 기존 `PLACE_THEME`(place_id 매칭된 것만)로 테마 청크를 만든다. API 호출 없음.
+
+    돌려주는 두 번째 값(touched id 집합)을 `_soft_delete_stale_theme_chunks`(TTJ027)가
+    받아, 이번 실행에서 안 만들어진(=더 이상 유효하지 않은) 기존 테마 청크를
+    소프트 삭제하는 데 쓴다 — 모듈 docstring "TTJ027 추가" 절 참고.
+    """
     rows = db.scalars(select(PlaceTheme).where(PlaceTheme.place_id == place.id)).all()
     created = 0
+    touched: set[uuid.UUID] = set()
     for row in rows:
         api_operation = _THEME_SOURCE_OPERATION.get(row.source_api)
         if api_operation is None:
@@ -145,8 +181,31 @@ def collect_theme_chunks_of_place(db: Session, place: Place) -> int:
             fetched_at=row.last_fetched_at,
         )
         for draft in drafts:
-            created += _upsert_chunk(db, place, draft)
-    return created
+            outcome = _upsert_chunk(db, place, draft)
+            created += outcome.is_new
+            touched.add(outcome.id)
+    return created, touched
+
+
+def _soft_delete_stale_theme_chunks(
+    db: Session, place: Place, touched_ids: set[uuid.UUID]
+) -> int:
+    """`place`의 기존 테마 청크(`deleted_at IS NULL`) 중 `touched_ids`에 없는 것을
+    소프트 삭제한다. `touched_ids`는 이번 실행에서 `collect_theme_chunks_of_place`가
+    실제로 만든(갱신 포함) 청크 id 전체 — 여기 없다는 건 그 청크를 만들어낸
+    `PLACE_THEME` 원본이 이번엔 없었다는 뜻이다(TTJ027)."""
+    stale = db.scalars(
+        select(PlaceChunk).where(
+            PlaceChunk.place_id == place.id,
+            PlaceChunk.chunk_type == "theme",
+            PlaceChunk.deleted_at.is_(None),
+            PlaceChunk.id.notin_(touched_ids),  # 빈 집합이면 SQLAlchemy가 "전부 해당"으로 처리
+        )
+    ).all()
+    now = datetime.now(timezone.utc)
+    for chunk in stale:
+        chunk.deleted_at = now
+    return len(stale)
 
 
 async def run(ldong_codes: list[str]) -> None:
@@ -188,30 +247,40 @@ async def run(ldong_codes: list[str]) -> None:
         print(f"[소개문 청킹] 신규 호출 {processed}곳, 이미 있어 건너뜀 {skipped}곳")
 
         # -- 2) 테마 상세정보 청크 (API 호출 없음, PLACE_THEME 재사용) --
+        #    + 소프트 삭제(TTJ027) — 이번 실행에서 안 만들어진 기존 테마 청크는
+        #    그 장소 단위로 즉시 반영한다(장소마다 touched 집합이 다르므로 전체를
+        #    모았다가 한 번에 처리할 수 없다).
         theme_created = 0
+        theme_deleted = 0
         for place in places:
-            theme_created += collect_theme_chunks_of_place(db, place)
+            created, touched = collect_theme_chunks_of_place(db, place)
+            theme_created += created
+            theme_deleted += _soft_delete_stale_theme_chunks(db, place, touched)
         db.commit()
-        print(f"[테마 청킹] 신규/갱신 청크 {theme_created}건")
-
-        total = db.scalar(
-            select(PlaceChunk.id).where(PlaceChunk.region_id.in_(region_ids))
+        print(
+            f"[테마 청킹] 신규/갱신 청크 {theme_created}건"
+            + (f", 소프트 삭제 {theme_deleted}건(더 이상 유효하지 않은 테마)" if theme_deleted else "")
         )
+
         overview_total = len(
             db.scalars(
                 select(PlaceChunk.id).where(
-                    PlaceChunk.region_id.in_(region_ids), PlaceChunk.chunk_type == "overview"
+                    PlaceChunk.region_id.in_(region_ids),
+                    PlaceChunk.chunk_type == "overview",
+                    PlaceChunk.deleted_at.is_(None),
                 )
             ).all()
         )
         theme_total = len(
             db.scalars(
                 select(PlaceChunk.id).where(
-                    PlaceChunk.region_id.in_(region_ids), PlaceChunk.chunk_type == "theme"
+                    PlaceChunk.region_id.in_(region_ids),
+                    PlaceChunk.chunk_type == "theme",
+                    PlaceChunk.deleted_at.is_(None),
                 )
             ).all()
         )
-        print(f"[집계] 대상 지역 전체 PLACE_CHUNK — 소개문 {overview_total}건, 테마 {theme_total}건")
+        print(f"[집계] 대상 지역 전체 활성 PLACE_CHUNK — 소개문 {overview_total}건, 테마 {theme_total}건")
     finally:
         db.close()
 

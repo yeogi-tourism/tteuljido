@@ -31,7 +31,17 @@ import uuid
 from datetime import datetime
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -46,10 +56,29 @@ def _uuid() -> uuid.UUID:
 class PlaceChunk(Base):
     """RAG 청크 1건. `content_id`로 원본 `PLACE`를 역추적할 수 있다(F-R1 완료 조건).
 
-    **`embedding`은 이번 세션(TTJ026)엔 항상 NULL이다.** 컬럼 타입은 차원 없는
-    `vector`로 뒀다 — 임베딩 모델(그에 따른 차원 수)은 TTJ027이 고른다. 차원을 확정하는
-    순간 `ALTER COLUMN embedding TYPE vector(N)` + HNSW 인덱스 생성이 필요하고, 그건
-    다음 세션(TTJ027) 마이그레이션 몫이다(`docs/spec/data-model.md` 결정 ② 참고).
+    **TTJ027(2026-09-01)이 임베딩 차원을 `vector(768)`로 확정했다** — 모델은
+    `gemini-embedding-2`(실측 근거는 `shared/llm/gemini_provider.py` 모듈 docstring
+    "임베딩" 절, 차원 선택 근거는 `config.py::EMBEDDING_DIMENSIONS`). HNSW 인덱스는
+    마이그레이션에서 `WHERE deleted_at IS NULL` 부분 인덱스로 만든다 — 소프트 삭제된
+    청크가 검색 인덱스에 애초에 들어가지 않게(F-R2 "검색 대상 제외" 완료 조건).
+
+    **`embedded_content_hash`가 `content_hash`와 별도 컬럼인 이유.** F-R2 증분 갱신은
+    "이 청크가 마지막으로 임베딩됐을 때의 해시"와 "지금 내용의 해시"를 비교해야
+    하는데, `content_hash` 하나만 있으면 이걸 할 수 없다 — `collect_chunks.py`의
+    `_upsert_chunk`가 내용이 바뀔 때마다 `content_hash`를 **즉시** 최신값으로
+    덮어쓰기 때문이다(임베딩 배치가 돌기도 전에). 그래서 `embedded_content_hash`(=
+    임베딩 시점에 박아 둔 스냅샷)를 따로 둬야 "바뀐 것만 다시 계산"이 성립한다 —
+    `embedded_content_hash != content_hash`(NULL 포함)면 재임베딩 대상
+    (`app/rag/embedding.py::needs_embedding`).
+
+    **`deleted_at`은 TTJ027이 추가했다** — F-R2 "삭제된 원본 콘텐츠의 청크는 soft
+    delete" 요구 때문. 다만 실제로 소프트 삭제되는 경로는 **테마 청크 중 재실행 시
+    더 이상 만들어지지 않는 것**뿐이다(`collect_chunks.py::_soft_delete_stale_theme_chunks`).
+    `PLACE` 행 자체가 지워지는 경우(TTJ013 병합)는 `place_id`가
+    `ondelete="CASCADE"`라 청크가 이미 하드 삭제돼 있어 소프트 삭제할 대상이 없다 —
+    이 컬럼은 "장소는 살아있지만 이 장소의 특정 테마 청크가 더는 유효하지 않다"는
+    경우만 표현한다. overview 청크는 이미 있으면 재수집을 건너뛰므로(TTJ026 설계
+    결정 2) 소프트 삭제 판정 대상이 아니다 — 이 한계는 TTJ026과 동일하게 남겨둔다.
     """
 
     __tablename__ = "place_chunk"
@@ -64,6 +93,16 @@ class PlaceChunk(Base):
         # place_id·region_id 단일 컬럼 인덱스는 아래 컬럼 정의의 `index=True`가 만든다 —
         # 여기 또 만들면 같은 컬럼에 인덱스가 중복된다.
         Index("ix_place_chunk_region_lang", "region_id", "lang"),
+        # F-R4 벡터 검색(TTJ029) 준비 — HNSW·코사인 거리. `WHERE deleted_at IS NULL`
+        # 부분 인덱스로 소프트 삭제된 청크를 인덱스 자체에서 배제한다(TTJ027).
+        Index(
+            "ix_place_chunk_embedding_hnsw", "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+            # 컬럼 객체가 이 시점(__table_args__ 는 컬럼 선언보다 위에 있다)엔 아직
+            # 없어 text() 로 조건을 준다 — deleted_at.is_(None) 대신.
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
@@ -84,13 +123,20 @@ class PlaceChunk(Base):
     chunk_index: Mapped[int] = mapped_column(Integer, default=0)
 
     content: Mapped[str] = mapped_column(Text)
-    # 차원 미확정 — TTJ027이 임베딩 모델을 고르면 ALTER TYPE으로 차원을 붙인다
-    embedding: Mapped[list[float] | None] = mapped_column(Vector(), nullable=True)
-    content_hash: Mapped[str] = mapped_column(String(64))  # sha256 hex, F-R2 증분 갱신 키
+    # TTJ027이 gemini-embedding-2 (768차원, config.py::EMBEDDING_DIMENSIONS) 로 확정
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(768), nullable=True)
+    content_hash: Mapped[str] = mapped_column(String(64))  # sha256 hex, 청크 "현재" 내용 해시
 
     lang: Mapped[str] = mapped_column(String(5), default="ko")
     source_api: Mapped[str] = mapped_column(String(40))  # "A1:detailCommon2" 형식
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # 원본 수집 시각
+
+    # F-R2 증분 갱신 키 — "임베딩된 시점의" content_hash 스냅샷. NULL이면 아직 임베딩
+    # 안 됨. content_hash 와 다르면(NULL 포함) 재임베딩 대상 (TTJ027)
+    embedded_content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # 소프트 삭제 — 검색(TTJ028·029)은 이 컬럼이 NULL 인 행만 대상으로 한다.
+    # 실제로 채워지는 경로는 PlaceChunk docstring 참고 (TTJ027)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

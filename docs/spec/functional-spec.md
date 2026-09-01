@@ -835,10 +835,75 @@ to_proposal_smoke.py`): F-O2 카드 `theme == [card.theme]` 확인, F-O3 카드
 0건) 확인 — overview는 이미 청크가 있으면 API 재호출 없이 건너뛴다(정적 콘텐츠라
 매일 재수집할 이유가 없다는 판단, `collect_chunks.py` 설계 결정 2).
 
-### F-R2. 임베딩 증분 갱신 (TTJ027)
+### F-R2. 임베딩 증분 갱신 (TTJ027, **완료 2026-09-01**)
 - `content_hash = sha256(content)` 저장
 - 재수집 시 해시 동일 → **임베딩 건너뜀**. 다르면 기존 벡터 UPDATE(신규 INSERT 아님) → 중복 벡터 방지(완료 조건)
 - 삭제된 원본 콘텐츠의 청크는 soft delete 후 검색 대상 제외
+
+**구현 정정 (TTJ027).** 원문이 전제하지 않은 것 넷을 실측·판단으로 정했다:
+
+1. **임베딩 모델·차원이 원문에 없었다.** LLM은 Gemini로 확정돼 있었지만(`CLAUDE.md`
+   2026-08-18) 임베딩은 생성(`interactions.create`)과 SDK 표면 자체가 다르다
+   (`client.models.embed_content`) — 별도 실측이 필요했다. `text-embedding-004`는
+   2026-01-14 종료됐고(Google 공식 릴리스노트), 현재 모델은 `gemini-embedding-2`
+   (기본 3072차원, MRL로 128~3072 축소 가능). 저장 비용·HNSW 인덱스 성능을 감안해
+   **768차원**으로 확정(Google 권장 축소값 중 최솟값) — 실측으로 `output_
+   dimensionality=768`이 정상 반환됨을 확인했다. API 키는 기존 `LLM_API_KEY`를
+   그대로 재사용한다(별도 키 불필요, 실측 확인 — 생성·임베딩이 같은 Google AI
+   Studio 프로젝트 키를 쓴다).
+2. **"바뀐 것만 다시 계산"이 `content_hash` 하나로는 불가능했다.** `collect_
+   chunks.py`(TTJ026)가 내용이 바뀔 때마다 `content_hash`를 **즉시** 최신값으로
+   덮어써서, 임베딩 배치가 돌기 전에 이미 "이전 해시"가 사라진다. 그래서
+   `embedded_content_hash`(임베딩 시점의 해시 스냅샷) 컬럼을 추가하고, 두 값이
+   다르면(NULL 포함) 재임베딩 대상으로 판정한다 — `data-model.md` PLACE_CHUNK절
+   참고.
+3. **소프트 삭제 판정 방법이 원문에 없었다.** "삭제된 원본 콘텐츠"를 실제로
+   식별할 방법은 청킹 배치(`collect_chunks.py`) 재실행 시 "이전엔 만들어졌는데
+   이번엔 안 만들어진" 청크를 찾는 것뿐이다 — 이건 임베딩 모듈이 아니라 청킹
+   배치가 매 실행마다 원본(`PLACE_THEME`)을 다시 읽으며 자연히 아는 정보라,
+   `collect_chunks.py`에 "이번 실행에서 touch한 청크 id 집합"을 모아 그 밖의
+   기존 테마 청크를 소프트 삭제하는 로직을 추가했다. **overview 청크는 이 판정
+   대상이 아니다** — 이미 있으면 API 재호출 자체를 안 하므로(TTJ026 설계 결정 2)
+   "이번엔 안 생겼다"를 판단할 근거가 없다(한계로 남김, 지어내지 않음). **`PLACE`
+   행 자체가 삭제되는 경우(TTJ013 병합)는 이 로직이 필요 없다** —
+   `place_chunk.place_id`가 `ON DELETE CASCADE`라 이미 하드 삭제돼 있다.
+4. **무료 티어 쿼터가 요청 건수가 아니라 배치 안 항목 수 기준임을 실측으로
+   확인했다.** `embed_content_free_tier_requests`가 분당 100건(항목 수)
+   소진 — 50개 배치는 성공, 그 직후 100개 배치는 429(`retryDelay` 12~54초로
+   관찰). 재시도 루프를 만드는 대신(`generate()`가 F-Q2 재시도를 호출부에 미룬
+   것과 같은 원칙) **재실행으로 해결**하도록 설계했다 — 실패한 청크는
+   `embedded_content_hash`가 갱신되지 않으므로 다음 실행이 자동으로 그것만
+   재시도한다. 실측(150개 강제 재임베딩): 배치 1(80건) 성공 → 배치 2(70건) 429
+   → 1분 뒤 재실행에서 70건 전량 성공, 재시도 루프 없이 idempotent 재실행만으로
+   완결됨을 확인.
+
+**`shared/llm/`에 임베딩을 추가하기로 판단한 근거.** `LLMClient`(`generate()`)와는
+별도 Protocol(`EmbeddingClient`, `base.py`)로 뒀다 — 계약 모양이 근본적으로 다르다
+(system/user/profile 없음, 텍스트 목록→벡터 목록). 그래도 `shared/llm/`(도메인
+폴더가 아니라 공용 폴더) 안에 둔 이유는 ①같은 프로바이더(Gemini)·같은 API 키를
+공유하고 ②"도메인 코드가 구체 프로바이더를 직접 import하지 않는다"는 원칙이
+임베딩에도 동일하게 적용되기 때문이다 — `app/rag/embedding.py`는 판정(순수
+함수)만 담당하고, 실제 `EmbeddingClient` 구현(`MockEmbeddingProvider`·
+`GeminiEmbeddingProvider`)은 기존 `mock_provider.py`·`gemini_provider.py`에
+나란히 추가했다. 프로바이더 선택은 별도 스위치 없이 `LLM_PROVIDER`를 재사용한다
+(`get_embedding_client()`) — "생성은 실키, 임베딩은 mock" 같은 어긋난 조합을
+설정 실수로 만들지 않기 위해서다.
+
+**`app/rag/chunking.py`와 같은 "순수 함수" 원칙을 임베딩에도 유지했는가 — 부분적으로만.**
+F-R1의 핵심 로직(문단 분할)은 완전히 순수 함수로 떨어지지만, F-R2의 핵심 로직은
+"텍스트를 벡터로 바꾸는" 외부 API 호출 자체라 본질적으로 순수할 수 없다(I/O).
+그래서 `app/rag/embedding.py`가 순수하게 담당하는 범위는 좁게 남았다 — 재임베딩
+판정(`needs_embedding`)과 배치 분할(`batched`)뿐이고, 실제 API 호출과 DB 갱신은
+배치 진입점 `app/rag/collect_embeddings.py`가 한다(`derive.py`/`derive_metrics.py`
+경계와 같은 원칙).
+
+**실측(로컬 DB, 594청크 전량, `python -m app.rag.collect_embeddings`)**: 최초
+실행 594건 전량 임베딩(배치 8개, 무료 티어 mock/실키 둘 다 검증), 재실행 시 API
+호출 0건(전량 스킵, 완료 기준 "바뀐 것만 다시 계산" 충족), 청크 1건 내용 변경 후
+재실행 시 해당 1건만 UPDATE(행 수 594 그대로, 완료 기준 "중복 벡터 없음" 충족),
+테마 청크 1건 원본 매칭 해제 시뮬레이션 후 재실행 시 그 청크만 `deleted_at` 설정
+(소프트 삭제, 완료 기준 충족) — 재연결 후 재실행하면 `deleted_at`이 다시 `NULL`로
+돌아오는 것(revival)도 확인.
 
 ### F-R3. 메타데이터 필터 (TTJ028)
 | 구분 | 조건 | 처리 |

@@ -191,6 +191,25 @@ class Settings(BaseSettings):
     CHUNK_TARGET_MAX_CHARS: int = 600
     CHUNK_HARD_MAX_CHARS: int = 800
 
+    # ---- RAG 임베딩 (TTJ027, F-R2) ----
+    # 프로바이더 선택은 별도 스위치 없이 LLM_PROVIDER 를 재사용한다
+    # (`shared/llm/factory.py::get_embedding_client()` 참고).
+    #
+    # 모델·차원은 2026-09-01 실측 확정: `text-embedding-004`는 2026-01-14 종료됐고
+    # (Google 공식 릴리스노트), 현재 임베딩 모델은 `gemini-embedding-2`다. 기본
+    # 차원은 3072지만 MRL로 축소 가능(128~3072, 권장값 768/1536/3072) — 저장
+    # 비용·HNSW 인덱스 성능을 감안해 768로 확정(실측: `output_dimensionality=768`
+    # 정상 동작 확인, `gemini_provider.py` 모듈 docstring).
+    EMBEDDING_MODEL: str = "gemini-embedding-2"
+    EMBEDDING_DIMENSIONS: int = 768
+
+    # 무료 티어 쿼터 실측(2026-09-01): `embed_content_free_tier_requests` 가 분당
+    # **항목 수** 100건 기준으로 소진된다(HTTP 호출 수가 아니다 — 100개 항목을 한
+    # 배치로 보내면 그 자체로 429). 80으로 여유를 둔다 — `PLACE_CHUNK` 594건 기준
+    # 배치 8개, 배치 사이 분당 쿼터가 자연 리셋되도록 재실행(idempotent)으로 처리한다
+    # (`app/rag/collect_embeddings.py` 모듈 docstring).
+    EMBEDDING_BATCH_SIZE: int = 80
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]

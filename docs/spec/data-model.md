@@ -406,7 +406,7 @@ TTJ013의 완료 기준 "**병합 내역을 추적할 수 있다**"가 이 테�
 > 첫 실행(2026-08-19) 결과는 `merge` 2행 + `link` 606행이다.
 
 ### PLACE_CHUNK — RAG 청크
-TTJ026(완료, 2026-09-01) · TTJ027. 벡터는 pgvector 컬럼(결정 ② 확정, 외부 벡터DB 안 씀).
+TTJ026·TTJ027 둘 다 완료(2026-09-01). 벡터는 pgvector 컬럼(결정 ② 확정, 외부 벡터DB 안 씀).
 
 **실제 구현은 이 절의 초안보다 컬럼이 늘었다** — `place_id` 외에 `content_id`·
 `region_id`·`category`(전부 `place`로부터 비정규화)와 `chunk_type`·`theme`·
@@ -430,12 +430,15 @@ docstring: ① `content_id`/`region_id`/`category`는 `place_id` FK로 조인해
 | `theme` | varchar(10) null | `chunk_type == "theme"`일 때만. 무장애\|캠핑\|걷기\|웰니스\|반려동물 |
 | `chunk_index` | integer | 같은 (place, chunk_type, theme, source_api) 안의 순번(0부터) — 여러 청크로 쪼개진 원본의 순서 보존 |
 | `content` | text | 청크 본문 |
-| `embedding` | vector | **차원 미지정**(`Vector()`, TTJ026은 컬럼만 만들고 채우지 않는다). 임베딩 모델 선택 시 TTJ027이 `ALTER COLUMN ... TYPE vector(N)` + HNSW 인덱스로 확정 |
-| `content_hash` | varchar(64) | sha256 hex. **증분 갱신 키** — 동일 해시면 재임베딩 안 함 (TTJ027) |
+| `embedding` | **vector(768)** | TTJ027이 확정(2026-09-01) — 모델 `gemini-embedding-2`, `output_dimensionality=768`(MRL 축소, 기본 3072). 근거는 이 표 아래 TTJ027 실측 노트 |
+| `content_hash` | varchar(64) | sha256 hex. 청크의 **현재** 내용 해시 — `collect_chunks.py`가 내용이 바뀔 때마다 즉시 갱신한다 |
+| `embedded_content_hash` | varchar(64) null | **TTJ027 추가.** 마지막으로 임베딩한 시점의 `content_hash` 스냅샷. `NULL`이면 아직 임베딩 안 됨. `content_hash`와 다르면(NULL 포함) 재임베딩 대상 — F-R2 증분 갱신 키가 `content_hash` 하나가 아니라 **둘의 비교**인 이유는 TTJ027 실측 노트 참고 |
+| `deleted_at` | timestamptz null | **TTJ027 추가.** 소프트 삭제 — 검색(TTJ028·029)은 `IS NULL`인 행만 대상. HNSW 인덱스도 같은 조건의 부분 인덱스 |
 | `lang` | varchar(5) | TTJ026 스코프는 **국문만**(`"ko"`) — A9·A10·A12 다국어는 TTJ056 몫으로 남김 |
 | `source_api` / `fetched_at` | | `ApiFetchLog.source_api`와 같은 표기(`"A1:detailCommon2"` 등). 검색 결과에서 원본 복원용 |
 
 유니크: `(place_id, chunk_type, theme, source_api, chunk_index)` → 재실행 시 upsert, 중복 없음.
+인덱스: `ix_place_chunk_embedding_hnsw` — `USING hnsw (embedding vector_cosine_ops) WHERE deleted_at IS NULL`(TTJ027).
 
 > **입력 소스 실측(2026-09-01, TTJ026).** `PLACE`(A1 `areaBasedList2`)엔 소개문이
 > 없다 — `collect_places.py`(TTJ009)는 목록 오퍼레이션만 부르고 `detailCommon2`는
@@ -448,6 +451,41 @@ docstring: ① `content_id`/`region_id`/`category`는 `place_id` FK로 조인해
 > 서술형 필드(`lineIntro`·`crsSummary`·`acmpyPsblCpam` 등)를 그대로 옮긴다.
 > 실행 결과(춘천·곡성 435곳): 소개문 청크 436건(432곳 1청크·4곳 2청크·3곳
 > `no_data`) + 테마 청크 158건 = 594청크, 크기 최소 24자·최대 796자(800 상한 안).
+
+> **TTJ027 실측(2026-09-01).** 모델·차원: `text-embedding-004`는 2026-01-14
+> 종료됐다(Google 공식 릴리스노트) — 현재 임베딩 모델은 `gemini-embedding-2`,
+> 기본 차원 3072를 MRL로 128~3072 사이 축소 가능(권장 768/1536/3072). 저장
+> 비용·HNSW 성능을 감안해 **768**로 확정(실측: `output_dimensionality=768` 정상
+> 반환 확인). API 키는 `LLM_API_KEY`(기존 생성용 키)를 그대로 재사용한다 —
+> 별도 키 불필요(실측 확인). **SDK 함정 하나 실측으로 확인**: `client.models.
+> embed_content(contents=[text1, text2, ...])`처럼 문자열 리스트를 그대로 넘기면
+> 텍스트별 벡터가 아니라 **셋을 뭉친 벡터 1개**가 온다(`len(embeddings)==1`) —
+> 각 텍스트를 `types.Content(parts=[types.Part(text=t)])`로 감싼 리스트를 넘겨야
+> 텍스트별 벡터를 받는다(`len(embeddings)==len(texts)`). 몰랐으면 594개 청크가
+> 조용히 청크 1개짜리로 뭉개졌을 것 — 상세 근거는 `app/shared/llm/
+> gemini_provider.py` 모듈 docstring.
+>
+> **무료 티어 쿼터 실측**: `embed_content_free_tier_requests`가 **배치 안 항목
+> 수** 기준으로 분당 100건 소진된다(HTTP 호출 수가 아니다) — 50개 항목 배치는
+> 성공, 그 직후 100개 항목 배치는 429(`retryDelay` 12~54초로 관찰, 분당 롤링
+> 윈도우로 보임). `EMBEDDING_BATCH_SIZE`(기본 80)로 여유를 두되, 594개 전체는
+> 배치 8개가 필요해 한 세션 안에서 429가 날 수 있다 — 재시도 루프 대신
+> **재실행으로 해결**하게 설계했다(idempotent, `app/rag/collect_embeddings.py`
+> 모듈 docstring). 실측: 150개를 강제로 재임베딩 대상으로 만든 실행에서 80건
+> 성공 + 70건 429 실패, **1분 뒤 재실행에서 나머지 70건이 그대로 성공** —
+> 재시도 루프 없이도 재실행만으로 완결됨을 확인했다.
+>
+> **소프트 삭제 실측**: 테마 청크 1건의 원본 `PLACE_THEME.place_id`를 임의로
+> 비운 뒤(매칭 해제 시뮬레이션) `collect_chunks.py`를 재실행 — 그 청크만
+> `deleted_at`이 채워지고(하드 삭제 아님, 행 수 불변) 나머지 청크는 영향 없음을
+> 확인. 다시 연결한 뒤 재실행하면 `deleted_at`이 `NULL`로 되돌아가는 것도
+> 확인(revival). overview 청크는 이 소프트 삭제 판정 대상이 아니다 — 이미 있으면
+> API 재호출 자체를 안 하므로(TTJ026 설계 결정 2) "이번엔 안 생겼다"를 판단할
+> 근거가 없다(한계로 남김).
+>
+> 최종 실행 결과: 594개 청크 전량 임베딩 완료(`embedding IS NOT NULL` 594/594),
+> 재실행 시 API 호출 0건(전량 스킵) 확인, 내용 변경 1건 UPDATE(행 수 594 불변)
+> 확인 — 완료 기준 "같은 내용의 중복 벡터 없음" 실측 충족.
 
 ### METRIC_SNAPSHOT — 지표 수집값
 TTJ006~008, TTJ015. 원본과 파생을 한 테이블에 `metric_type`으로 구분.

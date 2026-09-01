@@ -7,10 +7,12 @@
 미리 검증할 수 있으면 충분하다.
 """
 
+import hashlib
+import random
 import time
 from typing import Any
 
-from app.shared.llm.base import LLMResult, Profile
+from app.shared.llm.base import EmbeddingResult, LLMResult, Profile
 
 _FALLBACK_TEXT = (
     "[mock] LLM_PROVIDER=mock 상태의 더미 응답이다. 실제 프로바이더로 바꾸려면 "
@@ -79,5 +81,33 @@ class MockProvider:
             output_tokens=output_tokens,
             stop_reason="complete",
             model=f"mock-{profile}",
+            latency_ms=int((time.monotonic() - started) * 1000),
+        )
+
+
+class MockEmbeddingProvider:
+    """`EmbeddingClient` 계약을 그대로 구현한 결정적 더미 (TTJ027).
+
+    실제 임베딩 모델을 부르지 않는다 — 텍스트의 sha256 해시를 시드로 한
+    의사난수 벡터를 만든다. **결정적**이라는 게 핵심이다: 같은 텍스트는 항상 같은
+    벡터를 내놓으므로, F-R2 "같은 내용이면 재임베딩 안 함" 로직을 실키 없이도
+    검증할 수 있다(해시가 같은 청크를 두 번 넣었을 때 벡터도 같은지로 확인 가능).
+    """
+
+    def __init__(self, dimensions: int) -> None:
+        self._dimensions = dimensions
+
+    def embed(self, texts: list[str]) -> EmbeddingResult:
+        started = time.monotonic()
+        vectors = []
+        for text in texts:
+            seed = int(hashlib.sha256(text.encode("utf-8")).hexdigest(), 16)
+            rng = random.Random(seed)
+            vectors.append([rng.uniform(-1.0, 1.0) for _ in range(self._dimensions)])
+        return EmbeddingResult(
+            vectors=vectors,
+            model=f"mock-embedding-{self._dimensions}d",
+            dimensions=self._dimensions,
+            status="ok",
             latency_ms=int((time.monotonic() - started) * 1000),
         )
