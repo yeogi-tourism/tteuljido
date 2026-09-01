@@ -37,7 +37,9 @@ apps/api/
 │   │   ├── backfill_legacy_visitor.py  # 옛 코드 A2 로그 재반영 — 공공API 재호출 없음 (TTJ014)
 │   │   ├── derive.py              # F-D4 계산식 5종 — DB 를 모르는 순수 함수 + formula 문자열
 │   │   ├── derive_metrics.py      # 파생지표 배치 (공공API 를 부르지 않는 유일한 배치)
-│   │   └── service.py             # MetricSnapshot → API 응답 정규화 + 최신성 점수 (TTJ014)
+│   │   └── service.py             # MetricSnapshot → API 응답 정규화 + 최신성 점수 (TTJ014).
+│   │                               # + latest_snapshot()·national_values() (2026-08-27 TTJ019 착수 시
+│   │                               #   trends/service.py 에서 이동 — trends·opportunities 공용 조회)
 │   │
 │   ├── places/                    # 팀원1 — 장소 수집·전처리 (TTJ009~011,013)
 │   │   ├── models.py              # PLACE, PLACE_HUB, PLACE_RELATION, PLACE_THEME, PLACE_MEDIA, PLACE_MATCH_LOG
@@ -53,15 +55,28 @@ apps/api/
 │   │   └── collect.py             # `python -m app.jobs.collect` — cron 03:00 진입점.
 │   │                               # 6개 수집기 + derive_metrics 를 주기별로 순서대로 호출
 │   │
-│   ├── trends/                    # 팀원1 — 대시보드/비교지역 (TTJ017 완료 2026-08-24, TTJ018 미착수)
+│   ├── trends/                    # 팀원1 — 대시보드/비교지역 (TTJ017·18 완료 2026-08-24)
 │   │   ├── router.py              # GET /api/trends?regionCode=
 │   │   ├── service.py             # metrics/service.py::to_api_metric() 재사용, base_date 내림차순으로 "최신" 선택
 │   │   └── schema.py
 │   │
 │   ├── opportunities/             # 팀원1 — 기회시그널/기회카드/알림 (TTJ019~025)
-│   │   ├── router.py
-│   │   ├── service.py
-│   │   └── schema.py
+│   │   ├── models.py              # OPPORTUNITY_CARD, OPPORTUNITY_PLACE (TTJ022, 2026-08-28)
+│   │   ├── scoring.py             # F-O1 점수식 — DB 를 모르는 순수 함수 (TTJ019, 2026-08-27)
+│   │   ├── themes.py              # F-O2 테마 후보 선정(순수) + LLM 프롬프트 조립·근거 검증 (TTJ020, 2026-08-27)
+│   │   ├── distribution.py        # F-O3 방문 분산 후보 선정 — DB 를 모르는 순수 함수, LLM 미사용 (TTJ021, 2026-08-27)
+│   │   ├── cards.py               # F-O4 카드 조립 — DB 를 모르는 순수 함수(dedup_key·reason·
+│   │   │                          # role 분배·재알림 판정). LLM `pitch` 는 인용 안 함 (TTJ022, 2026-08-28)
+│   │   ├── service.py             # MetricSnapshot 조회→scoring.py(TTJ019) + PLACE_THEME 집계→
+│   │   │                          # themes.py→LLM 호출(TTJ020) + PLACE_HUB·PLACE_RELATION 조회→
+│   │   │                          # distribution.py(TTJ021) + generate_cards()(F-O1 게이트→
+│   │   │                          # cards.py 조립→OPPORTUNITY_CARD/PLACE upsert+스테일 삭제, TTJ022
+│   │   │                          # → 같은 트랜잭션에서 notifications.py 이어받아 NOTIFICATION 적재,
+│   │   │                          # TTJ025) + mark_card_read()(POST /{id}/read, TTJ025)
+│   │   ├── notifications.py       # F-O4 알림 판정 — DB 를 모르는 순수 함수(사유 분류·dedup_key,
+│   │   │                          # cards.py 의 renotify 판정을 이어받음) (TTJ025, 2026-08-29)
+│   │   ├── router.py              # GET /api/opportunities(TTJ023) + POST /{id}/read(TTJ025, 2026-08-29)
+│   │   └── schema.py              # OpportunityCardOut/OpportunityPlaceOut/NotificationOut (TTJ023·025)
 │   │
 │   ├── proposals/                 # 팀원2 — 자연어파싱/조건구조화/3안생성/코스편집 (TTJ034~049)
 │   │   ├── router.py
@@ -97,20 +112,31 @@ apps/api/
 ├── migrations/                    # Alembic. 컨테이너 기동 시 `alembic upgrade head`
 ├── scripts/                       # 수동 실행 확인용 (배치 아님)
 │   ├── tour_api_smoke.py          # 공공API 연동 점검
-│   └── llm_smoke.py               # LLM 프로바이더 점검
+│   ├── llm_smoke.py               # LLM 프로바이더 점검
+│   ├── opportunity_score_smoke.py # F-O1 점수 재현성·경계값·분포 실측 검증 (TTJ019, 2026-08-27)
+│   ├── theme_candidate_smoke.py   # F-O2 완료기준·게이팅·재현성·LLM 근거검증 실측 (TTJ020, 2026-08-27)
+│   ├── dispersion_opportunity_smoke.py # F-O3 재현성·게이팅·완료기준(중심·연관 표시) 실측 (TTJ021, 2026-08-27)
+│   ├── opportunity_card_smoke.py  # F-O4 게이트·근거범위·재현성·재알림·역할분배·스테일삭제 실측 (TTJ022, 2026-08-28)
+│   └── notification_smoke.py      # 알림 생성·중복방지·읽음처리·HTTP 계층 실측 (TTJ025, 2026-08-29)
 ├── .env.example
 ├── .python-version                # 3.14 — Dockerfile·실행과 항상 같이 바꾼다
 ├── Dockerfile
 └── requirements.txt
 ```
 
-> **빈 파일이 많다 [2026-08-24 갱신].** 위 트리는 **폴더 소유권 설계**를 보여주는 것이고 구현 상태와는 다르다.
-> 지금 내용이 있는 것은 `auth/` · `regions/` · `metrics/` · `places/` · `jobs/` · **`trends/`**(TTJ017, 2026-08-24) ·
-> `shared/`(`rag/evidence.py`·`schema.py` 포함)까지고,
-> **`opportunities/` · `proposals/` · `documents/`의 4개 파일(각 `router.py`·`service.py`·`schema.py` 중 이미
-> 채워진 `trends/`를 뺀 나머지)과 `rag/`의 `chunking`·`embedding`·`search`·`rerank`는 0바이트다.** 파일을 미리
-> 만들어 둔 것은 담당 경계를 먼저 못박기 위해서지 구현됐다는 뜻이 아니다.
-> 진행 상태의 원본은 `checklist-team1.md` 0장 · `checklist-team2.md` 0장.
+> **빈 파일이 많다 [2026-08-29 갱신].** 위 트리는 **폴더 소유권 설계**를 보여주는 것이고 구현 상태와는 다르다.
+> 지금 내용이 있는 것은 `auth/` · `regions/` · `metrics/` · `places/` · `jobs/` · `trends/`(TTJ017·18) ·
+> **`opportunities/{models,scoring,themes,distribution,cards,notifications,service,router,schema}.py`**
+> (TTJ019~023·025, 2026-08-27~29) ·
+> `shared/`(`rag/evidence.py`·`schema.py` 포함)까지고, **`proposals/` · `documents/` 전 파일과
+> `rag/`의 `chunking`·`embedding`·`search`·`rerank`는 여전히 0바이트다.** 파일을 미리 만들어 둔 것은 담당
+> 경계를 먼저 못박기 위해서지 구현됐다는 뜻이 아니다. TTJ022로 `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`
+> 테이블·`generate_cards()` 배치 함수가 생겼고, TTJ025(2026-08-29)가 `NOTIFICATION` 테이블과
+> `POST /{id}/read`를 더했다 — 알림 적재는 `generate_cards()`와 같은 트랜잭션이라 별도 호출 지점이
+> 없다. `app.jobs.collect` 스케줄러 등록은 아직(그 모듈 "하지 않는 것" 절 참고) — 지금은
+> `python -c "..."` 또는 `scripts/opportunity_card_smoke.py`·`notification_smoke.py`로만 실행된다.
+> `POST /api/opportunities/{id}/to-proposal`(TTJ024)만 남았다. 진행 상태의 원본은
+> `checklist-team1.md` 0장 · `checklist-team2.md` 0장.
 
 ## 설계 이유
 
@@ -130,18 +156,19 @@ apps/api/
 
 ## 라우터 등록 (`main.py`) — **최종 형태**
 
-> **지금 `main.py`에 실제로 등록된 것은 `auth_router` · `org_router` · `regions_router` · `trends_router` 넷이다**
-> [2026-08-24, TTJ017]. 아래 3개(`opportunities`·`proposals`·`documents`)는 `router.py`가 빈 파일이라
-> import하면 그 자리에서 기동이 실패한다. **각 도메인을 구현하는 사람이 자기 줄을 추가한다.**
-> 그때 `regions_router`(`prefix="/api/regions"`)·`trends_router`(`prefix="/api/trends"`)와
-> `GET /api/health`도 이미 등록돼 있다는 것을 알고 있으면 된다.
+> **지금 `main.py`에 실제로 등록된 것은 `auth_router` · `org_router` · `regions_router` ·
+> `trends_router` · `opportunities_router` 다섯이다** [2026-08-28, TTJ023]. 아래 2개
+> (`proposals`·`documents`)는 `router.py`가 빈 파일이라 import하면 그 자리에서 기동이
+> 실패한다. **각 도메인을 구현하는 사람이 자기 줄을 추가한다.** 그때 `regions_router`
+> (`prefix="/api/regions"`)·`trends_router`(`prefix="/api/trends"`)·`opportunities_router`
+> (`prefix="/api/opportunities"`)와 `GET /api/health`도 이미 등록돼 있다는 것을 알고 있으면 된다.
 
 ```python
 from fastapi import FastAPI
 from app.auth.router import auth_router, org_router   # /api/auth/*, /api/org/*
 from app.regions.router import regions_router
 from app.trends.router import trends_router            # 실제 구현 — 변수명은 router 가 아니라 도메인명_router
-from app.opportunities.router import router as opportunities_router
+from app.opportunities.router import opportunities_router  # 실제 구현 (TTJ023, 2026-08-28)
 from app.proposals.router import router as proposals_router
 from app.documents.router import router as documents_router
 

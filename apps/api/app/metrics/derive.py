@@ -52,6 +52,33 @@ F-D4 는 `검증된 해당 테마 장소 수 / 지역 총 장소 수 × 커버�
 
 `PLACE` 가 한 행도 없는 지역은 `unavailable` 로 남긴다 — 보정으로도 못 메운다
 (분모가 미연결 테마장소뿐이면 결과가 항상 1.0 이 되는 무의미한 값이 나온다).
+
+### 4. 정규화를 min-max → 백분위 순위로 바꿨다 (2026-08-27, TTJ019 착수 전 결정)
+
+TTJ018 실측(2026-08-24)이 min-max 정규화의 붕괴를 수치로 확인했다: A15(국제 다양성)의
+극단 이상치(서울 중구 442.98 vs 전국 최솟값 65.72) 하나가 정규화 범위 대부분을 차지해
+`demand_score` 는 전국 256곳 중 180곳이 20점 미만으로 하단에 뭉치고, `diversity_gap` 은
+반대쪽 끝(0 에 가까운 쪽)에서 대칭적으로 뭉친다 — 중위권 지역 세 곳을 비교하면
+`normalized` 가 14.06/14.03/13.98, 94.95/97.95/94.93 처럼 사실상 겹쳐서 "비교"라는 화면
+목적 자체가 무력화된다(`docs/checklist-team1.md` TTJ018 항목).
+
+백분위 순위(`percentile_rank`)로 바꾼 이유: 값의 절대 크기가 아니라 **순위**만 보므로
+이상치 하나가 나머지 전체의 간격을 짓누르지 못한다 — 극단값은 여전히 0/100 근처에
+남지만 나머지는 실제 순위 차이만큼 퍼진다. "상위 X%" 로 해석하기도 min-max 보다 쉽다.
+
+표본이 **2 곳 미만**이면 순위 자체가 정의되지 않는다. **기존 `minmax_norm` 은
+`hi <= lo`(=사실상 표본 1개)일 때 50.0 을 고정 반환했는데, 이게 틀렸다** —
+`concentration_risk` 는 A3 가 `COLLECT_TARGET_REGIONS`(춘천 1곳)만 수집해서(TTJ008)
+전국 표본이 항상 1곳뿐이라, 비교 화면 `normalized` 가 값과 무관하게 매번 50.0 으로
+나왔다(TTJ018 실측). 50.0 은 "보통"이라는 존재하지 않는 정보를 만들어 낸 것이었다 —
+이제 `None` 을 돌려줘 "계산 불가"를 명시적으로 드러낸다. 호출부(`app/trends/service.py`)
+는 이미 `normalizationRanges[].nationalCount` 로 표본 수를 노출하고 있어 프론트가
+"계산 불가"를 "보통"과 구분할 근거는 원래 있었다.
+
+**저장값 자체가 바뀌는 영향**: `demand_score`·`diversity_gap` 은 화면 표시용
+`normalized` 와 달리 `METRIC_SNAPSHOT` 에 저장되는 파생지표 **값 자체**라, F-O1 이
+나중에 이 값을 그대로 가중합산한다 — 이번 변경으로 `derive_metrics.py` 재실행 후 이
+두 지표의 저장값 전부가 바뀐다(단순 표시 방식 교체가 아니다).
 """
 
 from __future__ import annotations
@@ -117,18 +144,31 @@ def theme_fit_metric_type(theme: str) -> str:
 
 # ---------------------------------------------------------------- 정규화
 
-def minmax_norm(value: float, lo: float, hi: float) -> float:
-    """전국 분포 기준 min-max 정규화 → 0~100 (F-D4 각주).
+def percentile_rank(value: float, population: list[float]) -> float | None:
+    """전국 분포 안에서 `value` 의 백분위 순위 → 0~100 (2026-08-27, min-max 대체).
 
     **비교 화면(S3)도 반드시 이 함수를 쓴다** — 화면마다 다른 정규화를 쓰면 같은 지역의
     같은 지표가 화면에 따라 다른 값으로 보인다.
 
-    `hi == lo`(전 지역이 같은 값)면 순위 정보가 아예 없다. 0 이나 100 으로 몰면 "최하위"·
-    "최상위"라는 없는 정보를 만들어 내므로 중앙값 50.0 을 준다.
+    `population` 은 **`value` 자신을 포함한** 전국 분포다 — 자기 등수가 그 안에서
+    매겨져야 하므로, 호출부가 "전 지역 조회 결과"를 그대로 넘기면 자연히 포함된다
+    (제외하고 넘기면 자기 자신과 비교할 대상이 하나 빠져 등수가 어긋난다).
+
+    공식: `percentile = (value 보다 작은 값의 개수) / (전체 개수 − 1) × 100`.
+    동률은 평균 순위로 처리한다 — 표준 tie-handling
+    (`avg_rank = less_count + (equal_count − 1) / 2`, 그 다음 `avg_rank / (n−1) × 100`).
+
+    표본이 **2 곳 미만**이면 순위 자체가 정의되지 않는다 — 예전처럼 50.0 을 주지 않고
+    `None` 을 돌려준다("계산 불가"를 "중간값"으로 위장하지 않는다, 모듈 docstring
+    "스펙과 실측이 어긋나 고친 곳 4" 참고).
     """
-    if hi <= lo:
-        return 50.0
-    return (value - lo) / (hi - lo) * 100.0
+    n = len(population)
+    if n < 2:
+        return None
+    less = sum(1 for v in population if v < value)
+    equal = sum(1 for v in population if v == value)
+    avg_rank = less + (equal - 1) / 2
+    return avg_rank / (n - 1) * 100.0
 
 
 def _fmt(x: float, digits: int = 2) -> str:
@@ -170,17 +210,33 @@ def visitor_change_rate(
 
 def demand_score(
     group_values: dict[str, float],
-    group_ranges: dict[str, tuple[float, float]],
+    group_pools: dict[str, list[float]],
 ) -> Derived:
-    """수요 종합점수 = 0.5×norm(수요) + 0.3×norm(수요강도) + 0.2×norm(다양성) → 0~100.
+    """수요 종합점수 = 0.5×percentile(수요) + 0.3×percentile(수요강도) + 0.2×percentile(다양성) → 0~100.
 
-    `group_values` 에 없는 그룹은 결측이다. F-D4 결측 규칙대로 **가용 지표만으로 가중치를
-    재정규화**하고 그 사실을 `formula` 에 적는다 (`METRIC_SNAPSHOT` 에 `note` 컬럼이 없어
+    `group_pools` 는 그룹별 **전국** 값 리스트(자기 자신 포함)다 — 백분위는 분포 안에서만
+    정의되므로(`percentile_rank`), 예전 `(lo, hi)` 범위 튜플 대신 리스트 전체를 받는다.
+
+    `group_values` 에 없는 그룹은 결측이다. **`percentile_rank` 가 표본 부족(2곳 미만)으로
+    `None` 을 돌려주는 그룹도 결측과 동일하게 취급**해 제외한다 — F-D4 결측 규칙대로
+    가용 지표만으로 가중치를 재정규화하는 기존 경로를 그대로 태우고(새 분기를 만들지
+    않는다), 그 사실을 `formula` 에 적는다 (`METRIC_SNAPSHOT` 에 `note` 컬럼이 없어
     `formula` 가 그 역할까지 겸한다).
     """
-    available = {g: v for g, v in group_values.items() if g in DEMAND_WEIGHTS}
+    candidates = {g: v for g, v in group_values.items() if g in DEMAND_WEIGHTS}
+    available: dict[str, float] = {}
+    percentiles: dict[str, float] = {}
+    for group, value in candidates.items():
+        p = percentile_rank(value, group_pools.get(group, []))
+        if p is None:
+            continue
+        available[group] = value
+        percentiles[group] = p
+
     if not available:
-        return Derived(None, "구성 지표(수요·수요강도·다양성) 전부 결측", STATUS_NO_DATA)
+        return Derived(
+            None, "구성 지표(수요·수요강도·다양성) 전부 결측(또는 전국 표본 부족)", STATUS_NO_DATA
+        )
 
     weight_sum = sum(DEMAND_WEIGHTS[g] for g in available)
     parts: list[str] = []
@@ -188,11 +244,10 @@ def demand_score(
     for group in DEMAND_WEIGHTS:  # 항상 같은 순서로 — 근거 문자열의 재현성
         if group not in available:
             continue
-        lo, hi = group_ranges[group]
-        n = minmax_norm(available[group], lo, hi)
+        n = percentiles[group]
         w = DEMAND_WEIGHTS[group] / weight_sum
         score += w * n
-        parts.append(f"{w:.3f}×norm({group} {_fmt(available[group])})={w:.3f}×{_fmt(n)}")
+        parts.append(f"{w:.3f}×percentile({group} {_fmt(available[group])})={w:.3f}×{_fmt(n)}")
 
     formula = " + ".join(parts) + f" = {_fmt(score)} (0~100)"
     missing = [g for g in DEMAND_WEIGHTS if g not in available]
@@ -209,25 +264,41 @@ def demand_score(
 def diversity_gap(
     region_value: float,
     national_values: list[float],
-    lo: float,
-    hi: float,
 ) -> Derived:
-    """다양성 보완도 = (norm(전국 중앙값) − norm(해당 지역)) / 100 → −1~1.
+    """다양성 보완도 = (percentile(전국 중앙값) − percentile(해당 지역)) / 100 → −1~1.
 
-    양수 = 전국 중앙값보다 다양성이 부족 = 신규 테마 여지 (F-D4).
-    `/100` 을 넣은 이유는 이 모듈 상단 "스펙과 실측이 어긋나 고친 곳 2" 참고.
+    양수 = 전국 중앙값보다 다양성이 부족 = 신규 테마 여지 (F-D4). `/100` 을 넣은 이유는
+    이 모듈 상단 "스펙과 실측이 어긋나 고친 곳 2" 참고. `lo, hi` 파라미터는 제거했다 —
+    백분위는 범위(최솟값·최댓값)가 아니라 분포 자체(순위)만 있으면 정의되므로 더는
+    필요 없다 ("스펙과 실측이 어긋나 고친 곳 4").
+
+    부호 검산: 지역값이 전국 중앙값보다 **작을수록**(다양성이 낮을수록) `percentile(지역)`
+    이 낮아지는데 `percentile(중앙값)`은 항상 50 부근이라, `(percentile(중앙값) −
+    percentile(지역))`이 그만큼 **커진다** — "양수가 클수록 다양성 부족이 크다"는 지표
+    의미와 일치한다.
+
+    `national_values`(자기 자신 포함 전국 분포) 표본이 2 미만이면 백분위가 정의되지
+    않는다 — 0곳이면 입력 자체가 없는 `no_data`, 1곳이면 입력은 있으나 계산이 불가능한
+    `unavailable`로 나눈다 (F-D4 `no_data`/`unavailable` 구분 원칙).
     """
     if not national_values:
         return Derived(None, "전국 다양성 분포가 비어 있어 중앙값을 낼 수 없다", STATUS_NO_DATA)
+    if len(national_values) < 2:
+        return Derived(
+            None,
+            f"전국 다양성 표본이 {len(national_values)}곳뿐 — 백분위 정의 불가(2곳 미만)",
+            STATUS_UNAVAILABLE,
+        )
 
     med = median(national_values)
-    n_med = minmax_norm(med, lo, hi)
-    n_region = minmax_norm(region_value, lo, hi)
+    n_med = percentile_rank(med, national_values)
+    n_region = percentile_rank(region_value, national_values)
+    assert n_med is not None and n_region is not None  # 표본 ≥2 확인됨 — 위에서 이미 걸렀다
     gap = (n_med - n_region) / 100.0
     formula = (
-        f"(norm(전국 중앙값 {_fmt(med)})={_fmt(n_med)} − norm(해당 지역 {_fmt(region_value)})"
-        f"={_fmt(n_region)}) / 100 = {gap:+.3f}"
-        f"  [전국 {len(national_values)}개 지역, 정규화 범위 {_fmt(lo)}~{_fmt(hi)}]"
+        f"(percentile(전국 중앙값 {_fmt(med)})={_fmt(n_med)} − percentile(해당 지역"
+        f" {_fmt(region_value)})={_fmt(n_region)}) / 100 = {gap:+.3f}"
+        f"  [전국 {len(national_values)}개 지역 순위 기준]"
     )
     return Derived(Decimal(f"{gap:.4f}"), formula, STATUS_OK)
 

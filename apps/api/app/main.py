@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.auth.router import auth_router, org_router
 from app.config import settings
+from app.opportunities.router import opportunities_router
 from app.regions.router import regions_router
 from app.shared.exceptions import register_error_handlers
 from app.trends.router import trends_router
@@ -40,6 +41,7 @@ app.include_router(auth_router, prefix="/api/auth")
 app.include_router(org_router, prefix="/api/org")
 app.include_router(regions_router, prefix="/api/regions", tags=["regions"])
 app.include_router(trends_router, prefix="/api/trends", tags=["trends"])
+app.include_router(opportunities_router, prefix="/api/opportunities", tags=["opportunities"])
 
 
 @app.get("/api/health", tags=["health"])

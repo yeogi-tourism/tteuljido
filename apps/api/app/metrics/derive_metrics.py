@@ -216,9 +216,11 @@ def derive_visitor_change_rate(db: Session, regions: dict, writer: Writer) -> st
 def derive_demand_metrics(db: Session, regions: dict, writer: Writer) -> str:
     """대상 지역 = **그 달 A13~A15 값이 하나라도 있는 지역.**
 
-    정규화 모수(min/max/중앙값)는 그 달 값이 있는 **전국 지역 전체**에서 낸다
-    (F-D4 각주 "전국 지역 분포 기준"). 조회 대상 지역군 기준으로 바꾸는 안은
-    `functional-spec.md` 10장 미확정 1번이다 — 여기서는 문서대로 전국을 쓴다.
+    정규화 모수(백분위 계산용 전국 값 리스트, 중앙값)는 그 달 값이 있는 **전국 지역
+    전체**에서 낸다(F-D4 각주 "전국 지역 분포 기준"). 조회 대상 지역군 기준으로 바꾸는
+    안은 `functional-spec.md` 10장 미확정 1번이었으나, **2026-08-27 백분위 순위로 확정**
+    — 여기서는 확정된 방식대로 전국 값 리스트(`pool`)를 그대로 `demand_score`·
+    `diversity_gap`에 넘긴다(예전엔 `(min, max)`만 뽑아 버렸다).
     """
     base = db.scalar(
         select(func.max(MetricSnapshot.base_date)).where(
@@ -252,27 +254,21 @@ def derive_demand_metrics(db: Session, regions: dict, writer: Writer) -> str:
                 per_group[group] = sum(present) / len(present)
         group_values[region_id] = per_group
 
-    ranges: dict[str, tuple[float, float]] = {}
-    for group in derive.GROUP_CODES:
-        pool = [g[group] for g in group_values.values() if group in g]
-        ranges[group] = (min(pool), max(pool)) if pool else (0.0, 0.0)
-
-    diversity_pool = [
-        g[derive.DIVERSITY_GROUP] for g in group_values.values() if derive.DIVERSITY_GROUP in g
-    ]
-    div_lo, div_hi = ranges[derive.DIVERSITY_GROUP]
+    pools: dict[str, list[float]] = {
+        group: [g[group] for g in group_values.values() if group in g]
+        for group in derive.GROUP_CODES
+    }
+    diversity_pool = pools[derive.DIVERSITY_GROUP]
 
     for region_id, per_group in group_values.items():
         region = regions.get(region_id)
         if region is None:
             continue
         writer.put(region, derive.MT_DEMAND_SCORE, base, base,
-                   derive.demand_score(per_group, ranges))
+                   derive.demand_score(per_group, pools))
 
         if derive.DIVERSITY_GROUP in per_group:
-            gap = derive.diversity_gap(
-                per_group[derive.DIVERSITY_GROUP], diversity_pool, div_lo, div_hi
-            )
+            gap = derive.diversity_gap(per_group[derive.DIVERSITY_GROUP], diversity_pool)
         else:
             gap = Derived(
                 None,
@@ -281,10 +277,9 @@ def derive_demand_metrics(db: Session, regions: dict, writer: Writer) -> str:
             )
         writer.put(region, derive.MT_DIVERSITY_GAP, base, base, gap)
 
-    span = f"{derive._fmt(div_lo)}~{derive._fmt(div_hi)}"
     return (
         f"demand_score/diversity_gap — 기준월 {base:%Y-%m}, 대상 {len(group_values)}개 지역"
-        f" (다양성 정규화 범위 {span})"
+        f" (다양성 전국 표본 {len(diversity_pool)}곳, 백분위 순위 기준)"
     )
 
 

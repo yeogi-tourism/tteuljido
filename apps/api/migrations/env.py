@@ -21,6 +21,12 @@ from app.metrics import models as _metrics_models  # noqa: F401
 from app.places import models as _places_models  # noqa: F401
 from app.jobs import models as _jobs_models  # noqa: F401
 
+# 2026-08-29(TTJ025) 추가 — TTJ022 가 `opportunity_card`/`opportunity_place` 를 만들면서
+# 이 줄을 빠뜨렸다. 마이그레이션을 손으로 썼기 때문에 적용은 정상이었지만,
+# `alembic revision --autogenerate` 를 돌리면 metadata 에 없는 테이블로 보여
+# **DROP TABLE 을 제안한다** — 조용히 데이터를 날릴 수 있는 종류의 누락이다.
+from app.opportunities import models as _opportunities_models  # noqa: F401
+
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
 

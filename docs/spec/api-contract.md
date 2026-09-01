@@ -3,12 +3,14 @@
 > 이 문서는 팀원1(데이터·RAG·선제형 축)·팀원2(생성형AI·요청형·문서화 축)가 각자 개발 시작 전에 맞춰야 할 **공통 계약**이다.
 > 두 사람의 분담은 프론트/백엔드가 아니라 **도메인** 기준이다 — 각자 자기 도메인의 화면과 서버를 모두 만든다 (`requirements.md` 2장).
 >
-> **⚠️ 여기 적힌 엔드포인트 대부분은 아직 서버에 없다** [2026-08-24 코드 확인].
+> **⚠️ 여기 적힌 엔드포인트 대부분은 아직 서버에 없다** [2026-09-01 갱신].
 > 실제로 도는 것은 **`GET /api/regions`(1장) · `GET /api/trends`·`GET /api/trends/compare`(1장,
-> TTJ017·TTJ018, 아래 절 참고) · 4장 계정 엔드포인트 전부 · `GET /api/health`** 네 묶음뿐이고,
-> `app/opportunities/` · `app/proposals/` · `app/documents/` 의 `router.py`는 **빈 파일**이다
-> (`main.py`에도 등록돼 있지 않다). 나머지는 "구현 전 합의된 설계"로 읽는다 — 진행 상태는
-> `checklist-team1.md` 0장 · `checklist-team2.md` 0장이 원본이다.
+> TTJ017·TTJ018) · `GET /api/opportunities`·`POST /{id}/read`·`POST /{id}/to-proposal`
+> (1장, TTJ023·025·024, 아래 절 참고) · 4장 계정 엔드포인트 전부 · `GET /api/health`**
+> 다섯 묶음뿐이고(`app/opportunities/router.py`의 엔드포인트 3개 전부 구현 완료),
+> `app/proposals/` · `app/documents/`의 `router.py`는 여전히 **빈 파일**이다. 나머지는
+> "구현 전 합의된 설계"로 읽는다 — 진행 상태는 `checklist-team1.md` 0장 ·
+> `checklist-team2.md` 0장이 원본이다.
 >
 > 근거: `docs/requirements.md` TTJ001~071, 권장 개발 순서(3장).
 
@@ -156,81 +158,209 @@
   "regions": [
     {
       "region": { "ldongCode": "51110", "name": "춘천시" },
-      "visitorTrend": { "status": "ok", "statusLabel": "정상", "value": 10.16, "asOf": "2026-07-01",
-                         "ageDays": 54, "freshness": "stale", "freshnessScore": 0.0,
-                         "note": "...(위 /api/trends와 동일 shape)...", "normalized": 36.99 },
-      "demandScore": { "...": "...", "value": 31.85, "normalized": 34.90 },
-      "diversityGap": { "...": "...", "value": -0.0375, "normalized": 91.53 },
-      "concentrationRisk": { "...": "...", "value": 1.5657, "normalized": 50.0 }
+      "visitorTrend": { "status": "ok", "statusLabel": "정상", "value": 10.1621, "asOf": "2026-07-01",
+                         "ageDays": 57, "freshness": "stale", "freshnessScore": 0.0,
+                         "note": "...(위 /api/trends와 동일 shape)...", "normalized": 75.0 },
+      "demandScore": { "...": "...", "value": 75.1569, "normalized": 80.0 },
+      "diversityGap": { "...": "...", "value": -0.2373, "normalized": 26.27 },
+      "concentrationRisk": { "...": "...", "value": 1.5657, "normalized": null }
     },
     { "region": { "ldongCode": "12720", "name": "곡성군" }, "...": "동일 구조" }
   ],
   "normalizationRanges": [
     { "metric": "visitorTrend", "nationalCount": 261, "min": -17.5854, "max": 57.425 },
-    { "metric": "demandScore", "nationalCount": 256, "min": 2.5632, "max": 86.4734 },
-    { "metric": "diversityGap", "nationalCount": 256, "min": -0.9483, "max": 0.0517 },
+    { "metric": "demandScore", "nationalCount": 256, "min": 2.5098, "max": 99.4118 },
+    { "metric": "diversityGap", "nationalCount": 256, "min": -0.5, "max": 0.5 },
     { "metric": "concentrationRisk", "nationalCount": 1, "min": 1.5657, "max": 1.5657 }
   ],
-  "normalizationNote": "각 지표는 전국 지역의 최신 계산값 분포(최솟값~최댓값)를 기준으로 min-max 정규화되어 0~100 사이 값(normalized)으로 함께 제공됩니다 — 0은 전국 최하위, 100은 전국 최상위입니다. ... 표본 지역 수가 1곳뿐인 지표(normalizationRanges.nationalCount 확인)는 비교 기준 자체가 없어 50.0으로 고정 표시됩니다 — 그 지역이 우수하거나 부족하다는 뜻이 아닙니다.",
-  "comparisonBasis": "선택한 지역(최대 3개)의 방문자 증감률·수요 종합점수·다양성 보완도·30일 집중 위험도를 같은 정규화 기준으로 비교합니다. 일부 지표가 no_data/unavailable인 지역은 그 지표만 비교에서 제외되고(normalized: null), 나머지 지표는 그대로 비교됩니다."
+  "normalizationNote": "각 지표는 전국 지역의 최신 계산값 분포에서 해당 값의 순위를 백분위(0~100)로 환산한 normalized 필드와 함께 제공됩니다 — 0은 전국 최하위, 100은 전국 최상위입니다(동률은 평균 순위). ... 표본 지역 수가 2곳 미만인 지표(normalizationRanges.nationalCount 확인)는 순위 자체가 정의되지 않아 비교 불가(normalized: null)로 표시됩니다 — 더 이상 50.0으로 고정 표시되지 않습니다.",
+  "comparisonBasis": "선택한 지역(최대 3개)의 방문자 증감률·수요 종합점수·다양성 보완도·30일 집중 위험도를 같은 정규화 기준(전국 백분위 순위)으로 비교합니다. 일부 지표가 no_data/unavailable인 지역은 그 지표만 비교에서 제외되고(normalized: null), 나머지 지표는 그대로 비교됩니다."
 }
 ```
 
 > **각 지역의 지표 객체는 `GET /api/trends`(위)의 지표 shape에 `normalized` 필드 하나만 더한 것**이다
 > (`app/trends/schema.py::CompareMetricOut(TrendMetricOut)`) — 새 모양을 만들지 않고 상속으로 확장했다.
-> `normalized`는 **전국** 분포(선택한 지역이 아니라 전 지역 중 그 지표가 `ok`인 최신 스냅샷) 기준
-> `derive.minmax_norm(value, 전국lo, 전국hi)` → 0~100. `status != "ok"`거나 전국 표본이 0곳이면 `null`.
+> `normalized`는 **전국** 분포(선택한 지역이 아니라 전 지역 중 그 지표가 `ok`인 최신 스냅샷, 자기 자신 포함) 기준
+> `derive.percentile_rank(value, 전국분포)` → 0~100 (2026-08-27, min-max에서 전환). `status != "ok"`거나
+> 전국 표본이 **2곳 미만**이면 `null`.
 >
 > **완료 기준 "정규화 방식을 도움말로 제공"은 `normalizationNote`(방식 설명)·`comparisonBasis`(비교 기준
-> 설명)·`normalizationRanges`(지표별 전국 표본수·최솟값·최댓값 — 도움말의 근거 수치) 세 필드로 충족한다.**
-> 프론트는 `normalizationRanges[].nationalCount`가 작은(특히 1) 지표는 `normalized` 옆에 "비교 기준 부족"
-> 배지를 붙이는 걸 권장 — `concentrationRisk`가 지금 그 경우다(아래 참고).
+> 설명)·`normalizationRanges`(지표별 전국 표본수·최솟값·최댓값 — 도움말의 근거 수치, 백분위 계산 자체에는
+> 안 쓰이고 참고용 기술 통계) 세 필드로 충족한다.** 프론트는 `normalizationRanges[].nationalCount`가 작은
+> (특히 2 미만) 지표는 `normalized` 옆에 "비교 기준 부족" 배지를 붙이는 걸 권장 — `concentrationRisk`가 지금
+> 그 경우다(아래 참고).
 >
 > `regionCodes`는 **쉼표 구분 단일 쿼리파라미터**(`?regionCodes=51110,12720,11140`, 배열 반복 아님), 1~3개.
 > 0개나 4개 이상은 `400 VALIDATION_FAILED`(`field: "regionCodes"`). 지역코드 중 하나라도 `REGION`에 없으면
 > `GET /api/trends`와 동일하게 `404 NOT_FOUND`(전체 요청이 실패 — 일부만 응답하지 않는다). `org_id` 격리 없음
 > (위와 동일 판단).
 >
-> ⚠️ **실측(2026-08-24) — min-max 붕괴가 비교 화면에서 재현됨, `functional-spec.md` 10장 미확정 #1의 근거 보강.**
-> 중위권 지역 3곳(청주 청원구 `43114` demand_score 14.36 / 담양군 `12710` 14.33 / 오산시 `41370` 14.29 — 전국
-> 중앙값 14.35 부근)을 비교하면 `normalized`가 **14.06 / 14.03 / 13.98**로 사실상 겹친다 — 서로 다른 지역인데
-> 비교 화면이 차이를 못 보여준다. **`diversity_gap`도 반대쪽 끝에서 같은 패턴**(같은 세 지역 `normalized`
-> 94.95 / 97.95 / 94.93) — 원인은 두 지표 모두 A15 극단 이상치가 전국 범위 한쪽 끝을 끌어당겨서다(`demand_score`는
-> 하단에, `diversity_gap`은 상단에 뭉친다). **`concentrationRisk`는 별개 문제**로, A3가 `COLLECT_TARGET_REGIONS`만
-> 수집해(TTJ008) 전국 `ok` 표본이 **1곳**뿐이라 `minmax_norm()`의 `hi<=lo` 분기(F-D4 각주)가 걸려 값과 무관하게
-> 항상 `50.0`이 나온다. **정규화 방식을 바꾸는 결정은 TTJ019 몫**이라 여기서 임의로 고치지 않았다 — 위 세 필드로
-> 현상을 투명하게 노출하는 선에서 마무리했다.
+> ✅ **정규화 방식 확정 (2026-08-27) — min-max → 백분위 순위, `functional-spec.md` 10장 미확정 #1 해결.**
+> 실측(2026-08-24, TTJ018)이 min-max 붕괴를 확인했었다 — 중위권 지역 3곳(청주 청원구 `43114` demand_score
+> 14.36 / 담양군 `12710` 14.33 / 오산시 `41370` 14.29)을 비교하면 `normalized`가 14.06/14.03/13.98으로 사실상
+> 겹쳤고(`diversity_gap`도 반대쪽 끝에서 94.95/97.95/94.93로 동일 패턴), `concentrationRisk`는 A3가
+> `COLLECT_TARGET_REGIONS`만 수집해(TTJ008) 전국 표본이 늘 1곳이라 `hi<=lo` 분기로 값과 무관하게 항상 50.0이
+> 나왔다. **백분위 순위로 전환한 뒤 재실측 결과**: `demand_score` 저장값 중앙값이 14.35→49.51로, 20점 미만
+> 지역이 256곳 중 180→41곳으로 줄었고, `diversity_gap`은 p10/p25/p50/p75/p90이 −0.40/−0.25/0.00/0.25/0.40으로
+> 고르게 펼쳐졌다. `concentrationRisk`처럼 전국 표본이 2곳 미만인 지표는 이제 50.0 대신 `null`을 반환한다 —
+> "비교 기준 없음"을 "보통"으로 위장하지 않는다. 상세 근거는 `functional-spec.md` F-D4 "정정 4"·10장 "확정된
+> 항목", 구현은 `app/metrics/derive.py::percentile_rank()`.
 
-### GET `/api/opportunities?regionCode=&theme=&format=&minScore=&unreadOnly=`
-기회 카드 목록/필터. TTJ019~023.
+### GET `/api/opportunities?regionCode=&theme=&format=&minScore=&unreadOnly=&sortBy=`
+기회 카드 목록/필터. TTJ019~023. **구현 완료 (2026-08-28, TTJ023)** —
+`app/opportunities/{router,service,schema}.py`, `main.py`에 `/api/opportunities`로 등록됨.
+로그인만 확인(`trends`와 동일 패턴, `org_id` 격리 없음 — `OPPORTUNITY_CARD`도 전 회사
+공용 데이터). **읽기 전용** — `service.py::list_cards()`는 TTJ022(`generate_cards()`)가
+채워 둔 캐시를 조회·필터·정렬만 한다(재계산 없음, 4.3 결정 그대로).
+
+`sortBy`는 이번에 새로 추가한 쿼리 파라미터다(정본에 없던 것, 완료 기준 "정렬이
+가능하다"를 만족시키려면 서버가 선택지를 줘야 해서) — `score`(기본값, 점수 내림차순.
+`data-model.md` 7장 인덱스 `(region_id, theme, score DESC)`가 근거) 또는 `reviewBy`
+(검토 시기 오름차순, 임박한 카드부터) 둘 중 하나만 허용, 그 외 값은
+`400 VALIDATION_FAILED`(`field: "sortBy"`). "필터 초기화"는 프론트 쪽 동작이다 — 모든
+필터가 선택값이라 쿼리 없이 호출하면 그대로 전체 목록이 나온다(서버가 따로 구현할 게
+없다).
+
+> **`regionCode`는 지역 1곳을 조회하는 경로 파라미터가 아니라 다른 필터와 같은 층위의
+> 목록 필터다 — `trends`(TTJ017)의 "지역코드 없으면 404"와 다르게, 여기선 유효하지 않은
+> 지역코드도 404가 아니라 빈 배열이다.** F-O1 게이트 미달로 카드가 0장인 지역(곡성
+> `12720`)과 `REGION`에 아예 없는 코드(`99999`) 둘 다 `200 {"cards": []}` — 목록
+> API에서 필터 하나가 아무것도 못 걸러도 나머지는 정상 응답하는 것과 같은 원리다
+> (실측 확인, `functional-spec.md` F-O4 "TTJ023 구현" 절 "판단 1"). `screen-design.md`
+> S2가 이미 준비해 둔 빈 상태 문구("현재 감지된 기회가 없습니다. 필터를 완화해
+> 보세요.")가 두 경우 모두에 그대로 적용된다.
+
 `unreadOnly=true`면 미읽음 카드만 — 홈(S1) 알림 영역이 이걸 쓴다. 별도 알림 엔드포인트를 만들지 않는 이유: 알림 = 미읽음 기회 카드이므로 리소스가 같다 (TTJ025).
 
-응답:
+응답 (실제 구현 그대로 — DB 컬럼과 거의 1:1, `regionName`/`computedAt`/`pitch`/`pitchStatus`는
+정본 예시에 없던 추가 필드, `evidencePlaces[]`는 서비스 레이어가 중심 먼저·`rank` 오름차순으로
+정렬해 돌려준다):
 ```json
 {
   "cards": [
     {
-      "id": "opp-001",
+      "id": "169f636a-714b-473b-b64c-06775ac805ce",
       "regionCode": "51110",
+      "regionName": "춘천시",
       "theme": "웰니스",
-      "reason": "수요강도 상승 + 웰니스 관광지 3곳 연관",
-      "reviewBy": "2026-09-01",
+      "reason": "춘천시 — 지역 기회 점수 62.43점, 웰니스 관광지 15곳 연관 …",
+      "reviewBy": "2026-09-27",
       "productFormat": "체류시간 연장형",
-      "score": 82,
-      "evidencePlaces": [{ "contentId": "12345", "name": "...", "role": "중심 관광지" }],
-      "read": false
+      "score": 62.43,
+      "evidencePlaces": [
+        { "placeId": "5de0e6c2-1667-4191-8ad5-89a4b23385f5", "name": "춘천삼악산호수케이블카",
+          "role": "중심 관광지", "sourceApi": "A5", "rank": 1 },
+        { "placeId": null, "name": "청평사(춘천)", "role": "연관 관광지", "sourceApi": "A6", "rank": null }
+      ],
+      "read": false,
+      "computedAt": "2026-08-28T09:12:03.512Z",
+      "pitch": null,
+      "pitchStatus": "llm_failed"
     }
   ]
 }
 ```
+- `evidencePlaces[].placeId`는 `PLACE`(A1) 매칭 성공 시에만 값이 있다(매칭 상한 최대 75%,
+  TTJ009·013) — `null`이어도 `name`은 항상 있다
+- `pitch`는 `pitchStatus == "ok"`일 때만 값이 있다. 그 외(`llm_failed`/`skipped`/`null`)면
+  항상 `null`로 내려간다 — 프론트가 "참고용 LLM 설명"과 "검증된 `reason`"을 구분해서
+  쓸 수 있게 한 것(TTJ022가 컬럼만 만들어 두고 노출 규칙은 TTJ023이 정함)
+
+**실측 검증(2026-08-28, 로컬 DB `tteuljido_pgdata`, `FastAPI TestClient`)**: 필터 없음
+(춘천 카드 4장, score 내림차순) · `regionCode=51110`(4장) · `regionCode=12720`(빈 배열,
+게이트 미달) · `regionCode=99999`(빈 배열, 존재하지 않는 코드) · `theme=무장애`(1장) ·
+`theme=웰니스`(빈 배열, 춘천엔 없음) · `format=방문 분산형`(1장) · `minScore=100`
+(빈 배열) · `unreadOnly=true`(읽음 카드 1건 제외 확인) · `sortBy=reviewBy`(정상) ·
+`sortBy=bogus`(`400 VALIDATION_FAILED`) · 미로그인(`401 UNAUTHENTICATED`) 전부 기대대로.
 
 ### POST `/api/opportunities/{id}/read`
-읽음 처리. TTJ025. 응답: `204 No Content`
+읽음 처리. TTJ025. 응답: `204 No Content`.
+
+**`{id}`는 알림 id가 아니라 기회 카드 id다** — 별도 알림 목록이 없어(위 "알림 = 미읽음
+기회 카드") 프론트가 손에 쥔 id는 카드 id뿐이다. 카드와 그 카드의 미읽음 알림이 같은
+시각으로 함께 읽음 처리된다.
+
+- 없는 카드 id → `404 NOT_FOUND` (목록 API의 `regionCode`와 다르게 처리 — 여기 `{id}`는
+  필터가 아니라 단수 리소스를 지목하는 경로 파라미터이고, 상태를 바꾸는 요청이 성공
+  으로 보이면 프론트가 잘못 읽음 처리됐다고 믿는다)
+- id가 UUID 형식이 아님 → `400 VALIDATION_FAILED`
+- 미로그인 → `401 UNAUTHENTICATED`
+- 이미 읽은 카드도 `204`(멱등) — 재호출해도 최초 읽은 시각을 덮어쓰지 않는다
+
+실측 검증(2026-08-29, 로컬 DB, `FastAPI TestClient` + `scripts/notification_smoke.py`):
+204/404/400/401 전부 기대대로, 같은 조건 중복 알림 방지(`dedup_key` UNIQUE), F-O4 ±10
+재알림 시 읽음 상태가 미읽음으로 되돌아가는 것까지 확인.
 
 ### POST `/api/opportunities/{id}/to-proposal`
 "이 아이디어로 상품 만들기" — 기회 카드 근거를 요청형 생성 입력값으로 변환. TTJ024.
+**구현 완료 (2026-09-01, 팀원1 몫만)** — `app/opportunities/{router,service,schema}.py`.
+`app/proposals/`(팀원2 소유)는 건드리지 않았다. `POST /api/proposals`가 이 응답의
+`sourceCardId`를 요청 바디 어느 필드로 받을지는 **팀원2 확인 필요**(아래 참고).
 
-응답: `POST /api/proposals`에 그대로 넣을 수 있는 사전 채움 조건 객체 (2장 `conditions` 스키마와 동일 shape)
+로그인만 확인(`trends`·`GET /api/opportunities`와 동일 패턴, `org_id` 격리 없음 —
+`OPPORTUNITY_CARD`가 이미 전 회사 공용 데이터로 확인돼 있다, TTJ023). DB를 바꾸지 않는
+읽기 전용 변환(카드를 조회해 `conditions` 객체로 옮길 뿐).
+
+응답 (실제 구현 그대로):
+```json
+{
+  "sourceCardId": "651dfd81-8993-421e-b0e9-8c57c21dfbbb",
+  "conditions": {
+    "regionCode": "51110",
+    "period": null,
+    "theme": ["반려동물"],
+    "target": null,
+    "mustInclude": [],
+    "mustExclude": [],
+    "unresolvedFields": ["period", "target"]
+  },
+  "sourceCard": {
+    "regionName": "춘천시",
+    "theme": "반려동물",
+    "productFormat": "체류시간 연장형",
+    "reason": "춘천시 — 지역 기회 점수 62.43점(임계치 60 이상). 반려동물 테마 근거 장소 75곳 확인(theme_fit=0.1918).",
+    "evidencePlaceCount": 15,
+    "evidencePlaces": [
+      { "placeId": "096ddf2e-8fd3-48ca-912e-0bee3a2a6ffe", "name": "강아지숲",
+        "role": "중심 관광지", "sourceApi": "A16", "rank": null }
+    ]
+  }
+}
+```
+
+**`conditions`는 2장 `conditions` 스키마와 동일 shape이지만, 카드에 대응 정보가 없는
+필드는 다음 규칙으로 채운다** (문서에 명시된 답이 없어 이번 세션이 직접 판단·근거를
+남겼다, `app/opportunities/service.py::build_proposal_conditions()` 독스트링 전문 참고):
+
+- `regionCode` — 카드의 지역 그대로. `theme` — F-O2(테마) 카드는 `[card.theme]`,
+  F-O3(분산) 카드는 `card.theme`가 `NULL`이라 `[]`. **분산 카드의 빈 `theme`은
+  `unresolvedFields`에 넣지 않는다** — "몰라서 비움"(TTJ035)이 아니라 "이 카드엔
+  테마 개념 자체가 없음"이라 사용자가 확인할 대상이 없다.
+- `period`/`target` — 카드에 대응 정보가 없어 항상 `null` + `unresolvedFields`에
+  둘 다 포함(TTJ035 "불명확 필드는 null + unresolvedFields" 관례 그대로).
+- `mustInclude`/`mustExclude` — **항상 `[]`.** 카드의 `evidencePlaces`(최대 15곳)를
+  옮기지 않는다 — (1) 전부를 "필수 포함"으로 강제하면 실제 코스 길이(5~8곳)를 훨씬
+  넘고, (2) 근거 장소의 최대 75%가 `place_id` 미매칭(TTJ009·013)이라 TTJ028의 완료
+  기준("SQL 조인 제약으로 필수 조건 위반 없음을 보장")을 만족시킬 방법이 없다.
+  **근거 유지는 `mustInclude` 복사가 아니라 `sourceCardId`(FK)로 한다.**
+
+**`sourceCardId`·`sourceCard`가 완료 기준("선제형 근거가 최종 상품에도 유지된다")을
+충족시키는 지점이다.** `data-model.md`의 `PROPOSAL.source_card_id`(FK null, "기회카드
+경유 진입 시 선제형 근거를 최종까지 유지")를 프론트가 다음 `POST /api/proposals` 호출에
+실어 보낼 수 있도록 `conditions`와 별도 필드로 노출한다. `sourceCard` 블록(카드의
+`reason`·`evidencePlaces` 그대로)은 `screen-design.md` S4 배너("춘천시 웰니스 기회
+카드에서 시작 — 근거 3건 유지됨")를 프론트가 추가 조회 없이 바로 그릴 수 있게 한다.
+**`POST /api/proposals`가 `sourceCardId`를 요청 바디 어느 자리로 받을지(`conditions`
+안 vs 별도 최상위 필드)는 팀원2 몫 — 이번 세션은 결정하지 않았다.**
+
+- 없는 카드 id → `404 NOT_FOUND`, id가 UUID 형식이 아님 → `400 VALIDATION_FAILED`,
+  미로그인 → `401 UNAUTHENTICATED` (`POST /{id}/read`와 같은 원칙 — 여기 `{id}`도
+  필터가 아니라 단수 리소스를 지목하는 경로 파라미터다)
+
+실측 검증(2026-09-01, 로컬 DB `tteuljido_pgdata`, `FastAPI TestClient` +
+`scripts/to_proposal_smoke.py`): F-O2(테마) 카드·F-O3(분산) 카드 둘 다 `theme` 매핑
+확인, `period`/`target`/`mustInclude`/`mustExclude` 규칙 확인, 없는 id(`404`)·UUID
+아님(`400`)·미로그인(`401`)·정상(`200`, `sourceCardId` 일치) 전부 기대대로.
 
 ### GET `/api/places?q=&regionCode=&category=&limit=20`
 장소 검색 — 필수/제외 장소 지정(S4), 코스에 장소 추가(S6)에 사용. TTJ046.

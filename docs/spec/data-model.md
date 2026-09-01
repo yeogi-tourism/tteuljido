@@ -487,32 +487,81 @@ SELECT * FROM job_run WHERE status = 'failed' ORDER BY started_at DESC;
 
 ### OPPORTUNITY_CARD — 기회 카드
 TTJ019~023. **캐시성 테이블** — 스케줄러가 갱신, 조회는 읽기 전용 (4.3 결정).
+**구현 완료 (2026-08-28, TTJ022 쓰기 + TTJ023 읽기)** —
+`app/opportunities/{models,cards,service,router,schema}.py`, 마이그레이션
+`20260828_0200_opportunity_card_and_place_tables.py`. 생성은
+`app/opportunities/service.py::generate_cards()`(배치 진입점, 아직 스케줄러 미등록 —
+`app.jobs.collect` "하지 않는 것" 절 참고), 조립 규칙은 `app/opportunities/cards.py`
+(DB 비의존 순수 함수, F-O4 "구현 정정" 참고). 조회는 `service.py::list_cards()`
+(`GET /api/opportunities` — 지역·테마·형태·점수·읽음여부 필터 + 정렬, 재계산 없음,
+`functional-spec.md` F-O4 "TTJ023 구현" 절).
 
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
 | `id` / `region_id` | PK / FK | |
-| `theme` / `product_format` | varchar | |
-| `score` | numeric | 동일 입력 → 동일 점수 재현 필요 (TTJ019) |
-| `score_inputs` | jsonb | 산출에 쓴 지표값·가중치 스냅샷 — 재현성 확보 |
-| `reason` | text | 근거 범위 밖 서술 금지 (TTJ022) |
-| `review_by` | date | 검토 시기 |
-| `dedup_key` | varchar UQ | 지역+테마+형태 해시 — 중복 알림 방지 (TTJ025) |
+| `theme` / `product_format` | varchar | `theme`은 F-O2(테마) 카드만 값 있음, F-O3(분산) 카드는 `NULL`. `product_format`은 `PROPOSAL_CANDIDATE.type`과 같은 값 재사용 — `체류시간 연장형`(F-O2) / `방문 분산형`(F-O3) 둘만 나온다(`대표 관광지형`은 TTJ022가 만들지 않음, F-O2·F-O3 어디에도 대응하는 산출물이 없어서) |
+| `score` | numeric | 그 지역 F-O1 점수를 그대로 복사 — **카드 생성 자체의 게이트**(F-O1 "카드 생성 임계치: score ≥ 60")라 카드마다 다시 계산하지 않는다. 같은 지역의 카드 전부가 같은 값 공유 |
+| `score_inputs` | jsonb | F-O1 `score_inputs`(`opportunityScore` 키) + 카드 종류별 근거 사실(`theme`/`dispersion` 키) + `score`/`scoreThreshold` 자체도 포함 — `reason`이 인용하는 모든 숫자가 여기 안에 있어야 한다(F-O4 원칙) |
+| `reason` | text | 근거 범위 밖 서술 금지 (TTJ022). **규칙 기반 문자열만** — F-O2의 LLM `pitch`는 절대 인용하지 않는다(F-Q1이 아직 없어 문장 내부 환각을 검증할 수 없다, TTJ058 몫) |
+| `pitch` / `pitch_status` | text / varchar null | **정본에 없던 확장 컬럼(2026-08-28)**. F-O2가 생성하는 LLM 자유 텍스트를 버리지 않고 보존하되 `reason`과 분리 — `pitch_status != "ok"`면 `pitch`는 `NULL`. F-O3(분산) 카드는 LLM을 안 쓰므로 항상 `NULL` |
+| `review_by` | date | 계산 기준일 + `OPPORTUNITY_REVIEW_WINDOW_DAYS`(30, A3 예측 지평과 일치) |
+| `dedup_key` | varchar(64) UQ | `sha256(region_id + theme + product_format)` 그대로(hex 64자) — 중복 방지 (TTJ025) |
 | `read_at` | timestamptz null | |
-| `computed_at` | timestamptz | |
+| `computed_at` | timestamptz | `onupdate=now()` — upsert 갱신 시각도 여기 |
 
 ### OPPORTUNITY_PLACE — 카드 근거 장소
-| 컬럼 | 비고 |
-|---|---|
-| `card_id` / `place_id` | FK |
-| `role` | `중심 관광지` / `연관 관광지` |
+**구현 완료 (2026-08-28, TTJ022)** — 정본 설계(`card_id`/`place_id`/`role`)에 세 컬럼을
+확장했다. 근거: `place_id`는 `PLACE_RELATION`·`PLACE_THEME`이 이미 겪은 것과 같은 이유로
+매칭 상한이 최대 75%(TTJ009·013)까지 낮아, `place_id` NOT NULL로 두면 근거 대부분이
+저장 단계에서 사라진다 — `place_name`을 항상 채워 매칭 여부와 무관하게 표시 가능하게 했다.
+
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| `card_id` | FK | `ON DELETE CASCADE` — 카드가 재생성될 때마다 전량 교체 |
+| `place_id` | FK null | `PLACE` 매칭 성공 시에만. 미매칭이어도 행은 남는다 |
+| `role` | varchar | `중심 관광지` / `연관 관광지` — **F-O2(테마) 카드도 이 두 값만 쓴다**(`screen-design.md` S2 목업이 테마 카드에도 중심/연관 표기를 요구). F-O2는 그 지역 `PLACE_HUB` 매칭 여부로, F-O3는 `PLACE_RELATION.center`/`related`로 판정 |
+| `place_name` | varchar | **확장 컬럼.** `place_id` 미매칭이어도 항상 값 있음 |
+| `source_api` | varchar null | **확장 컬럼.** A1·A6·A7·A8·A11·A16(F-O2) / A5(F-O3) |
+| `rank` | int null | **확장 컬럼.** F-O3 `PLACE_RELATION.rank`(중심별 통합 순위). F-O2는 항상 `NULL`(순위 개념 없음) |
+
+> **F-O3 분산 카드의 반복 등장 연관 장소는 병합한다(TTJ021이 "카드 생성이 정할 것"으로
+> 남긴 판단, 2026-08-28 TTJ022 결정)** — 같은 연관 장소가 여러 중심(hub)의 후보 목록에
+> 함께 나오면(실측: "카페감자밭"이 춘천 25개 중심 중 20곳에 공통 등장) 하나로 합치고
+> 가장 좋은(작은) `rank`만 남긴다. 중심(`중심 관광지`)은 서로 다른 곳이라 대상이 아니다.
+> `app/opportunities/cards.py::_dedupe_related()`, 실측: 춘천 분산 카드 근거 장소가
+> 병합 전 60행(연관 50, 중복 포함)에서 병합 후 34행(서로 다른 연관 24)으로 줄었다.
 
 ### NOTIFICATION — 신규 기회 알림
-TTJ025.
+TTJ025. **1행 = "카드가 아니라 알림이 발생한 사건"** — 같은 카드가 F-O4 재알림 규칙(±10)
+으로 여러 번 알릴 수 있어 카드 : 알림은 1 : N. `card_id`는 `ON DELETE CASCADE`(카드가
+스테일 삭제되면 알림도 같이 사라진다 — `OPPORTUNITY_CARD`가 캐시성 테이블이라서, 4.3 참고).
+정본이 여기 4컬럼만 적어 두던 것을 실제 구현(2026-08-29)이 넓혔다 — 근거는 아래.
 
-| 컬럼 | 비고 |
-|---|---|
-| `id` / `card_id` | PK / FK |
-| `created_at` / `read_at` | 읽음 처리 |
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| `id` / `card_id` | PK / FK | |
+| `reason` | string(20) | `new_card`(그 조건의 카드가 처음 생김) \| `score_changed`(F-O4 ±10 이상 변동) — F-O4가 정의한 트리거가 둘뿐 |
+| `score` | numeric(6,2) | 알림이 난 시점의 카드 점수. 카드의 `score`는 다음 배치에서 덮어써지므로 여기 남기지 않으면 "무슨 값 때문에 알렸는가"를 사후 재구성할 수 없다 |
+| `score_delta` | numeric(6,2) null | `reason=="new_card"`면 `NULL`(비교 대상이 없다) |
+| `dedup_key` | string(64) UNIQUE | **중복 방지를 DB 제약으로.** `sha256(카드 dedup_key : reason : score(2자리 고정))`. 점수를 키에 넣는 이유: 카드 `dedup_key`만 쓰면 그 조건의 카드는 평생 알림이 한 번만 가능해져 재알림 규칙이 죽고, 시각까지 넣으면 같은 사건을 중복 기록하는 걸 못 막는다 |
+| `created_at` / `read_at` | timestamptz | 읽음 처리 |
+
+> **`card.read_at`과 `notification.read_at`은 서로 다른 질문에 답한다** — 전자는 "지금
+> 이 카드가 미읽음인가"(`unreadOnly=true`가 보는 현재 상태), 후자는 "그 알림 사건이
+> 소비됐는가"(이력). `mark_card_read()`가 둘 다 같은 시각으로 채우되, **재알림이 나면
+> `card.read_at`을 다시 `NULL`로 되돌린다** — 안 그러면 이미 읽은 카드는 점수가 크게
+> 움직여도 알림 영역에 다시 뜨지 않는다(실측 확인, `app/opportunities/service.py::
+> _persist_notifications()`).
+>
+> **결정 4 — 알림 이력이 없는 살아 있는 카드는 "신규"로 본다.** TTJ022가 `NOTIFICATION`
+> 없던 시절 만든 카드는 재실행해도 `Δscore=0`이라 F-O4 재알림 판정만 그대로 쓰면 영원히
+> 알림이 0건이다 — 그 카드만 예외적으로 `new_card`로 알린다(`app/opportunities/
+> notifications.py` 결정 4). 정상 흐름에서는 아무 일도 하지 않고 이행기에만 스스로 복구한다.
+>
+> **알림 생성은 `generate_cards()`와 같은 트랜잭션이다.** 별도 호출부에 맡기면 카드
+> 점수가 이미 덮어써진 뒤 알림 쓰기가 실패할 때 그 알림이 영구 유실될 수 있다(다음
+> 배치는 Δ=0으로 보고 "변동 없음"이라 판단) — TTJ016이 겪은 "침습이 가장 적은 한
+> 지점에서 처리" 원칙을 그대로 따랐다.
 
 ---
 
