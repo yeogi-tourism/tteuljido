@@ -92,8 +92,9 @@ apps/api/
 │   │   ├── chunking.py            # TTJ026 완료(2026-09-01) — 순수 함수(chunk_text 등), DB 모름
 │   │   ├── models.py              # PLACE_CHUNK (TTJ026 신설)
 │   │   ├── collect_chunks.py      # 배치 진입점 `python -m app.rag.collect_chunks` (TTJ026)
-│   │   ├── embedding.py           # TTJ027
-│   │   ├── search.py              # 메타필터+하이브리드검색 (TTJ028,029)
+│   │   ├── embedding.py           # TTJ027 완료(2026-09-01) — 순수 함수(needs_embedding·batched), DB 모름
+│   │   ├── collect_embeddings.py  # 배치 진입점 `python -m app.rag.collect_embeddings` (TTJ027)
+│   │   ├── search.py              # TTJ028 완료(2026-09-01) — F-R3 필수(hard) 필터만. F-R4 하이브리드검색은 TTJ029 몫
 │   │   ├── rerank.py              # TTJ030
 │   │   ├── evidence.py            # 근거패키지 조립 + 장소존재검증 (TTJ031,032) — 팀원2가 여기 인터페이스만 알면 됨
 │   │   └── schema.py
@@ -119,29 +120,34 @@ apps/api/
 │   ├── theme_candidate_smoke.py   # F-O2 완료기준·게이팅·재현성·LLM 근거검증 실측 (TTJ020, 2026-08-27)
 │   ├── dispersion_opportunity_smoke.py # F-O3 재현성·게이팅·완료기준(중심·연관 표시) 실측 (TTJ021, 2026-08-27)
 │   ├── opportunity_card_smoke.py  # F-O4 게이트·근거범위·재현성·재알림·역할분배·스테일삭제 실측 (TTJ022, 2026-08-28)
-│   └── notification_smoke.py      # 알림 생성·중복방지·읽음처리·HTTP 계층 실측 (TTJ025, 2026-08-29)
+│   ├── notification_smoke.py      # 알림 생성·중복방지·읽음처리·HTTP 계층 실측 (TTJ025, 2026-08-29)
+│   └── hard_filter_smoke.py       # F-R3 필수 필터 위반 0건·SQL EXISTS 컴파일 실측 (TTJ028, 2026-09-01)
 ├── .env.example
 ├── .python-version                # 3.14 — Dockerfile·실행과 항상 같이 바꾼다
 ├── Dockerfile
 └── requirements.txt
 ```
 
-> **빈 파일이 많다 [2026-09-01 갱신, `feat/p6-ttj026-chunking`을 `develop`(P5 머지 후) 위로 rebase한 상태 반영].**
+> **빈 파일이 많다 [2026-09-01 갱신, TTJ028 반영].**
 > 위 트리는 **폴더 소유권 설계**를 보여주는 것이고 구현 상태와는 다르다.
 > 지금 내용이 있는 것은 `auth/` · `regions/` · `metrics/` · `places/` · `jobs/` · `trends/`(TTJ017·18) ·
 > **`opportunities/{models,scoring,themes,distribution,cards,notifications,service,router,schema}.py`**
 > (TTJ019~025, 2026-08-27~2026-09-01, TTJ024 포함) ·
-> `shared/`(`rag/evidence.py`·`schema.py` 포함) · **`rag/chunking.py`·`rag/models.py`·`rag/collect_chunks.py`**
-> (TTJ026, 2026-09-01)까지고, **`proposals/` · `documents/` 전 파일과 `rag/`의 `embedding`·`search`·`rerank`는
-> 여전히 0바이트다.** 파일을 미리 만들어 둔 것은 담당 경계를 먼저 못박기 위해서지 구현됐다는 뜻이 아니다.
+> `shared/`(`rag/evidence.py`·`schema.py` 포함) ·
+> **`rag/{chunking,models,collect_chunks,embedding,collect_embeddings,search}.py`**
+> (TTJ026~028, 2026-09-01)까지고, **`proposals/` · `documents/` 전 파일과 `rag/`의 `rerank`·`evidence`
+> 본체(여전히 `NotImplementedError`)는 아직이다.** 파일을 미리 만들어 둔 것은 담당 경계를 먼저
+> 못박기 위해서지 구현됐다는 뜻이 아니다.
 > TTJ022로 `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE` 테이블·`generate_cards()` 배치 함수가 생겼고,
 > TTJ025(2026-08-29)가 `NOTIFICATION` 테이블과 `POST /{id}/read`를 더했다 — 알림 적재는 `generate_cards()`와
 > 같은 트랜잭션이라 별도 호출 지점이 없다. TTJ024(2026-09-01)가 `POST /{id}/to-proposal`을 더해
 > `opportunities` 엔드포인트 3개가 전부 등록됐다 — `POST /api/proposals`의 `sourceCardId` 수신은
 > 여전히 팀원2 몫. `app.jobs.collect` 스케줄러 등록은 아직(그 모듈 "하지 않는 것" 절 참고) — 지금은
-> `python -c "..."` 또는 `scripts/{opportunity_card_smoke,notification_smoke,to_proposal_smoke}.py`로만
-> 실행된다. **`rag/embedding.py`는 TTJ027(다음 항목) 몫** — 이 문서 rebase 시점엔 아직 반영 전이다.
-> 진행 상태의 원본은 `checklist-team1.md` 0장 · `checklist-team2.md` 0장.
+> `python -c "..."` 또는 `scripts/{opportunity_card_smoke,notification_smoke,to_proposal_smoke,
+> hard_filter_smoke}.py`로만 실행된다. **`rag/search.py`는 F-R3 필수(hard) 필터만 구현했다** — 필터가
+> 걸린 SQLAlchemy `Select`를 실행 없이 돌려주는 `apply_hard_filters()`가 계약이고, TTJ029(하이브리드
+> 검색)가 이 위에 키워드(FTS)/벡터 순위 조건을 이어 건다. 진행 상태의 원본은 `checklist-team1.md`
+> 0장 · `checklist-team2.md` 0장.
 
 ## 설계 이유
 

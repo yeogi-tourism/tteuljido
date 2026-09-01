@@ -487,6 +487,25 @@ docstring: ① `content_id`/`region_id`/`category`는 `place_id` FK로 조인해
 > 재실행 시 API 호출 0건(전량 스킵) 확인, 내용 변경 1건 UPDATE(행 수 594 불변)
 > 확인 — 완료 기준 "같은 내용의 중복 벡터 없음" 실측 충족.
 
+> **TTJ028 실측(2026-09-01).** F-R3 필수(hard) 필터(`app/rag/search.py::
+> apply_hard_filters`)는 지역·언어를 `PLACE_CHUNK`의 비정규화 컬럼(`region_id`·
+> `lang`)으로 직접 거르지만, 반려동물·무장애는 **이 테이블에 검증 여부가 없어서**
+> `PLACE_THEME.verified`에 대한 EXISTS 상관 서브쿼리로 조인한다 — `PLACE_CHUNK`에
+> `theme` 컬럼이 있긴 해도(테마 청크만) 그건 "이 청크가 무슨 테마 설명인가"이지
+> "그 장소가 검증됐는가"가 아니고, 소개문 청크는 애초에 이 컬럼이 NULL이라 청크
+> 자신의 값으로는 소개문 청크를 절대 못 거른다 — 그래서 필터는 청크 단위가 아니라
+> **장소(`place_id`) 단위**로 건다(그 장소에 검증된 테마 태그가 있으면 그 장소의
+> 모든 청크가 통과). `collect_chunks.py`가 테마 청크를 만들 때 `verified`로
+> 거르지 않는다는 것도 이때 실측으로 확인했다(청크 존재 자체가 검증을 보장하지
+> 않음). 지금 이 DB는 `PLACE_THEME.verified`가 전량 `true`라 이 조건이 사실상
+> "테마 태그 존재 여부"와 같지만, TTJ038(추론 태깅)이 `false` 행을 만들기
+> 시작하면 즉시 의미가 생기므로 조건을 유지한다. 실측(로컬 DB, 594청크): 춘천
+> `petAllowed=True` 56건/22개 장소 전부 검증됨(위반 0), `barrierFree=True` 238건/
+> 112개 장소 전부 검증됨(위반 0) — 필터 없이는 나왔다가 빠진 장소(각각 314개·
+> 224개) 중 실제 미검증 장소가 포함됨을 확인해 "필터가 실제로 뭔가를 배제했다"를
+> 증명(우연히 0건이 아님). 생성 SQL을 직접 출력해 EXISTS가 진짜 `WHERE` 절로
+> 컴파일됨도 확인. 상세는 `functional-spec.md` F-R3, `scripts/hard_filter_smoke.py`.
+
 ### METRIC_SNAPSHOT — 지표 수집값
 TTJ006~008, TTJ015. 원본과 파생을 한 테이블에 `metric_type`으로 구분.
 

@@ -61,7 +61,7 @@
 | 영역 | 상태 |
 |---|---|
 | 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
-| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5는 팀원1 몫 전부 완료(TTJ017~025 전부, TTJ024는 팀원1 몫만), P6 진행 중(TTJ026·TTJ027 완료).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`rag/chunking`·`rag/embedding`·`regions`·`metrics`·`places`·`jobs`·`trends`·**`opportunities`** 동작. `shared/llm/`도 완료(생성+임베딩 둘 다, 아래 LLM 행) — TTJ020이 생성 첫 실사용(`generate()` 호출 실측 확인), TTJ021은 LLM 미사용(순수 규칙 기반), TTJ022는 `reason`에 LLM 텍스트를 아예 인용하지 않음(카드 생성 자체는 LLM 실패와 무관하게 동작, 실측 확인), TTJ027이 임베딩 첫 실사용. 도메인 라우터는 `auth`·`org`·`regions`·`trends`·**`opportunities`**(`GET /api/opportunities`+`POST /{id}/read`(TTJ025)+`POST /{id}/to-proposal`(TTJ024), 엔드포인트 3개 전부 등록 완료) 등록됨 — `proposals`·`documents`는 아직 빈 파일(TTJ024도 `POST /api/proposals`가 `sourceCardId`를 받는 쪽은 팀원2 몫으로 남아 있음). `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`(TTJ022)·`NOTIFICATION`(TTJ025)·**`PLACE_CHUNK`**(TTJ026, 이번 브랜치 rebase로 develop에 합류·TTJ027이 `embedding` 컬럼 확정) 테이블 — DB 테이블 총 20개(아래 DB 행) |
+| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5는 팀원1 몫 전부 완료(TTJ017~025 전부, TTJ024는 팀원1 몫만), P6 진행 중(TTJ026·TTJ027·**TTJ028** 완료).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`rag/chunking`·`rag/embedding`·**`rag/search`**·`regions`·`metrics`·`places`·`jobs`·`trends`·**`opportunities`** 동작. `shared/llm/`도 완료(생성+임베딩 둘 다, 아래 LLM 행) — TTJ020이 생성 첫 실사용(`generate()` 호출 실측 확인), TTJ021은 LLM 미사용(순수 규칙 기반), TTJ022는 `reason`에 LLM 텍스트를 아예 인용하지 않음(카드 생성 자체는 LLM 실패와 무관하게 동작, 실측 확인), TTJ027이 임베딩 첫 실사용. 도메인 라우터는 `auth`·`org`·`regions`·`trends`·**`opportunities`**(`GET /api/opportunities`+`POST /{id}/read`(TTJ025)+`POST /{id}/to-proposal`(TTJ024), 엔드포인트 3개 전부 등록 완료) 등록됨 — `proposals`·`documents`는 아직 빈 파일(TTJ024도 `POST /api/proposals`가 `sourceCardId`를 받는 쪽은 팀원2 몫으로 남아 있음). `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`(TTJ022)·`NOTIFICATION`(TTJ025)·**`PLACE_CHUNK`**(TTJ026, 이번 브랜치 rebase로 develop에 합류·TTJ027이 `embedding` 컬럼 확정) 테이블 — DB 테이블 총 20개(아래 DB 행) |
 | DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **15개** 적용됨(이 브랜치, P5 머지분 13개+P6분 2개 합산). 테이블 20개(TTJ027은 새 테이블 없이 `place_chunk`에 컬럼만 추가) — `organization`·`app_user`·`app_session`·`login_attempt`·`region`·`region_alias`·`region_legacy_code`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·`place_match_log`·`job_run`·`opportunity_card`·`opportunity_place`·`notification`·**`place_chunk`**. [2026-08-28 TTJ022가 12번째(`opportunity_card`/`opportunity_place`). 2026-08-29 TTJ025가 13번째(`notification`). **2026-09-01 TTJ026이 14번째**(`place_chunk`, `CREATE EXTENSION vector` 이번에 처음 활성화). **2026-09-01 TTJ027이 15번째**(`place_chunk.embedding`을 `vector(768)`로 확정 + `embedded_content_hash`·`deleted_at` 컬럼 + HNSW 부분 인덱스) — 이 브랜치(`feat/p6-ttj026-chunking`)를 P5 머지 후 `develop`(PR #23) 위로 rebase하면서 마이그레이션 체인을 job_run→opportunity_card→notification→place_chunk→embedding_dim 순으로 다시 이어붙였다] |
 | REGION | **269개 시군구 실시간 시드 완료** (2026-08-18, `ldongCode2` API). 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 걸 이때 발견 — 곡성 데모 코드 `46720`→`12720`. **별칭에 시도 17종 약칭 추가**(2026-08-19, A8이 약칭만 쓰기 때문 — TTJ010). **옛 코드 대응표(`region_legacy_code`) 27건 시드 완료**(2026-08-24, TTJ014 — `app/regions/seed_legacy_codes.py`) |
 | 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집: 16종 전량 완료(TTJ006~011, 2026-08-19).** **2026-08-24부터 `app.jobs.collect`로 스케줄 실행**(아래 TTJ016 행) |
@@ -1050,16 +1050,22 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
 > **RAG란** — AI에게 답을 지어내게 하는 대신, 우리 DB에서 실제 관광지 정보를 먼저 검색해 그것만 근거로 주는 방식이다. 이 서비스가 "AI가 지어낸 장소"를 막는 핵심 장치다.
 
 **다음 세션이 바로 이어갈 것 (P6, 이 브랜치 `feat/p6-ttj026-chunking` 기준)**: TTJ026·
-TTJ027 둘 다 완료로 **TTJ028(메타데이터 필터 검색)부터 시작한다.** `PLACE_CHUNK`
-594청크(소개문 436·테마 158, 춘천·곡성) 전량이 `embedding vector(768)`을 갖고 있고
-(`embedded_content_hash == content_hash` 전량 일치, 실측 확인), HNSW 부분 인덱스
-(`ix_place_chunk_embedding_hnsw`, `WHERE deleted_at IS NULL`)도 이미 걸려 있다 —
-TTJ028은 이 인덱스를 새로 만들 필요 없이 **F-R3 필수(hard) 필터**(지역·반려동물·
-무장애·언어를 SQL `WHERE`로 배제)부터 짜면 된다. `PLACE_THEME.verified` 컬럼으로
-반려동물·무장애 충족 여부를 판정하는 것(R2 원칙, "미확인은 불충족")과 `region_id`·
-`lang` 필터는 `PLACE_CHUNK`에 이미 비정규화돼 있어 `place` 조인 없이 가능하다.
-`evidence.py`의 `build_evidence_package`는 여전히 `NotImplementedError` —
-TTJ028·029(검색)까지 끝나야 채울 수 있다(스코프 그대로 유지).
+TTJ027·**TTJ028 전부 완료로 TTJ029(하이브리드 검색, F-R4)부터 시작한다.**
+`app/rag/search.py::apply_hard_filters(db, request: EvidenceRequest) -> Select`가
+F-R3 필수(hard) 필터(지역·반려동물·무장애·언어)를 SQL `WHERE`(반려동물·무장애는
+`PLACE_THEME`에 대한 EXISTS 상관 서브쿼리)로 건 `PLACE_CHUNK` `Select`를 돌려준다
+— **실행하지 않고 `Select`만 반환**하므로, TTJ029는 이 위에 키워드(FTS)/벡터 순위
+조건을 이어 걸면 된다(`db.scalars(...)`로 새로 실행하지 말 것 — 이미 필터가 걸린
+`Select`를 받아 `.where()`/`.order_by()`로 확장하는 게 맞는 사용법). 단독 실행이
+필요하면 `filter_chunks(db, request) -> list[PlaceChunk]`(같은 필터를 실행까지
+한 편의 함수)를 대신 쓴다. `PLACE_CHUNK` 594청크(춘천·곡성) 전량이
+`embedding vector(768)`과 HNSW 부분 인덱스(`ix_place_chunk_embedding_hnsw`,
+`WHERE deleted_at IS NULL`)를 이미 갖고 있어 TTJ029는 인덱스를 새로 만들 필요
+없이 이 인덱스로 벡터 유사도 순위만 붙이면 된다. `EvidenceRequest.themes`/
+`categories`(선호 soft 조건)는 `apply_hard_filters`가 아직 안 건드린다 —
+F-R5(TTJ030) 가산점 몫으로 그대로 남아 있다. `evidence.py`의
+`build_evidence_package`는 여전히 `NotImplementedError` — TTJ029(검색)까지
+끝나야 채울 수 있다(스코프 그대로 유지).
 **병합 유의사항**: 이 브랜치는 `develop`에서 갈라져 P5(TTJ019~025, `feat/p5-normalization-
 percentile` 브랜치)와 독립적으로 작업했다 — 이 문서·`data-model.md`·`functional-
 spec.md`·`CLAUDE.md`의 TTJ026·TTJ027 관련 서술은 P5 브랜치 병합 시 함께 병합해야 한다
@@ -1106,8 +1112,43 @@ P5의 13번째(`notification`)를 순서대로 이어붙여야 함 — 어느 �
       둘 다 검증), 재실행 시 API 호출 0건(전량 스킵), 내용 1건 변경 후 UPDATE(행 수
       594 불변), 테마 청크 매칭 해제 시뮬레이션 후 소프트 삭제 + 재연결 시 revival
       전부 확인. 상세는 `functional-spec.md` F-R2, `data-model.md` PLACE_CHUNK절.
-- [ ] **TTJ028 · 메타데이터 필터 검색** — 필수 조건과 선호 조건을 구분.
+- [x] **TTJ028 · 메타데이터 필터 검색** — 필수 조건과 선호 조건을 구분.
       완료 기준: **필수 조건을 어긴 장소가 결과에 아예 없음** (SQL 조인 제약으로 보장)
+      **완료 2026-09-01.** `app/rag/search.py`(신규) — `apply_hard_filters(db,
+      EvidenceRequest) -> Select`(실행하지 않고 필터가 걸린 `Select`만 반환,
+      TTJ029가 이어 걸도록) + `filter_chunks(...)`(실행까지 하는 편의 함수, 검증용).
+      필수(hard) 필터 넷 전부 `PLACE_CHUNK`에 직접 건다 — 지역·언어는 청크 자체에
+      비정규화된 `region_id`·`lang` 컬럼으로 `place` 조인 없이, 반려동물·무장애는
+      `PLACE_THEME.verified=true`에 대한 **EXISTS 상관 서브쿼리**로(`PLACE_CHUNK`엔
+      검증 여부가 없어서 — 아래 판단 참고). 테마·관광 유형(선호 soft 조건)은 배제하지
+      않고 그대로 둔다(F-R5/TTJ030 가산점 몫).
+      **핵심 판단 — 필터는 청크 단위가 아니라 장소 단위다.** 같은 장소가 소개문
+      청크 1개 + 테마 청크 여러 개를 가질 수 있는데, 청크 자신의 `theme` 컬럼(테마
+      청크만 값이 있고 소개문 청크는 항상 NULL)으로 비교하면 소개문 청크를 절대
+      못 거른다 — `EXISTS(PLACE_THEME WHERE place_id = 이 청크의 place_id AND
+      theme = ... AND verified)`로 장소 단위 EXISTS를 걸어야 그 장소의 모든 청크가
+      함께 걸러진다. **실측으로 확인한 것**: ① `collect_chunks.py`가 테마 청크를
+      만들 때 `verified`로 거르지 않는다(`PlaceTheme.place_id == place.id`만 봄) —
+      즉 청크 존재 자체가 검증을 보장하지 않는다. ② 지금 이 DB는 `PLACE_THEME.
+      verified`가 전량 `true`(로컬 DB 전수 확인, `verified=false` 0건)라 이 필터가
+      "검증됐는지"와 "테마 태그가 있는지"를 사실상 구분 못 하지만, 조건은 그대로
+      둔다(TTJ038 추론 태깅이 `false` 행을 만들기 시작하면 그 즉시 걸러야 함).
+      ③ `lang` 필터는 `PLACE_CHUNK.lang`이 지금 전량 `"ko"`라 항상 자명하게 통과
+      (`DISTINCT lang` 실측 확인) — 지우지 않고 TTJ056(다국어) 대비 유지. ④ 지역
+      코드가 `REGION`에 없으면 예외 대신 빈 `Select`(`WHERE false()`)를 돌려준다 —
+      TTJ023이 목록 필터에서 404 대신 빈 배열을 택한 것과 같은 원칙("왜 0건인지"
+      판정은 TTJ031 몫으로 위임).
+      **실측 검증**(로컬 DB `tteuljido_pgdata`, 594청크 전량, `scripts/
+      hard_filter_smoke.py`): 지역 필터(춘천 477건 전량 춘천 소속, 존재하지 않는
+      코드 `99999`는 예외 없이 0건) · lang 분포 `{"ko"}` 1개뿐 · **반려동물 필터
+      통과 56건(22개 장소) 전부 검증된 태그 보유, 위반 0건** — 필터 없이는 나왔다가
+      빠진 314개 장소 중 실제 미검증 장소가 포함됨을 확인(필터가 실제로 뭔가를
+      배제했음을 증명, 우연히 0건이 아님) · **무장애도 동일 패턴**(238건/112개 장소,
+      위반 0건, 배제된 224개 중 미검증 장소 포함 확인) · 둘 다 요구(교집합) 34건/11개
+      장소 전부 두 조건 동시 충족. 생성된 SQL을 직접 출력해 EXISTS가 진짜 SQL
+      `WHERE`로 컴파일됨을 확인(애플리케이션 레벨 우회 아님).
+      한계: `evidence.py::build_evidence_package`는 여전히 `NotImplementedError` —
+      이번 세션은 필터 함수만 만들고 그 자체를 검증했다(지시된 스코프 그대로).
 - [ ] **TTJ029 · 하이브리드 검색** — 키워드 + 벡터 검색을 결합하고 중심·연관 점수 반영. `PLACE_CHUNK.embedding`에 HNSW 인덱스
 - [ ] **TTJ030 · 검색 결과 리랭킹** — 가중치는 설정값. 완료 기준: 순서 평가 로그 저장
 - [ ] **TTJ032 · 생성 장소 존재 검증** — AI가 답한 장소를 콘텐츠ID 또는 정규화 명칭으로 원본 DB와 대조.
