@@ -406,15 +406,48 @@ TTJ013의 완료 기준 "**병합 내역을 추적할 수 있다**"가 이 테�
 > 첫 실행(2026-08-19) 결과는 `merge` 2행 + `link` 606행이다.
 
 ### PLACE_CHUNK — RAG 청크
-TTJ026, TTJ027. 벡터는 pgvector 컬럼 or 외부 벡터DB에 `id`로 연결.
+TTJ026(완료, 2026-09-01) · TTJ027. 벡터는 pgvector 컬럼(결정 ② 확정, 외부 벡터DB 안 씀).
+
+**실제 구현은 이 절의 초안보다 컬럼이 늘었다** — `place_id` 외에 `content_id`·
+`region_id`·`category`(전부 `place`로부터 비정규화)와 `chunk_type`·`theme`·
+`chunk_index`(F-R1 원문엔 없던 축)를 더 둔다. 근거는 `app/rag/models.py::PlaceChunk`
+docstring: ① `content_id`/`region_id`/`category`는 `place_id` FK로 조인해도 얻을 수
+있지만, F-R3(TTJ028) 필수(hard) 필터가 정확히 `region_id`라 검색 경로마다 `place`
+조인을 강제하지 않기 위해 청크 자체에 뒀다. ② `chunk_type`(`overview`|`theme`)·
+`theme`·`chunk_index`가 없으면 "이 청크가 소개문인지 테마 설명인지"를 텍스트 내용을
+보고 추측해야 한다 — F-R1이 "소개문 + 테마 상세정보"를 한 문장으로 뭉뚱그려 적었지만
+실제로는 출처(A1 개요 vs A6~A16 테마)도 신선도(overview는 정적, 테마는 행마다
+`last_fetched_at`이 다르다)도 다른 콘텐츠다.
 
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
-| `id` / `place_id` | PK / FK | |
+| `id` | PK | |
+| `place_id` | FK, **NOT NULL** | `PLACE`↔`PLACE_HUB` 등과 달리 매칭 문제가 없다 — 청크 원문 자체가 `PLACE.content_id`로 호출한 결과이거나(overview), 이미 `place_id`가 채워진 `PLACE_THEME` 행에서만 만든다(theme) |
+| `content_id` | varchar(20) | `place.content_id` 비정규화 스냅샷 — 조인 없이 원본 복원 |
+| `region_id` | FK | `place.region_id` 비정규화 — F-R3 필수 필터 성능 |
+| `category` | varchar(8) | `place.category` 비정규화 |
+| `chunk_type` | varchar(10) | `overview`(A1 개요) \| `theme`(테마 상세정보) |
+| `theme` | varchar(10) null | `chunk_type == "theme"`일 때만. 무장애\|캠핑\|걷기\|웰니스\|반려동물 |
+| `chunk_index` | integer | 같은 (place, chunk_type, theme, source_api) 안의 순번(0부터) — 여러 청크로 쪼개진 원본의 순서 보존 |
 | `content` | text | 청크 본문 |
-| `embedding` | vector | pgvector 채택 시. 외부 DB면 이 컬럼 없이 id만 참조 |
-| `content_hash` | varchar | **증분 갱신 키** — 동일 해시면 재임베딩 안 함 (TTJ027) |
-| `lang` / `source_api` / `fetched_at` | | 검색 결과에서 원본 복원용 (TTJ026) |
+| `embedding` | vector | **차원 미지정**(`Vector()`, TTJ026은 컬럼만 만들고 채우지 않는다). 임베딩 모델 선택 시 TTJ027이 `ALTER COLUMN ... TYPE vector(N)` + HNSW 인덱스로 확정 |
+| `content_hash` | varchar(64) | sha256 hex. **증분 갱신 키** — 동일 해시면 재임베딩 안 함 (TTJ027) |
+| `lang` | varchar(5) | TTJ026 스코프는 **국문만**(`"ko"`) — A9·A10·A12 다국어는 TTJ056 몫으로 남김 |
+| `source_api` / `fetched_at` | | `ApiFetchLog.source_api`와 같은 표기(`"A1:detailCommon2"` 등). 검색 결과에서 원본 복원용 |
+
+유니크: `(place_id, chunk_type, theme, source_api, chunk_index)` → 재실행 시 upsert, 중복 없음.
+
+> **입력 소스 실측(2026-09-01, TTJ026).** `PLACE`(A1 `areaBasedList2`)엔 소개문이
+> 없다 — `collect_places.py`(TTJ009)는 목록 오퍼레이션만 부르고 `detailCommon2`는
+> `API_REGISTRY`에 등록만 돼 있었을 뿐 한 번도 호출된 적이 없었다(`API_FETCH_LOG`에
+> `A1:detailCommon2` 행 0건, 실측 확인). TTJ026이 이 오퍼레이션을 처음 호출해
+> `overview`를 받는다(장소당 1콜, 실측 춘천·곡성 435곳 전량이 A1 일일한도 1,000·
+> 정지선 800 안에 든다). 테마 상세정보는 **API를 다시 부르지 않고** DB의
+> `PLACE_THEME.detail`(`place_id`가 이미 채워진 행만)에서 만든다 — A6·A11은
+> 서술형 필드가 없어(주소·이미지URL·분류코드뿐) 최소 문장 하나로, A7·A8·A16은
+> 서술형 필드(`lineIntro`·`crsSummary`·`acmpyPsblCpam` 등)를 그대로 옮긴다.
+> 실행 결과(춘천·곡성 435곳): 소개문 청크 436건(432곳 1청크·4곳 2청크·3곳
+> `no_data`) + 테마 청크 158건 = 594청크, 크기 최소 24자·최대 796자(800 상한 안).
 
 ### METRIC_SNAPSHOT — 지표 수집값
 TTJ006~008, TTJ015. 원본과 파생을 한 테이블에 `metric_type`으로 구분.
@@ -739,6 +772,10 @@ TTJ064, TTJ065.
 - 규모: 장소 수천~수만 청크. HNSW 인덱스로 충분 — 외부 DB 도입 이득 없음
 - 배포 단위 1개 유지 (공모전 일정상 운영 부담 축소)
 - → `PLACE_CHUNK.embedding` **컬럼 유지**. 확장 `CREATE EXTENSION vector;` 필요
+  [2026-09-01 TTJ026이 실행 — `pgvector==0.3.6`은 진작 `requirements.txt`에 있었지만
+  확장 자체는 이 세션 전까지 미실행이었다(`SELECT extname FROM pg_extension`에 `vector`
+  없음, 실측 확인). 컬럼은 차원 미지정 `vector`로 만들었고, 차원 확정(TTJ027, 임베딩
+  모델 선택에 딸림)은 다음 세션이 `ALTER COLUMN`으로 처리한다]
 
 **③ COURSE_ITEM = 별도 테이블** (candidate.course JSONB 아님)
 

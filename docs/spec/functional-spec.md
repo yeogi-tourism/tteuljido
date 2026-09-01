@@ -802,10 +802,38 @@ to_proposal_smoke.py`): F-O2 카드 `theme == [card.theme]` 확인, F-O3 카드
 
 ## 3. RAG 파이프라인 (팀원1 구축 / 팀원2 소비)
 
-### F-R1. 청킹 (TTJ026)
+### F-R1. 청킹 (TTJ026, **완료 2026-09-01**)
 - 단위: 장소 1건의 소개문 + 테마 상세를 **의미 단락 기준** 분할, 목표 300~600자, 최대 800자
 - 짧은 소개문(<300자)은 분할 없이 1청크
 - 각 청크에 `content_id`, `region_id`, `category`, `lang`, `source_api`, `fetched_at` 메타 부착 → 검색 결과에서 원본 복원 가능(완료 조건)
+
+**구현 정정 (TTJ026).** 원문이 전제하지 않은 것 셋을 실측으로 정했다:
+
+1. **입력 소스가 원문에 없었다.** "장소 1건의 소개문"이 정확히 어느 데이터인지가
+   미정이었는데, `PLACE`(A1 `areaBasedList2`)엔 소개문이 없다(TTJ009가 목록
+   오퍼레이션만 불렀고, `detailCommon2`는 `API_REGISTRY`에 등록만 돼 있었을 뿐 실제
+   호출된 적이 없었다 — `API_FETCH_LOG` 실측으로 확인). 이 세션이 `detailCommon2`를
+   처음 호출해 `overview` 필드를 받는 것으로 확정했다(장소당 1콜, A1 일일한도 안에
+   충분히 든다). "테마 상세"는 `PLACE_THEME.detail`을 재사용한다(새 API 호출 없음) —
+   단 A6·A11은 이 필드가 주소·이미지URL·분류코드뿐이라 서술형 텍스트가 없다(실측),
+   그래서 이 둘은 "이 장소는 '{테마}' 테마로 소개된 장소다" 같은 최소 사실 문장 하나로
+   그친다. A7·A8·A16은 서술형 필드(`lineIntro`·`crsSummary`·`acmpyPsblCpam` 등)를
+   그대로 옮긴다. 상세 근거표는 `app/rag/chunking.py` 모듈 docstring.
+2. **"의미 단락 기준 분할"의 알고리즘이 원문에 없었다.** `app/rag/chunking.py::
+   chunk_text()`(순수 함수)가 구현했다 — 문단(`\n\n`) 우선 분할, 문단이 하나뿐이고
+   800자 이하면 **강제로 300~600에 맞추지 않고 그대로 1청크**(실측 표본 16건 중
+   대부분이 이 경우 — 억지로 자르면 문장 중간이 끊긴다), 문단이 여럿이면 목표
+   크기까지 병합, 800자를 넘는 단위만 문장 경계로 추가 분할.
+3. **lang 스코프가 원문에 없었다.** 이번 세션은 **국문만**(`lang="ko"`, A1 국문
+   관광정보 + 국문 테마 API 5종) — A9·A10·A12(사진·다국어)는 범위 밖으로 명시적으로
+   남겼다(TTJ056이 다국어 매칭을 다룰 때 같이 검토).
+
+**실측(춘천·곡성 435곳, `python -m app.rag.collect_chunks`)**: 소개문 청크 436건
+(432곳 1청크 · 4곳 2청크 · 3곳 `no_data`) + 테마 청크 158건 = 594청크. 전부
+`content_id`로 원본 `PLACE` 역추적 가능(완료 조건 충족, 실측 확인). 크기분포 최소
+24자 · 최대 796자(800 상한 안쪽) · 중앙값 250자. 재실행 2회로 idempotent(중복 생성
+0건) 확인 — overview는 이미 청크가 있으면 API 재호출 없이 건너뛴다(정적 콘텐츠라
+매일 재수집할 이유가 없다는 판단, `collect_chunks.py` 설계 결정 2).
 
 ### F-R2. 임베딩 증분 갱신 (TTJ027)
 - `content_hash = sha256(content)` 저장
@@ -1110,7 +1138,7 @@ confirmed 전이 허용 조건:
 | `THEME_CANDIDATE_LIMIT` | `3` | F-O2 (2026-08-27 TTJ020 구현 — 원문 "상위 3개"를 설정값으로 뺌) |
 | `THEME_EVIDENCE_LIMIT` | `15` | F-O2 (TTJ020 — LLM 프롬프트에 넣을 테마당 근거 장소 상한. `EVIDENCE_TOKEN_BUDGET`과 같은 취지) |
 | `DISPERSION_CANDIDATES_PER_HUB` | `5` | F-O3 (2026-08-27 TTJ021 신설 — 중심 관광지 1곳당 노출할 분산 후보 상한, 화면 노출용이라 `THEME_EVIDENCE_LIMIT`보다 작게 잡음) |
-| `CHUNK_SIZE_TARGET` / `MAX` | `300~600` / `800`자 | F-R1 |
+| `CHUNK_TARGET_MIN_CHARS` / `_MAX_CHARS` / `CHUNK_HARD_MAX_CHARS` | `300` / `600` / `800`자 | F-R1 (2026-09-01 TTJ026 구현 — `config.py`엔 이 3개 키로 노출하되, `app/rag/chunking.py`는 순수 함수 원칙상 이 설정을 import하지 않고 같은 기본값을 함수 인자 기본값으로 갖는다. 원문 표기 `CHUNK_SIZE_TARGET`/`MAX`에서 실제 구현 키 이름으로 정정) |
 | `RRF_K` | `60` | F-R4 |
 | `RERANK_WEIGHTS` | `0.40 / 0.25 / 0.20 / 0.15` | F-R5 |
 | `EVIDENCE_TOKEN_BUDGET` | `8000` | F-R6 |

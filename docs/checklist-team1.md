@@ -61,8 +61,8 @@
 | 영역 | 상태 |
 |---|---|
 | 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
-| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5는 팀원1 몫 전부 완료(TTJ017~025 전부, TTJ024는 팀원1 몫만 — 아래).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics`·`places`·`jobs`·`trends`·**`opportunities`** 동작. `shared/llm/`도 완료(아래 LLM 행) — TTJ020이 첫 실사용(`generate()` 호출 실측 확인), TTJ021은 LLM 미사용(순수 규칙 기반), TTJ022는 `reason`에 LLM 텍스트를 아예 인용하지 않음(카드 생성 자체는 LLM 실패와 무관하게 동작, 실측 확인). 도메인 라우터는 `auth`·`org`·`regions`·`trends`·**`opportunities`**(2026-08-29 `GET /api/opportunities` + `POST /{id}/read`(TTJ025), **2026-09-01 `POST /{id}/to-proposal`(TTJ024) 추가로 `opportunities` 엔드포인트 3개 전부 등록 완료**) 등록됨 — `proposals`·`documents`는 아직 빈 파일(TTJ024도 `POST /api/proposals`가 `sourceCardId`를 받는 쪽은 팀원2 몫으로 남아 있음). `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`(TTJ022)·**`NOTIFICATION`**(TTJ025) 테이블 — DB 테이블 총 19개(아래 DB 행, TTJ024는 새 테이블 없음) |
-| DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **13개** 적용됨. 테이블 19개 — `organization`·`app_user`·`app_session`·`login_attempt`·`region`·`region_alias`·`region_legacy_code`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·`place_match_log`·`job_run`·`opportunity_card`·`opportunity_place`·**`notification`**. [2026-08-28 TTJ022가 12번째 마이그레이션 추가 — `opportunity_card`/`opportunity_place` 신규 테이블 2개, `data-model.md` 정본보다 컬럼 확장(`pitch`/`pitch_status`/`place_name`/`source_api`/`rank`, 근거는 그 문서 해당 절). **2026-08-29 TTJ025가 13번째 마이그레이션 추가** — `notification`, 여기도 정본(4컬럼)보다 컬럼 확장(`reason`/`score`/`score_delta`/`dedup_key` — 근거는 `data-model.md` NOTIFICATION 절)] |
+| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5는 팀원1 몫 전부 완료(TTJ017~025 전부, TTJ024는 팀원1 몫만), P6 진행 중(TTJ026 완료).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`rag/chunking`·`regions`·`metrics`·`places`·`jobs`·`trends`·**`opportunities`** 동작. `shared/llm/`도 완료(아래 LLM 행) — TTJ020이 첫 실사용(`generate()` 호출 실측 확인), TTJ021은 LLM 미사용(순수 규칙 기반), TTJ022는 `reason`에 LLM 텍스트를 아예 인용하지 않음(카드 생성 자체는 LLM 실패와 무관하게 동작, 실측 확인). 도메인 라우터는 `auth`·`org`·`regions`·`trends`·**`opportunities`**(`GET /api/opportunities`+`POST /{id}/read`(TTJ025)+`POST /{id}/to-proposal`(TTJ024), 엔드포인트 3개 전부 등록 완료) 등록됨 — `proposals`·`documents`는 아직 빈 파일(TTJ024도 `POST /api/proposals`가 `sourceCardId`를 받는 쪽은 팀원2 몫으로 남아 있음). `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`(TTJ022)·`NOTIFICATION`(TTJ025)·**`PLACE_CHUNK`**(TTJ026, 이번 브랜치 rebase로 develop에 합류) 테이블 — DB 테이블 총 20개(아래 DB 행) |
+| DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **14개** 적용됨(이 브랜치, P5 머지분+P6분 합산). 테이블 20개 — `organization`·`app_user`·`app_session`·`login_attempt`·`region`·`region_alias`·`region_legacy_code`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·`place_match_log`·`job_run`·`opportunity_card`·`opportunity_place`·`notification`·**`place_chunk`**. [2026-08-28 TTJ022가 12번째(`opportunity_card`/`opportunity_place`, 컬럼 확장은 그 항목 참고). 2026-08-29 TTJ025가 13번째(`notification`). **2026-09-01 TTJ026이 14번째**(`place_chunk`, `CREATE EXTENSION vector` 이번에 처음 활성화) — 이 브랜치(`feat/p6-ttj026-chunking`)를 P5 머지 후 `develop`(PR #23) 위로 rebase하면서 마이그레이션 체인을 job_run→opportunity_card→notification→place_chunk 순으로 다시 이어붙였다. TTJ027(임베딩)의 `place_chunk.embedding` 차원 확정 마이그레이션은 이 rebase 이후 별도로 재적용 필요 — 아래 TTJ027 항목 참고] |
 | REGION | **269개 시군구 실시간 시드 완료** (2026-08-18, `ldongCode2` API). 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 걸 이때 발견 — 곡성 데모 코드 `46720`→`12720`. **별칭에 시도 17종 약칭 추가**(2026-08-19, A8이 약칭만 쓰기 때문 — TTJ010). **옛 코드 대응표(`region_legacy_code`) 27건 시드 완료**(2026-08-24, TTJ014 — `app/regions/seed_legacy_codes.py`) |
 | 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집: 16종 전량 완료(TTJ006~011, 2026-08-19).** **2026-08-24부터 `app.jobs.collect`로 스케줄 실행**(아래 TTJ016 행) |
 | 전처리·스케줄링 (P4) | **TTJ013·TTJ015·TTJ014·TTJ016 전부 완료 — P4 종료.** TTJ013(2026-08-19): `PLACE` 중복 2쌍 병합 + 미매칭 FK 606건 신규 연결. TTJ015(2026-08-20): 파생지표 5종 계산·저장. **TTJ014(2026-08-24)**: 결측 3유형 처리 — `visitor_change_rate` `no_data` 35→**8**. **TTJ016(2026-08-24)**: `app/jobs/{models,collect}.py` — 6개 수집기 + `derive_metrics`를 갱신 주기별(일간/주간/월간)로 묶는 진입점 `python -m app.jobs.collect` 완성, `JOB_RUN` 테이블로 job 단위 성공/실패·마지막 성공 시각 기록. 실제 배치 대상 지역으로 전량 실행 검증(7개 job 전부 success, 약 52초) + 주기 게이팅 재실행 검증. 착수 전 `derive_theme_fit` 중복 누적 버그(706행) 선결 완료. 상세는 아래 TTJ016 체크박스, `docs/spec/functional-spec.md` F-D5 |
@@ -1049,8 +1049,29 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
 
 > **RAG란** — AI에게 답을 지어내게 하는 대신, 우리 DB에서 실제 관광지 정보를 먼저 검색해 그것만 근거로 주는 방식이다. 이 서비스가 "AI가 지어낸 장소"를 막는 핵심 장치다.
 
-- [ ] **TTJ026 · 관광정보 청킹** — `PLACE_CHUNK`. 조각마다 콘텐츠ID·지역·유형·언어·출처·조회일 기록. 완료 기준: 원본 복원 가능
+**다음 세션이 바로 이어갈 것 (P6, 이 브랜치 `feat/p6-ttj026-chunking` 기준)**: TTJ026
+완료로 **TTJ027(벡터 임베딩)부터 시작할 수 있다.** `PLACE_CHUNK`에 594청크(소개문 436 ·
+테마 158, 춘천·곡성)가 이미 있고 `content_hash`도 전부 채워져 있다 — TTJ027이 새로
+판단할 건 임베딩 모델 선택(그에 따른 벡터 차원)과 `ALTER COLUMN embedding TYPE
+vector(N)` + HNSW 인덱스 마이그레이션, 그리고 "바뀐 것만 다시 계산"을 위한
+`content_hash` 비교 로직이다. `evidence.py`의 `build_evidence_package`는 여전히
+`NotImplementedError` — TTJ028·029(검색)까지 끝나야 채울 수 있다(스코프 그대로 유지).
+**병합 유의사항**: 이 브랜치는 `develop`에서 갈라져 P5(TTJ019~025, `feat/p5-normalization-
+percentile` 브랜치)와 독립적으로 작업했다 — 이 문서·`data-model.md`·`functional-
+spec.md`·`CLAUDE.md`의 TTJ026 관련 서술은 P5 브랜치 병합 시 함께 병합해야 한다(마이그레이션
+체인은 이 브랜치의 12번째(`place_chunk`)와 P5의 13번째(`notification`)를 순서대로
+이어붙여야 함 — 어느 쪽이 먼저 병합되든 나중 브랜치의 `down_revision`을 다시 잡아야 한다).
+
+- [x] **TTJ026 · 관광정보 청킹** — `PLACE_CHUNK`. 조각마다 콘텐츠ID·지역·유형·언어·출처·조회일 기록. 완료 기준: 원본 복원 가능
+      **완료 2026-09-01** (브랜치 `feat/p6-ttj026-chunking`, `develop` 기준 — P5(TTJ019~025)는 이 브랜치엔 아직 없다, 별도 브랜치에서 병행 진행 중).
+      `app/rag/{chunking,models,collect_chunks}.py` 신규. `chunking.py`는 DB를 모르는 순수 함수만(`chunk_text`·`build_overview_chunks`·`build_theme_detail_text`·`build_theme_chunks`), `collect_chunks.py`가 배치 진입점(`python -m app.rag.collect_chunks`).
+      마이그레이션 12번째(`20260901_0200_place_chunk_table.py`, 테이블 16→17개) — `CREATE EXTENSION vector` 이번에 처음 활성화(`pgvector==0.3.6`은 진작부터 있었으나 확장 자체는 미실행 상태였다, 실측 확인).
+      **입력 소스 실측 판단**: `PLACE`엔 소개문이 없다(`collect_places.py`는 `areaBasedList2`만 부르고 `detailCommon2`는 `API_REGISTRY`에 등록만 돼 있었을 뿐 한 번도 호출된 적이 없었다) — 이 세션이 A1 `detailCommon2`를 처음 호출해 `overview`를 받았다. 테마 상세정보는 `PLACE_THEME.detail`을 재사용(API 재호출 없음), 서술형 필드가 있는 A7·A8·A16과 구조화 코드뿐인 A6·A11을 구분해서 다뤘다(상세 근거는 `chunking.py` 모듈 docstring).
+      **lang 스코프**: 국문(A1 국문 관광정보 + 국문 테마 API 5종)만. A9·A10·A12(다국어)는 이번 세션 범위 밖으로 명시적으로 남겼다(TTJ056 몫).
+      실측 검증(로컬 DB, 춘천·곡성 435곳 전량, `python -m app.rag.collect_chunks`): 소개문 청크 436건(432곳 1청크 · 4곳 2청크 · 3곳 `no_data`) + 테마 청크 158건 = 594청크, 전부 `content_id`로 원본 `PLACE` 역추적 확인(완료 기준), 크기분포 최소 24자·최대 796자(800 상한 안), 재실행 2회 idempotent 확인(중복 생성 0건).
+      DB/Alembic 불일치 발견·수정: 이 브랜치로 전환되기 전 로컬 DB 볼륨이 `feat/p5-normalization-percentile`의 마이그레이션(13개, `notification` 테이블까지)으로 이미 진행돼 있어 `alembic_version`이 이 브랜치의 마이그레이션 파일에 없는 리비전을 가리키고 있었다 — `UPDATE alembic_version SET version_num='385cac0a66d3'`로 이 브랜치의 head(TTJ016 `job_run`)까지만 되돌려 수정(데이터는 손대지 않음, opportunity_card 등 이 브랜치가 모르는 테이블은 그대로 남아 있으나 무해함). 여러 브랜치가 같은 로컬 DB 볼륨을 공유할 때 재발할 수 있는 상황이라 여기 남긴다.
 - [ ] **TTJ027 · 벡터 임베딩 생성** — pgvector 사용, **바뀐 것만 다시 계산**. 완료 기준: 같은 내용의 중복 벡터 없음
+      **착수 조건 갖춰짐(TTJ026 완료).** `PLACE_CHUNK.embedding`은 컬럼만 있고(차원 미지정 `vector`) 비어 있다 — 임베딩 모델 선택(차원 수 확정) → `ALTER COLUMN embedding TYPE vector(N)` + HNSW 인덱스 생성이 이 세션의 첫 마이그레이션 몫. `content_hash`(sha256)는 이미 전 청크에 채워져 있으니 "바뀐 것만 다시 계산"은 이 값 비교로 시작하면 된다.
 - [ ] **TTJ028 · 메타데이터 필터 검색** — 필수 조건과 선호 조건을 구분.
       완료 기준: **필수 조건을 어긴 장소가 결과에 아예 없음** (SQL 조인 제약으로 보장)
 - [ ] **TTJ029 · 하이브리드 검색** — 키워드 + 벡터 검색을 결합하고 중심·연관 점수 반영. `PLACE_CHUNK.embedding`에 HNSW 인덱스
@@ -1107,7 +1128,7 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
 | P3 공공API 수집 | 6 | **6** | TTJ006~011 |
 | P4 전처리 | 4 | **1** | TTJ013~016 |
 | P5 선제형 기획 | 8 | **7** | TTJ017~023, 025 |
-| P6 RAG 검색 | 7 | 0 | TTJ026~030, 032, 033 |
+| P6 RAG 검색 | 7 | **1** | TTJ026~030, 032, 033 |
 | P7 매칭·품질 | 3 | 0 | TTJ055, 056, 061 |
 | P8 공동 작업 | 7 | 1 (팀원1 몫만, TTJ024) | 합의 선행 |
 | P9 프론트 연동 | 3 | 0 | 백엔드 이후 |

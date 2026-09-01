@@ -181,6 +181,16 @@ class Settings(BaseSettings):
     JOB_RETRY_MAX: int = 2
     JOB_RETRY_BACKOFF_SEC: float = 30.0
 
+    # ---- RAG 청킹 (TTJ026, F-R1) ----
+    # `functional-spec.md` 9장에 이미 "300~600 / 800자"로 문서화돼 있었다 — 이 세션에서
+    # 처음 코드값으로 옮긴다. `app/rag/chunking.py`는 이 설정을 import하지 않는다
+    # (derive.py·scoring.py와 같은 원칙 — 순수 함수는 설정도 몰라야 단위 테스트가 쉽다)
+    # 대신 같은 기본값을 함수 시그니처 기본 인자로 갖고, 배치(`collect_chunks.py`)가
+    # 필요하면 이 설정값을 그 인자로 넘긴다.
+    CHUNK_TARGET_MIN_CHARS: int = 300
+    CHUNK_TARGET_MAX_CHARS: int = 600
+    CHUNK_HARD_MAX_CHARS: int = 800
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
