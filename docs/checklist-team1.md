@@ -5,7 +5,7 @@
 > 담당 구분의 근거는 `requirements.md` 1장 각 항목의 "담당" 표기다.
 >
 > 짝 문서: `checklist-team2.md` · 문서 전체 안내: `README.md`
-> 최종 갱신: 2026-08-28
+> 최종 갱신: 2026-09-01
 
 ---
 
@@ -61,25 +61,35 @@
 | 영역 | 상태 |
 |---|---|
 | 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
-| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5 거의 완료(TTJ017~023·025 완료, TTJ024만 남음).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics`·`places`·`jobs`·`trends`·**`opportunities`** 동작. `shared/llm/`도 완료(아래 LLM 행) — TTJ020이 첫 실사용(`generate()` 호출 실측 확인), TTJ021은 LLM 미사용(순수 규칙 기반), TTJ022는 `reason`에 LLM 텍스트를 아예 인용하지 않음(카드 생성 자체는 LLM 실패와 무관하게 동작, 실측 확인). 도메인 라우터는 `auth`·`org`·`regions`·`trends`·**`opportunities`**(2026-08-29, `GET /api/opportunities` + `POST /{id}/read`(TTJ025) — `POST /{id}/to-proposal`(TTJ024)만 없음) 등록됨 — `proposals`·`documents`는 아직 빈 파일. `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`(TTJ022)·**`NOTIFICATION`**(TTJ025) 테이블 — DB 테이블 총 19개(아래 DB 행) |
+| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5는 팀원1 몫 전부 완료(TTJ017~025 전부, TTJ024는 팀원1 몫만 — 아래).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`regions`·`metrics`·`places`·`jobs`·`trends`·**`opportunities`** 동작. `shared/llm/`도 완료(아래 LLM 행) — TTJ020이 첫 실사용(`generate()` 호출 실측 확인), TTJ021은 LLM 미사용(순수 규칙 기반), TTJ022는 `reason`에 LLM 텍스트를 아예 인용하지 않음(카드 생성 자체는 LLM 실패와 무관하게 동작, 실측 확인). 도메인 라우터는 `auth`·`org`·`regions`·`trends`·**`opportunities`**(2026-08-29 `GET /api/opportunities` + `POST /{id}/read`(TTJ025), **2026-09-01 `POST /{id}/to-proposal`(TTJ024) 추가로 `opportunities` 엔드포인트 3개 전부 등록 완료**) 등록됨 — `proposals`·`documents`는 아직 빈 파일(TTJ024도 `POST /api/proposals`가 `sourceCardId`를 받는 쪽은 팀원2 몫으로 남아 있음). `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`(TTJ022)·**`NOTIFICATION`**(TTJ025) 테이블 — DB 테이블 총 19개(아래 DB 행, TTJ024는 새 테이블 없음) |
 | DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **13개** 적용됨. 테이블 19개 — `organization`·`app_user`·`app_session`·`login_attempt`·`region`·`region_alias`·`region_legacy_code`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·`place_match_log`·`job_run`·`opportunity_card`·`opportunity_place`·**`notification`**. [2026-08-28 TTJ022가 12번째 마이그레이션 추가 — `opportunity_card`/`opportunity_place` 신규 테이블 2개, `data-model.md` 정본보다 컬럼 확장(`pitch`/`pitch_status`/`place_name`/`source_api`/`rank`, 근거는 그 문서 해당 절). **2026-08-29 TTJ025가 13번째 마이그레이션 추가** — `notification`, 여기도 정본(4컬럼)보다 컬럼 확장(`reason`/`score`/`score_delta`/`dedup_key` — 근거는 `data-model.md` NOTIFICATION 절)] |
 | REGION | **269개 시군구 실시간 시드 완료** (2026-08-18, `ldongCode2` API). 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 걸 이때 발견 — 곡성 데모 코드 `46720`→`12720`. **별칭에 시도 17종 약칭 추가**(2026-08-19, A8이 약칭만 쓰기 때문 — TTJ010). **옛 코드 대응표(`region_legacy_code`) 27건 시드 완료**(2026-08-24, TTJ014 — `app/regions/seed_legacy_codes.py`) |
 | 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집: 16종 전량 완료(TTJ006~011, 2026-08-19).** **2026-08-24부터 `app.jobs.collect`로 스케줄 실행**(아래 TTJ016 행) |
 | 전처리·스케줄링 (P4) | **TTJ013·TTJ015·TTJ014·TTJ016 전부 완료 — P4 종료.** TTJ013(2026-08-19): `PLACE` 중복 2쌍 병합 + 미매칭 FK 606건 신규 연결. TTJ015(2026-08-20): 파생지표 5종 계산·저장. **TTJ014(2026-08-24)**: 결측 3유형 처리 — `visitor_change_rate` `no_data` 35→**8**. **TTJ016(2026-08-24)**: `app/jobs/{models,collect}.py` — 6개 수집기 + `derive_metrics`를 갱신 주기별(일간/주간/월간)로 묶는 진입점 `python -m app.jobs.collect` 완성, `JOB_RUN` 테이블로 job 단위 성공/실패·마지막 성공 시각 기록. 실제 배치 대상 지역으로 전량 실행 검증(7개 job 전부 success, 약 52초) + 주기 게이팅 재실행 검증. 착수 전 `derive_theme_fit` 중복 누적 버그(706행) 선결 완료. 상세는 아래 TTJ016 체크박스, `docs/spec/functional-spec.md` F-D5 |
 | LLM | **Google Gemini 확정, 완료** (2026-08-18). `shared/llm/`(base·factory·mock·gemini provider) + 실키 스모크 테스트 성공. `LLM_PROVIDER=mock`이 기본값이라 팀원2는 키 없이도 개발 가능 |
-| P5 (선제형 기획 API) | **TTJ017·TTJ018·정규화 방식 결정·TTJ019·TTJ020·TTJ021·TTJ022·TTJ023·TTJ025 완료(2026-08-27~29), TTJ024만 남음(팀원2 공동).** `app/trends/{router,service,schema}.py` — `GET /api/trends?regionCode=`·`GET /api/trends/compare?regionCodes=`. **`app/opportunities/{models,scoring,service,themes,distribution,cards,router,schema}.py`**(TTJ019~023) — F-O1 점수 산출 + F-O2 테마 후보 추론 + F-O3 방문 분산 기회 + F-O4 카드 생성(`OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE` 실제 테이블, `generate_cards()`가 upsert) + **`GET /api/opportunities?regionCode=&theme=&format=&minScore=&unreadOnly=&sortBy=`**(TTJ023, 읽기 전용 — 재계산 없음). 정규화는 F-O1~O3 셋 다(`derive.py` 저장값·`trends` 비교화면·`opportunities` 점수) 같은 `derive.percentile_rank()` 하나로 통일 — 단 F-O3는 절대값 임계치(`CONCENTRATION_RISK_THRESHOLD=1.3`)라 정규화 자체가 필요 없다. `app/metrics/service.py::latest_snapshot()`·`national_values()`(2026-08-27, `trends/service.py`에서 이동)를 `trends`·`opportunities`가 공용으로 씀. 실제 DB(로컬 `tteuljido_pgdata` 볼륨)로 실측 검증 완료 — TTJ019는 269개 지역 전량 재현성·경계값·분포까지 확인(`scripts/opportunity_score_smoke.py`), TTJ020은 춘천·곡성 대상 완료 기준·게이팅·재현성 확인(`scripts/theme_candidate_smoke.py`, mock LLM로 근거 필터링까지 검증, 실키(Gemini)도 최소 1건 완전 성공(그라운딩까지 확인) — 나머지는 max_tokens 1건·429 다수·401 1건, 원인은 아래 참고), TTJ021은 춘천·곡성 대상 재현성·게이팅·완료기준(중심·연관 관계 표시) 확인(`scripts/dispersion_opportunity_smoke.py`), TTJ022는 F-O1 게이트(춘천 카드 4장·곡성 카드 0장)·완료기준(reason 근거범위 자동대조)·재현성·재알림 판정·스테일 삭제·실키 LLM 전량 실패 시에도 카드 생성 유지를 전부 실측 확인(`scripts/opportunity_card_smoke.py`), **TTJ023은 "지역코드 없으면 404"(trends 원칙)를 그대로 가져오지 않고 목록 필터로 재해석해 게이트 미달·존재하지 않는 지역코드 둘 다 빈 배열임을 `FastAPI TestClient`로 확인**. 상세는 아래 TTJ017~023 체크박스와 "정규화 방식 확정" 절 |
+| P5 (선제형 기획 API) | **TTJ017·TTJ018·정규화 방식 결정·TTJ019·TTJ020·TTJ021·TTJ022·TTJ023·TTJ025 완료(2026-08-27~29), TTJ024 팀원1 몫 완료(2026-09-01, `POST /{id}/to-proposal` — 카드→`conditions` 변환. `POST /api/proposals`의 `sourceCardId` 수신은 팀원2 몫으로 남음).** `app/trends/{router,service,schema}.py` — `GET /api/trends?regionCode=`·`GET /api/trends/compare?regionCodes=`. **`app/opportunities/{models,scoring,service,themes,distribution,cards,router,schema}.py`**(TTJ019~023) — F-O1 점수 산출 + F-O2 테마 후보 추론 + F-O3 방문 분산 기회 + F-O4 카드 생성(`OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE` 실제 테이블, `generate_cards()`가 upsert) + **`GET /api/opportunities?regionCode=&theme=&format=&minScore=&unreadOnly=&sortBy=`**(TTJ023, 읽기 전용 — 재계산 없음). 정규화는 F-O1~O3 셋 다(`derive.py` 저장값·`trends` 비교화면·`opportunities` 점수) 같은 `derive.percentile_rank()` 하나로 통일 — 단 F-O3는 절대값 임계치(`CONCENTRATION_RISK_THRESHOLD=1.3`)라 정규화 자체가 필요 없다. `app/metrics/service.py::latest_snapshot()`·`national_values()`(2026-08-27, `trends/service.py`에서 이동)를 `trends`·`opportunities`가 공용으로 씀. 실제 DB(로컬 `tteuljido_pgdata` 볼륨)로 실측 검증 완료 — TTJ019는 269개 지역 전량 재현성·경계값·분포까지 확인(`scripts/opportunity_score_smoke.py`), TTJ020은 춘천·곡성 대상 완료 기준·게이팅·재현성 확인(`scripts/theme_candidate_smoke.py`, mock LLM로 근거 필터링까지 검증, 실키(Gemini)도 최소 1건 완전 성공(그라운딩까지 확인) — 나머지는 max_tokens 1건·429 다수·401 1건, 원인은 아래 참고), TTJ021은 춘천·곡성 대상 재현성·게이팅·완료기준(중심·연관 관계 표시) 확인(`scripts/dispersion_opportunity_smoke.py`), TTJ022는 F-O1 게이트(춘천 카드 4장·곡성 카드 0장)·완료기준(reason 근거범위 자동대조)·재현성·재알림 판정·스테일 삭제·실키 LLM 전량 실패 시에도 카드 생성 유지를 전부 실측 확인(`scripts/opportunity_card_smoke.py`), **TTJ023은 "지역코드 없으면 404"(trends 원칙)를 그대로 가져오지 않고 목록 필터로 재해석해 게이트 미달·존재하지 않는 지역코드 둘 다 빈 배열임을 `FastAPI TestClient`로 확인**. 상세는 아래 TTJ017~023 체크박스와 "정규화 방식 확정" 절 |
 
 담당 항목 수: **팀원1 단독 31개** · 두 사람 공동 7개(TTJ001, 024, 031, 047, 058, 064, 066) · 팀원2 단독 29개.
 
-**다음 세션이 바로 이어갈 것**: **TTJ017~023·025 전부 완료(2026-08-27~29) — P5는
-TTJ024(아이디어로 상품 만들기, `POST /api/opportunities/{id}/to-proposal`)만 남았다.**
+**다음 세션이 바로 이어갈 것**: **P5는 팀원1 몫이 전부 끝났다.** TTJ017~025 전부
+완료(2026-08-27~2026-09-01) — TTJ024(아이디어로 상품 만들기)도 **팀원1 몫
+(`POST /api/opportunities/{id}/to-proposal`, 카드 → `conditions` 사전 채움 변환)이
+2026-09-01에 완료됐다.** `app/opportunities/{router,service,schema}.py`가 응답에
+`sourceCardId`(카드 id, `conditions`와 별도 필드)·`conditions`(2장 스키마와 동일
+shape — `theme`은 F-O2 카드만 `[card.theme]`, `period`/`target`은 항상 `null`+
+`unresolvedFields`, `mustInclude`/`mustExclude`는 항상 `[]`, 근거는 `sourceCardId`로만
+유지)·`sourceCard`(화면 배너용 참고정보)를 담는다 — 판단 근거 전문은
+`functional-spec.md` F-O4 "TTJ024 구현" 절.
+
+**남은 건 팀원2 몫뿐이다** — `POST /api/proposals`(`app/proposals/router.py`, 여전히
+빈 파일)가 이 응답의 `sourceCardId`를 요청 바디 어느 자리로 받아 `PROPOSAL.
+source_card_id`(FK, `data-model.md`)에 채울지 결정하는 것. 팀원1은 임의로
+`app/proposals/`에 손대지 않았다 — `api-contract.md`·`functional-spec.md`에 "팀원2
+확인 필요"로 명시해 뒀다.
+
 TTJ025(2026-08-29)가 `NOTIFICATION` 테이블·알림 적재(`generate_cards()`와 같은
 트랜잭션)·`POST /api/opportunities/{id}/read`를 완성했다 — 상세는
-`functional-spec.md` F-O4 "TTJ025 구현" 절과 TTJ025 체크박스. TTJ024를 시작하기 전에
-알아 둘 것: 이건 **팀원2와 공동 작업**(담당 항목 표 참고) — 팀원1이 기회 카드 근거를
-`conditions` 스키마로 변환해 넘기고, 팀원2가 `POST /api/proposals`가 받는 사전 채움
-값으로 받는다. `api-contract.md`에 이미 응답 shape(2장 `conditions` 스키마와 동일)이
-못박혀 있다. TTJ019(2026-08-27)가 F-O1 점수 산출 로직
+`functional-spec.md` F-O4 "TTJ025 구현" 절과 TTJ025 체크박스. TTJ019(2026-08-27)가 F-O1 점수 산출 로직
 (`app/opportunities/scoring.py`·`service.py`)을 완성하고 전국 269개 지역 실측까지 마쳤다
 — **248곳이 점수 `ok`(74곳이 임계치 60 이상), 21곳 `no_data`**, `concentration_risk`는
 269곳 전부에서 제외됨(전국 표본 1곳, TTJ018이 예고한 그대로 재현). TTJ020(같은 세션
@@ -1060,8 +1070,11 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
 
 - [ ] **TTJ031 · LLM 컨텍스트 구성** — `rag/evidence.py`. **두 사람의 계약 지점. 시그니처를 먼저 합의하고 착수**
 - [ ] **TTJ001 · 메인 대시보드 조회** — 프론트는 완료, 백엔드 연결 대기
-- [ ] **TTJ024 · 아이디어로 상품 만들기** — `POST /api/opportunities/{id}/to-proposal`. 내가 근거를 넘기고 팀원2가 받는다.
+- [x] **TTJ024 · 아이디어로 상품 만들기** — `POST /api/opportunities/{id}/to-proposal`. 내가 근거를 넘기고 팀원2가 받는다.
       완료 기준: 선제형에서 찾은 근거가 최종 상품까지 유지됨
+      **팀원1 몫 완료 2026-09-01** (`app/opportunities/{router,service,schema}.py`) — `app/proposals/`(팀원2 몫,
+      `POST /api/proposals`가 `sourceCardId`를 어떻게 받을지)는 여전히 미착수, 체크는 팀원1 범위 완료 기준으로
+      처리했다. 상세는 `functional-spec.md` F-O4 "TTJ024 구현" 절 · `api-contract.md` 해당 절.
 - [ ] **TTJ047 · 테마 조건 재검증** — 검증 로직은 내 `PLACE_THEME`, 호출 시점은 팀원2의 코스 편집 화면
 - [ ] **TTJ058 · 근거 없는 문장 탐지** — 근거 ID 대조는 내 쪽, 문장 생성은 팀원2
 - [ ] **TTJ064 · AI 실행 로그** — `LLM_RUN_LOG`. **API 키·개인정보 마스킹 필수**
@@ -1096,7 +1109,7 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
 | P5 선제형 기획 | 8 | **7** | TTJ017~023, 025 |
 | P6 RAG 검색 | 7 | 0 | TTJ026~030, 032, 033 |
 | P7 매칭·품질 | 3 | 0 | TTJ055, 056, 061 |
-| P8 공동 작업 | 7 | 0 | 합의 선행 |
+| P8 공동 작업 | 7 | 1 (팀원1 몫만, TTJ024) | 합의 선행 |
 | P9 프론트 연동 | 3 | 0 | 백엔드 이후 |
 | P10 배포 접근 제한 | 2 | 0 | 로그인과 별개 문제 |
 

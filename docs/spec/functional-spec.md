@@ -743,6 +743,61 @@ desc) · `regionCode=51110`(4장) · `regionCode=12720`(빈 배열, 게이트 �
 기대대로 응답. `evidencePlaces`가 중심 10곳(`rank` 오름차순) 다음 연관 장소 순으로
 나오는 것도 확인.
 
+#### TTJ024 구현 — `POST /api/opportunities/{id}/to-proposal` (2026-09-01, 팀원1 몫만,
+`app/opportunities/{router,service,schema}.py`)
+
+**과제 범위: 이번 세션은 "기회 카드 → `conditions` 사전 채움 객체 변환"만 한다.**
+`POST /api/proposals`(팀원2 소유, `app/proposals/router.py` 여전히 빈 파일)는 만들지
+않았다 — `checklist-team1.md` TTJ024 절이 명시한 경계 그대로.
+
+**판단 1 — `conditions` 필드 매핑.** 카드에 대응 정보가 있는 필드(`regionCode`)는
+그대로 옮기고, 없는 필드는 F-O2/F-O3 카드 종류에 따라 다르게 처리한다.
+
+- `theme`: F-O2(테마) 카드는 `[card.theme]`. F-O3(분산) 카드는 `card.theme`가
+  `NULL`(`data-model.md` OPPORTUNITY_CARD.theme — "분산형은 테마 개념이 없다")이라
+  `[]`. **이 빈 배열을 `unresolvedFields`에 넣지 않았다** — TTJ035 "불명확 필드는
+  null + unresolvedFields"는 "몰라서 못 채움"을 뜻하는데, 분산 카드는 애초에 테마라는
+  개념이 없어 확인할 대상 자체가 없다. 넣으면 화면(S4)이 "확인 못 했어요" 경고를
+  보여줄 텐데, 사용자가 확인할 게 없는 경고는 오히려 혼란을 준다.
+- `period`/`target`: 카드에 대응 정보가 전혀 없어 항상 `null` + `unresolvedFields`에
+  둘 다 포함(TTJ035와 동일 관례).
+- `mustInclude`/`mustExclude`: **항상 `[]`로 두고, 카드의 `evidencePlaces`를 옮기지
+  않기로 결정했다.** 근거 둘. (1) 근거 장소가 최대 `THEME_EVIDENCE_LIMIT`(15)곳까지
+  있는데 전부를 "필수 포함"으로 강제하면 실제 코스 길이(5~8곳, `screen-design.md` S5
+  비교 표 "장소 수")를 훨씬 넘어선다 — 완료 기준을 만족시키려다 오히려 생성을
+  깨뜨릴 조건을 만드는 셈이다. (2) 근거 장소의 최대 75%가 `place_id` 미매칭
+  (TTJ009·013 실측)이라, TTJ028의 완료 기준("필수 조건을 어긴 장소가 결과에 없음 —
+  **SQL 조인 제약으로 보장**")을 만족시킬 방법이 없다 — 매칭 안 된 이름을 강제 조건에
+  넣으면 지킬 수도, 어긴 걸 검출할 수도 없다. **근거 유지는 `mustInclude` 복사가
+  아니라 아래 `sourceCardId`(FK)로 한다** — TTJ028 자체가 아직 미착수(체크리스트
+  P6)라 지금은 후자만 구현 가능한 메커니즘이기도 하다.
+
+**판단 2 — 완료 기준("선제형 근거가 최종 상품에도 유지된다")을 이 엔드포인트 하나로
+어떻게 충족 가능하게 설계했는가.** `data-model.md`에 이미 `PROPOSAL.source_card_id`
+(FK null, "기회카드 경유 진입 시 선제형 근거를 최종까지 유지")가 있다 — 이 응답이
+`sourceCardId`를 `conditions`와 **별도 필드**로 노출해야 프론트가 이후
+`POST /api/proposals` 호출 시 그 값을 실어 보낼 수 있다. **`POST /api/proposals`가
+그 값을 요청 바디 어느 자리로 받을지(`conditions` 안 vs 별도 최상위 필드)는 팀원2
+영역이라 결정하지 않고 문서에 "팀원2 확인 필요"로 명시적으로 남겼다** — `app/proposals/`
+에는 손대지 않았다. 화면이 당장 그려야 할 배너(`screen-design.md` S4 "춘천시 웰니스
+기회 카드에서 시작 — 근거 3건 유지됨")는 `sourceCard` 블록(카드의 `reason`·
+`evidencePlaces` 그대로, `evidencePlaceCount`로 배너 숫자를 바로 얻는다)으로 채워서,
+`POST /api/proposals` 쪽 결정이 나기 전에도 이 화면이 동작할 수 있게 했다.
+
+**판단 3 — 인증·에러 규칙은 `POST /{id}/read`(TTJ025)와 동일하게 유지했다.** 없는
+카드 id → `404 NOT_FOUND`(필터가 아니라 단수 리소스를 지목하는 경로 파라미터이므로
+"조건 없음"을 성공처럼 보이게 하면 안 된다), UUID 아님 → `400 VALIDATION_FAILED`,
+미로그인 → `401 UNAUTHENTICATED`. org 격리도 두지 않았다 — `OPPORTUNITY_CARD`가 전
+회사 공용 데이터라는 TTJ023의 판단을 그대로 유지(새로 판단할 게 없었다).
+
+실측 검증(2026-09-01, 로컬 DB `tteuljido_pgdata`, 춘천 카드 4장 대상 — F-O2(테마) 3장 +
+F-O3(분산) 1장, 서비스 함수 직접 호출 + `FastAPI TestClient` + `scripts/
+to_proposal_smoke.py`): F-O2 카드 `theme == [card.theme]` 확인, F-O3 카드
+`theme == []`이고 `unresolvedFields`에 `"theme"`가 없음을 확인, `period`/`target`
+항상 `null` + `unresolvedFields`에 둘 다 포함 확인, `mustInclude`/`mustExclude` 항상
+`[]` 확인, 없는 카드 id(`404`)·UUID 아님(`400`)·미로그인(`401`)·정상(`200`,
+`sourceCardId` 응답값과 요청 경로 id 일치) 전부 기대대로.
+
 ---
 
 ## 3. RAG 파이프라인 (팀원1 구축 / 팀원2 소비)

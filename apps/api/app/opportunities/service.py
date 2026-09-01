@@ -982,3 +982,102 @@ def list_cards(
 
     rows = db.execute(stmt).all()
     return {"cards": [_to_card_out(card, region) for card, region in rows]}
+
+
+# ================================================================== TTJ024 (아이디어로 상품 만들기)
+
+
+def build_proposal_conditions(db: Session, card_id: uuid.UUID) -> dict:
+    """`POST /api/opportunities/{id}/to-proposal` 응답 조립. **팀원1 몫만** — 기회 카드
+    근거를 `POST /api/proposals`가 받는 `conditions` 사전 채움 객체로 변환한다.
+    `app/proposals/`는 건드리지 않는다(`checklist-team1.md` TTJ024 "과제 범위" 절).
+
+    org 격리는 두지 않는다 — `list_cards()`(TTJ023)가 이미 `OPPORTUNITY_CARD`를 전 회사
+    공용 데이터로 확인해 둔 그대로다(`api-contract.md`: "`org_id` 격리 없음 —
+    `OPPORTUNITY_CARD`도 전 회사 공용 데이터"). 여기서 새로 판단할 게 없었다.
+
+    없는 카드 id는 `404 NOT_FOUND` — `mark_card_read()`(TTJ025)와 같은 원칙이다.
+    이 엔드포인트도 `{id}`가 필터가 아니라 단수 리소스를 지목하는 경로 파라미터이고,
+    "이 아이디어로 상품 만들기" 버튼이 성공한 것처럼 보이면서 실제로는 아무 조건도
+    못 만들면 프론트가 빈 폼을 사전 채움된 것으로 오인한다(`list_cards()`의
+    "필터는 404 아님"과는 반대 방향 — 여기 `{id}`는 카드 목록의 `regionCode` 필터가
+    아니라 `read`의 `{id}`와 같은 종류다).
+
+    ## conditions 필드 매핑 판단 (문서에 명시 답이 없어 이번 세션이 직접 결정)
+
+    - `regionCode`: `card.region.ldongCode` 그대로 — 카드가 이미 지역 1곳에 묶여 있어
+      모호함이 없다.
+    - `theme`: F-O2(테마) 카드는 `[card.theme]`. F-O3(분산) 카드는 `card.theme`가
+      `NULL`(`data-model.md` OPPORTUNITY_CARD.theme 주석 — "분산형은 테마 개념이 없다")
+      이라 `[]`. **이 경우를 `unresolvedFields`에 넣지 않는다** — 그 필드는 "몰라서
+      비웠다"(TTJ035 원칙)를 뜻하는데, 분산형 카드는 애초에 테마라는 개념이 없어서
+      비운 것이지 확인이 필요한 게 아니다. 넣으면 프론트가 "확인 못 했어요" 경고를
+      보여줄 텐데(`screen-design.md` S4), 사용자가 확인할 대상 자체가 없다.
+    - `period`/`target`: 카드에 대응 정보가 전혀 없다 — `null` + `unresolvedFields`에
+      포함(TTJ035와 동일 관례, `functional-spec.md` 853줄 "불명확 필드는 null +
+      unresolvedFields, 추론으로 채우기 금지").
+    - `mustInclude`/`mustExclude`: **항상 `[]`.** 카드의 `evidencePlaces`를 옮기지
+      않기로 했다 — 근거 둘: (1) 근거 장소가 최대 `THEME_EVIDENCE_LIMIT`(15)곳까지
+      있는데 그걸 전부 "필수 포함"으로 강제하면 실제 코스 길이(5~8곳, `screen-design.md`
+      S5 비교 표 "장소 수")를 훨씬 넘어선다. (2) 근거 장소의 최대 75%가 `place_id`
+      미매칭(TTJ009·013 실측)이라, TTJ028의 완료 기준("필수 조건을 어긴 장소가 결과에
+      없음 — **SQL 조인 제약으로 보장**")을 만족시킬 방법이 없다 — 매칭 안 된 이름을
+      강제 조건에 넣으면 지킬 수도 어긴 걸 검출할 수도 없다. **근거 유지는 `mustInclude`
+      복사가 아니라 `sourceCardId`(FK)로 한다** — 아래 참고.
+
+    ## 완료 기준("선제형 근거가 최종 상품에도 유지된다")을 이 엔드포인트가 충족시키는 법
+
+    `data-model.md`에 `PROPOSAL.source_card_id`(FK null)가 이미 있다 — "기회카드 경유
+    진입 시 선제형 근거를 최종까지 유지"라고 그 절이 직접 설명한다. 이 응답이
+    `sourceCardId`를 `conditions`와 **별도 필드**로 노출해야 프론트가 이후
+    `POST /api/proposals` 호출 시 그 값을 실어 보낼 수 있다(`ToProposalResponse`
+    독스트링 참고). **`POST /api/proposals`가 그 값을 요청 바디 어느 자리로 받을지는
+    팀원2 몫 — 임의로 `app/proposals/`에 손대지 않았다.** 화면이 당장 보여줄 배너
+    ("춘천시 웰니스 기회 카드에서 시작 — 근거 3건 유지됨", `screen-design.md` S4)는
+    `sourceCard` 블록(카드의 `reason`·`evidencePlaces` 그대로)으로 이미 채워지므로,
+    `POST /api/proposals` 쪽 결정이 나기 전에도 화면은 동작할 수 있다.
+    """
+    row = db.execute(
+        select(OpportunityCard, Region)
+        .join(Region, OpportunityCard.region_id == Region.id)
+        .where(OpportunityCard.id == card_id)
+        .options(selectinload(OpportunityCard.places))
+    ).first()
+    if row is None:
+        raise NotFound("기회 카드를 찾을 수 없습니다.")
+    card, region = row
+
+    places = sorted(card.places, key=_place_sort_key)
+    evidence_places = [
+        {
+            "placeId": str(p.place_id) if p.place_id is not None else None,
+            "name": p.place_name,
+            "role": p.role,
+            "sourceApi": p.source_api,
+            "rank": p.rank,
+        }
+        for p in places
+    ]
+
+    conditions = {
+        "regionCode": region.ldong_code,
+        "period": None,
+        "theme": [card.theme] if card.theme is not None else [],
+        "target": None,
+        "mustInclude": [],
+        "mustExclude": [],
+        "unresolvedFields": ["period", "target"],
+    }
+
+    return {
+        "sourceCardId": str(card.id),
+        "conditions": conditions,
+        "sourceCard": {
+            "regionName": region.sigungu_name,
+            "theme": card.theme,
+            "productFormat": card.product_format,
+            "reason": card.reason,
+            "evidencePlaceCount": len(evidence_places),
+            "evidencePlaces": evidence_places,
+        },
+    }

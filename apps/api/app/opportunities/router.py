@@ -6,8 +6,9 @@
 (TTJ022가 채운 캐시를 조회만 함, `data-model.md` 4.3 결정).
 
 `POST /api/opportunities/{id}/read`(TTJ025)가 2026-08-29 에 추가됐다 — 목록과 달리
-**상태를 바꾸는** 유일한 요청이다. `POST /api/opportunities/{id}/to-proposal`(TTJ024)은
-아직 없다.
+**상태를 바꾸는** 유일한 요청이다. `POST /api/opportunities/{id}/to-proposal`(TTJ024,
+2026-09-01)도 같은 이유로 조회가 아니지만, DB 를 바꾸지는 않는다(읽기 전용 변환) —
+`service.build_proposal_conditions()` 참고.
 """
 
 import uuid
@@ -16,7 +17,7 @@ from fastapi import APIRouter, Query, status
 
 from app.auth.deps import CurrentUser, DbSession
 from app.opportunities import service
-from app.opportunities.schema import OpportunityListResponse
+from app.opportunities.schema import OpportunityListResponse, ToProposalResponse
 
 opportunities_router = APIRouter(tags=["opportunities"])
 
@@ -62,3 +63,19 @@ def mark_read(card_id: uuid.UUID, ctx: CurrentUser, db: DbSession) -> None:
     형식은 맞지만 없는 카드면 `404 NOT_FOUND`. 이미 읽은 카드도 `204`(멱등).
     """
     service.mark_card_read(db, card_id)
+
+
+@opportunities_router.post("/{card_id}/to-proposal", response_model=ToProposalResponse)
+def to_proposal(card_id: uuid.UUID, ctx: CurrentUser, db: DbSession) -> ToProposalResponse:
+    """"이 아이디어로 상품 만들기" (TTJ024, `api-contract.md`). 기회 카드 근거를
+    `POST /api/proposals`가 받는 사전 채움 `conditions` 객체로 변환한다.
+
+    **팀원1 몫만** — `app/proposals/`(팀원2 소유)는 건드리지 않는다. 이 응답은
+    `sourceCardId`를 `conditions`와 별도 필드로 노출할 뿐, `POST /api/proposals`가
+    그 값을 어떻게 받을지는 정하지 않았다(`service.build_proposal_conditions()`
+    독스트링 "완료 기준을 충족시키는 법" 참고).
+
+    없는 카드 id → `404 NOT_FOUND`, UUID 형식이 아님 → `400 VALIDATION_FAILED`
+    (`POST /{id}/read`와 같은 원칙), 미로그인 → `401 UNAUTHENTICATED`.
+    """
+    return ToProposalResponse(**service.build_proposal_conditions(db, card_id))

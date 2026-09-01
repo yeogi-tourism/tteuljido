@@ -3,14 +3,14 @@
 > 이 문서는 팀원1(데이터·RAG·선제형 축)·팀원2(생성형AI·요청형·문서화 축)가 각자 개발 시작 전에 맞춰야 할 **공통 계약**이다.
 > 두 사람의 분담은 프론트/백엔드가 아니라 **도메인** 기준이다 — 각자 자기 도메인의 화면과 서버를 모두 만든다 (`requirements.md` 2장).
 >
-> **⚠️ 여기 적힌 엔드포인트 대부분은 아직 서버에 없다** [2026-08-28 갱신].
+> **⚠️ 여기 적힌 엔드포인트 대부분은 아직 서버에 없다** [2026-09-01 갱신].
 > 실제로 도는 것은 **`GET /api/regions`(1장) · `GET /api/trends`·`GET /api/trends/compare`(1장,
-> TTJ017·TTJ018) · `GET /api/opportunities`(1장, TTJ023, 아래 절 참고) · 4장 계정 엔드포인트
-> 전부 · `GET /api/health`** 다섯 묶음뿐이고, `app/opportunities/`의 나머지 두 엔드포인트
-> (`POST /{id}/read` TTJ025, `POST /{id}/to-proposal` TTJ024) · `app/proposals/` ·
-> `app/documents/` 의 `router.py`는 여전히 **빈 파일**이다(`app/opportunities/router.py`는
-> 2026-08-28부터 `main.py`에 등록됨). 나머지는 "구현 전 합의된 설계"로 읽는다 — 진행 상태는
-> `checklist-team1.md` 0장 · `checklist-team2.md` 0장이 원본이다.
+> TTJ017·TTJ018) · `GET /api/opportunities`·`POST /{id}/read`·`POST /{id}/to-proposal`
+> (1장, TTJ023·025·024, 아래 절 참고) · 4장 계정 엔드포인트 전부 · `GET /api/health`**
+> 다섯 묶음뿐이고(`app/opportunities/router.py`의 엔드포인트 3개 전부 구현 완료),
+> `app/proposals/` · `app/documents/`의 `router.py`는 여전히 **빈 파일**이다. 나머지는
+> "구현 전 합의된 설계"로 읽는다 — 진행 상태는 `checklist-team1.md` 0장 ·
+> `checklist-team2.md` 0장이 원본이다.
 >
 > 근거: `docs/requirements.md` TTJ001~071, 권장 개발 순서(3장).
 
@@ -293,8 +293,74 @@
 
 ### POST `/api/opportunities/{id}/to-proposal`
 "이 아이디어로 상품 만들기" — 기회 카드 근거를 요청형 생성 입력값으로 변환. TTJ024.
+**구현 완료 (2026-09-01, 팀원1 몫만)** — `app/opportunities/{router,service,schema}.py`.
+`app/proposals/`(팀원2 소유)는 건드리지 않았다. `POST /api/proposals`가 이 응답의
+`sourceCardId`를 요청 바디 어느 필드로 받을지는 **팀원2 확인 필요**(아래 참고).
 
-응답: `POST /api/proposals`에 그대로 넣을 수 있는 사전 채움 조건 객체 (2장 `conditions` 스키마와 동일 shape)
+로그인만 확인(`trends`·`GET /api/opportunities`와 동일 패턴, `org_id` 격리 없음 —
+`OPPORTUNITY_CARD`가 이미 전 회사 공용 데이터로 확인돼 있다, TTJ023). DB를 바꾸지 않는
+읽기 전용 변환(카드를 조회해 `conditions` 객체로 옮길 뿐).
+
+응답 (실제 구현 그대로):
+```json
+{
+  "sourceCardId": "651dfd81-8993-421e-b0e9-8c57c21dfbbb",
+  "conditions": {
+    "regionCode": "51110",
+    "period": null,
+    "theme": ["반려동물"],
+    "target": null,
+    "mustInclude": [],
+    "mustExclude": [],
+    "unresolvedFields": ["period", "target"]
+  },
+  "sourceCard": {
+    "regionName": "춘천시",
+    "theme": "반려동물",
+    "productFormat": "체류시간 연장형",
+    "reason": "춘천시 — 지역 기회 점수 62.43점(임계치 60 이상). 반려동물 테마 근거 장소 75곳 확인(theme_fit=0.1918).",
+    "evidencePlaceCount": 15,
+    "evidencePlaces": [
+      { "placeId": "096ddf2e-8fd3-48ca-912e-0bee3a2a6ffe", "name": "강아지숲",
+        "role": "중심 관광지", "sourceApi": "A16", "rank": null }
+    ]
+  }
+}
+```
+
+**`conditions`는 2장 `conditions` 스키마와 동일 shape이지만, 카드에 대응 정보가 없는
+필드는 다음 규칙으로 채운다** (문서에 명시된 답이 없어 이번 세션이 직접 판단·근거를
+남겼다, `app/opportunities/service.py::build_proposal_conditions()` 독스트링 전문 참고):
+
+- `regionCode` — 카드의 지역 그대로. `theme` — F-O2(테마) 카드는 `[card.theme]`,
+  F-O3(분산) 카드는 `card.theme`가 `NULL`이라 `[]`. **분산 카드의 빈 `theme`은
+  `unresolvedFields`에 넣지 않는다** — "몰라서 비움"(TTJ035)이 아니라 "이 카드엔
+  테마 개념 자체가 없음"이라 사용자가 확인할 대상이 없다.
+- `period`/`target` — 카드에 대응 정보가 없어 항상 `null` + `unresolvedFields`에
+  둘 다 포함(TTJ035 "불명확 필드는 null + unresolvedFields" 관례 그대로).
+- `mustInclude`/`mustExclude` — **항상 `[]`.** 카드의 `evidencePlaces`(최대 15곳)를
+  옮기지 않는다 — (1) 전부를 "필수 포함"으로 강제하면 실제 코스 길이(5~8곳)를 훨씬
+  넘고, (2) 근거 장소의 최대 75%가 `place_id` 미매칭(TTJ009·013)이라 TTJ028의 완료
+  기준("SQL 조인 제약으로 필수 조건 위반 없음을 보장")을 만족시킬 방법이 없다.
+  **근거 유지는 `mustInclude` 복사가 아니라 `sourceCardId`(FK)로 한다.**
+
+**`sourceCardId`·`sourceCard`가 완료 기준("선제형 근거가 최종 상품에도 유지된다")을
+충족시키는 지점이다.** `data-model.md`의 `PROPOSAL.source_card_id`(FK null, "기회카드
+경유 진입 시 선제형 근거를 최종까지 유지")를 프론트가 다음 `POST /api/proposals` 호출에
+실어 보낼 수 있도록 `conditions`와 별도 필드로 노출한다. `sourceCard` 블록(카드의
+`reason`·`evidencePlaces` 그대로)은 `screen-design.md` S4 배너("춘천시 웰니스 기회
+카드에서 시작 — 근거 3건 유지됨")를 프론트가 추가 조회 없이 바로 그릴 수 있게 한다.
+**`POST /api/proposals`가 `sourceCardId`를 요청 바디 어느 자리로 받을지(`conditions`
+안 vs 별도 최상위 필드)는 팀원2 몫 — 이번 세션은 결정하지 않았다.**
+
+- 없는 카드 id → `404 NOT_FOUND`, id가 UUID 형식이 아님 → `400 VALIDATION_FAILED`,
+  미로그인 → `401 UNAUTHENTICATED` (`POST /{id}/read`와 같은 원칙 — 여기 `{id}`도
+  필터가 아니라 단수 리소스를 지목하는 경로 파라미터다)
+
+실측 검증(2026-09-01, 로컬 DB `tteuljido_pgdata`, `FastAPI TestClient` +
+`scripts/to_proposal_smoke.py`): F-O2(테마) 카드·F-O3(분산) 카드 둘 다 `theme` 매핑
+확인, `period`/`target`/`mustInclude`/`mustExclude` 규칙 확인, 없는 id(`404`)·UUID
+아님(`400`)·미로그인(`401`)·정상(`200`, `sourceCardId` 일치) 전부 기대대로.
 
 ### GET `/api/places?q=&regionCode=&category=&limit=20`
 장소 검색 — 필수/제외 장소 지정(S4), 코스에 장소 추가(S6)에 사용. TTJ046.

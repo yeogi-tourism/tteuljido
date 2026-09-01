@@ -1,8 +1,8 @@
-"""요청·응답 스키마 (`docs/spec/api-contract.md` 1장, TTJ023·TTJ025).
+"""요청·응답 스키마 (`docs/spec/api-contract.md` 1장, TTJ023·TTJ024·TTJ025).
 
-`GET /api/opportunities`(TTJ023)와 `POST /api/opportunities/{id}/read`(TTJ025)를 다룬다 —
-후자는 요청 본문도 응답 본문도 없어서(`204 No Content`) 여기 모델이 없다.
-`POST /api/opportunities/{id}/to-proposal`(TTJ024)은 아직 범위 밖.
+`GET /api/opportunities`(TTJ023) · `POST /api/opportunities/{id}/read`(TTJ025, 요청
+본문도 응답 본문도 없어 `204 No Content` — 여기 모델 없음) · `POST /api/opportunities/
+{id}/to-proposal`(TTJ024, 아래 `ToProposalResponse`)를 다룬다.
 """
 
 from pydantic import BaseModel
@@ -70,3 +70,71 @@ class OpportunityCardOut(BaseModel):
 
 class OpportunityListResponse(BaseModel):
     cards: list[OpportunityCardOut]
+
+
+# ================================================================== TTJ024 (to-proposal)
+
+
+class PeriodOut(BaseModel):
+    nights: int
+    days: int
+
+
+class ConditionsOut(BaseModel):
+    """`api-contract.md` 2장 `conditions` 스키마와 동일 shape (TTJ034 `parse` 응답과 필드가 같다).
+
+    카드에는 대응 정보가 없는 필드(`period`·`target`)는 `null` + `unresolvedFields`에
+    나열한다 — TTJ035 "불명확 필드는 null + unresolvedFields, 추론으로 채우지 않는다"
+    원칙을 그대로 따랐다(`functional-spec.md` 853줄). `theme`은 F-O2(테마) 카드만 값이
+    있고(`[card.theme]`), F-O3(분산) 카드는 `[]` — 이 경우는 "몰라서 비움"이 아니라
+    "이 카드엔 테마 개념 자체가 없음"(`data-model.md` OPPORTUNITY_CARD.theme 주석)이라
+    `unresolvedFields`엔 넣지 않는다("확인 못 했어요" 경고를 보여줄 대상이 없어서).
+
+    `mustInclude`/`mustExclude`는 항상 `[]` — 카드의 `evidencePlaces`를 여기로 옮기지
+    않는다. 근거: (1) 최대 15곳(`THEME_EVIDENCE_LIMIT`)에 달하는 근거 장소 전부를
+    "필수 포함"으로 강제하면 실제 코스 길이(5~8곳, `screen-design.md` S5)를 훨씬 넘어서고,
+    (2) 근거 장소의 최대 75%가 `place_id` 미매칭(TTJ009·013)이라 TTJ028의 완료 기준
+    ("필수 조건을 어긴 장소가 결과에 없음 — SQL 조인 제약으로 보장")을 만족시킬 방법이
+    없다 — 매칭 안 된 이름을 강제 조건으로 넣으면 지킬 수도, 어긴 걸 검출할 수도 없는
+    조건이 생긴다. 대신 근거는 `sourceCardId`(FK, `data-model.md` PROPOSAL.source_card_id)
+    로 유지한다 — "완료 기준: 선제형 근거가 최종 상품에도 유지된다"는 이 링크로
+    충족시키는 설계다(상세는 `functional-spec.md` F-O4 "TTJ024 구현" 절).
+    """
+
+    regionCode: str
+    period: PeriodOut | None
+    theme: list[str]
+    target: str | None
+    mustInclude: list[str]
+    mustExclude: list[str]
+    unresolvedFields: list[str]
+
+
+class SourceCardOut(BaseModel):
+    """`to-proposal` 응답에만 있는 부가 정보 — `screen-design.md` S4 "기회 카드 경유 진입"
+    배너("춘천시 웰니스 기회 카드에서 시작 — 근거 3건 유지됨")를 프론트가 별도 조회 없이
+    바로 그릴 수 있게 한다. `conditions`와 분리한 이유: `conditions`는 팀원2가 그대로
+    `POST /api/proposals`에 실어 보낼 요청 바디이고, 이 블록은 화면 표시 전용 참고정보라
+    같은 객체에 섞으면 어느 필드가 요청 스키마인지 불명확해진다.
+    """
+
+    regionName: str
+    theme: str | None
+    productFormat: str
+    reason: str
+    evidencePlaceCount: int
+    evidencePlaces: list[OpportunityPlaceOut]
+
+
+class ToProposalResponse(BaseModel):
+    """`POST /api/opportunities/{id}/to-proposal` 응답. TTJ024.
+
+    **`sourceCardId`는 이번 세션(팀원1 몫)이 만드는 선까지만이다** — `POST
+    /api/proposals`(팀원2 소유, `app/proposals/router.py` 여전히 빈 파일)가 이 값을 요청
+    바디 어느 필드로 받을지(`conditions` 안에 얹을지, 별도 최상위 필드로 받을지)는 정하지
+    않았다. **팀원2 확인 필요** — `docs/checklist-team1.md` TTJ024 절 참고.
+    """
+
+    sourceCardId: str
+    conditions: ConditionsOut
+    sourceCard: SourceCardOut
