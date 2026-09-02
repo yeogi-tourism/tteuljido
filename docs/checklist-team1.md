@@ -61,8 +61,8 @@
 | 영역 | 상태 |
 |---|---|
 | 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
-| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5는 팀원1 몫 전부 완료(TTJ017~025 전부, TTJ024는 팀원1 몫만), P6 진행 중(TTJ026·TTJ027·TTJ028·**TTJ029** 완료, TTJ030부터 다음 세션).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`rag/chunking`·`rag/embedding`·**`rag/search`**(F-R3 필터+F-R4 하이브리드검색)·`regions`·`metrics`·`places`·`jobs`·`trends`·**`opportunities`** 동작. `shared/llm/`도 완료(생성+임베딩 둘 다, 아래 LLM 행) — TTJ020이 생성 첫 실사용(`generate()` 호출 실측 확인), TTJ021은 LLM 미사용(순수 규칙 기반), TTJ022는 `reason`에 LLM 텍스트를 아예 인용하지 않음(카드 생성 자체는 LLM 실패와 무관하게 동작, 실측 확인), TTJ027이 임베딩 첫 실사용. 도메인 라우터는 `auth`·`org`·`regions`·`trends`·**`opportunities`**(`GET /api/opportunities`+`POST /{id}/read`(TTJ025)+`POST /{id}/to-proposal`(TTJ024), 엔드포인트 3개 전부 등록 완료) 등록됨 — `proposals`·`documents`는 아직 빈 파일(TTJ024도 `POST /api/proposals`가 `sourceCardId`를 받는 쪽은 팀원2 몫으로 남아 있음). `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`(TTJ022)·`NOTIFICATION`(TTJ025)·**`PLACE_CHUNK`**(TTJ026, 이번 브랜치 rebase로 develop에 합류·TTJ027이 `embedding` 컬럼 확정) 테이블 — DB 테이블 총 20개(아래 DB 행) |
-| DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **15개** 적용됨(이 브랜치, P5 머지분 13개+P6분 2개 합산). 테이블 20개(TTJ027은 새 테이블 없이 `place_chunk`에 컬럼만 추가) — `organization`·`app_user`·`app_session`·`login_attempt`·`region`·`region_alias`·`region_legacy_code`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·`place_match_log`·`job_run`·`opportunity_card`·`opportunity_place`·`notification`·**`place_chunk`**. [2026-08-28 TTJ022가 12번째(`opportunity_card`/`opportunity_place`). 2026-08-29 TTJ025가 13번째(`notification`). **2026-09-01 TTJ026이 14번째**(`place_chunk`, `CREATE EXTENSION vector` 이번에 처음 활성화). **2026-09-01 TTJ027이 15번째**(`place_chunk.embedding`을 `vector(768)`로 확정 + `embedded_content_hash`·`deleted_at` 컬럼 + HNSW 부분 인덱스) — 이 브랜치(`feat/p6-ttj026-chunking`)를 P5 머지 후 `develop`(PR #23) 위로 rebase하면서 마이그레이션 체인을 job_run→opportunity_card→notification→place_chunk→embedding_dim 순으로 다시 이어붙였다] |
+| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5는 팀원1 몫 전부 완료(TTJ017~025 전부, TTJ024는 팀원1 몫만), P6 진행 중(TTJ026·TTJ027·TTJ028·TTJ029·**TTJ030** 완료, TTJ031부터 다음 세션).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·`rag/evidence`·`rag/chunking`·`rag/embedding`·**`rag/search`**(F-R3 필터+F-R4 하이브리드검색+F-R5 리랭킹 진입점)·**`rag/rerank`**(F-R5 4항목 가중합, 순수함수)·`regions`·`metrics`·`places`·`jobs`·`trends`·**`opportunities`** 동작. `shared/llm/`도 완료(생성+임베딩 둘 다, 아래 LLM 행) — TTJ020이 생성 첫 실사용(`generate()` 호출 실측 확인), TTJ021은 LLM 미사용(순수 규칙 기반), TTJ022는 `reason`에 LLM 텍스트를 아예 인용하지 않음(카드 생성 자체는 LLM 실패와 무관하게 동작, 실측 확인), TTJ027이 임베딩 첫 실사용. 도메인 라우터는 `auth`·`org`·`regions`·`trends`·**`opportunities`**(`GET /api/opportunities`+`POST /{id}/read`(TTJ025)+`POST /{id}/to-proposal`(TTJ024), 엔드포인트 3개 전부 등록 완료) 등록됨 — `proposals`·`documents`는 아직 빈 파일(TTJ024도 `POST /api/proposals`가 `sourceCardId`를 받는 쪽은 팀원2 몫으로 남아 있음). `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`(TTJ022)·`NOTIFICATION`(TTJ025)·**`PLACE_CHUNK`**(TTJ026, 이번 브랜치 rebase로 develop에 합류·TTJ027이 `embedding` 컬럼 확정)·**`RERANK_LOG`**(TTJ030) 테이블 — DB 테이블 총 21개(아래 DB 행). **`PLACE.data_completeness`가 그동안 전량 NULL이었던 것을 TTJ030이 발견·적재**(`places/{completeness,compute_completeness}.py` 신설) |
+| DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **16개** 적용됨(이 브랜치, P5 머지분 13개+P6분 3개 합산). 테이블 21개(TTJ027은 새 테이블 없이 `place_chunk`에 컬럼만 추가) — `organization`·`app_user`·`app_session`·`login_attempt`·`region`·`region_alias`·`region_legacy_code`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·`place_match_log`·`job_run`·`opportunity_card`·`opportunity_place`·`notification`·`place_chunk`·**`rerank_log`**. [2026-08-28 TTJ022가 12번째(`opportunity_card`/`opportunity_place`). 2026-08-29 TTJ025가 13번째(`notification`). **2026-09-01 TTJ026이 14번째**(`place_chunk`, `CREATE EXTENSION vector` 이번에 처음 활성화). **2026-09-01 TTJ027이 15번째**(`place_chunk.embedding`을 `vector(768)`로 확정 + `embedded_content_hash`·`deleted_at` 컬럼 + HNSW 부분 인덱스) — 이 브랜치(`feat/p6-ttj026-chunking`)를 P5 머지 후 `develop`(PR #23) 위로 rebase하면서 마이그레이션 체인을 job_run→opportunity_card→notification→place_chunk→embedding_dim 순으로 다시 이어붙였다. **2026-09-02 TTJ030이 16번째**(`rerank_log`) — autogenerate가 함께 제안한 `ix_place_merged_from_ids` DROP은 삭제했다(모델에 선언 안 된 손수 만든 GIN 인덱스일 뿐 실제로 쓰인다)] |
 | REGION | **269개 시군구 실시간 시드 완료** (2026-08-18, `ldongCode2` API). 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 걸 이때 발견 — 곡성 데모 코드 `46720`→`12720`. **별칭에 시도 17종 약칭 추가**(2026-08-19, A8이 약칭만 쓰기 때문 — TTJ010). **옛 코드 대응표(`region_legacy_code`) 27건 시드 완료**(2026-08-24, TTJ014 — `app/regions/seed_legacy_codes.py`) |
 | 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집: 16종 전량 완료(TTJ006~011, 2026-08-19).** **2026-08-24부터 `app.jobs.collect`로 스케줄 실행**(아래 TTJ016 행) |
 | 전처리·스케줄링 (P4) | **TTJ013·TTJ015·TTJ014·TTJ016 전부 완료 — P4 종료.** TTJ013(2026-08-19): `PLACE` 중복 2쌍 병합 + 미매칭 FK 606건 신규 연결. TTJ015(2026-08-20): 파생지표 5종 계산·저장. **TTJ014(2026-08-24)**: 결측 3유형 처리 — `visitor_change_rate` `no_data` 35→**8**. **TTJ016(2026-08-24)**: `app/jobs/{models,collect}.py` — 6개 수집기 + `derive_metrics`를 갱신 주기별(일간/주간/월간)로 묶는 진입점 `python -m app.jobs.collect` 완성, `JOB_RUN` 테이블로 job 단위 성공/실패·마지막 성공 시각 기록. 실제 배치 대상 지역으로 전량 실행 검증(7개 job 전부 success, 약 52초) + 주기 게이팅 재실행 검증. 착수 전 `derive_theme_fit` 중복 누적 버그(706행) 선결 완료. 상세는 아래 TTJ016 체크박스, `docs/spec/functional-spec.md` F-D5 |
@@ -1050,23 +1050,58 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
 > **RAG란** — AI에게 답을 지어내게 하는 대신, 우리 DB에서 실제 관광지 정보를 먼저 검색해 그것만 근거로 주는 방식이다. 이 서비스가 "AI가 지어낸 장소"를 막는 핵심 장치다.
 
 **다음 세션이 바로 이어갈 것 (P6, 이 브랜치 `feat/p6-ttj026-chunking` 기준)**: TTJ026~
-**TTJ029 전부 완료로 TTJ030(검색 결과 리랭킹, F-R5)부터 시작한다.**
-`app/rag/search.py::hybrid_search(db, request: EvidenceRequest, *, top_k=None) ->
-list[SearchMatch]`가 F-R4 하이브리드 검색(키워드 FTS + 벡터 pgvector, RRF 결합 +
-`PLACE_RELATION` 중심·연관 가산점)까지 끝냈다 — `apply_hard_filters()`가 돌려준
-`Select`를 그대로 이어받아 두 채널에 `.where()`/`.order_by()`/`.limit()`만 얹고
-실행한다(새 필터링 없음). `SearchMatch`는 `chunk`·`keyword_rank`·`vector_rank`·
-`rrf_score`·`relation_bonus`·`final_score`·`match_reasons`(사람이 읽는 근거 문구
-목록)를 담는다 — **F-R5의 4항목 가중합(조건적합도·테마적합도·연결성·데이터
-충족도)과는 다른 점수**이니 TTJ030이 이 `final_score`를 그대로 재사용하면 안 되고,
-`SearchMatch`를 입력으로 받아 새 가중합을 계산하는 함수를 추가하는 형태가 맞다.
-`EvidenceRequest.themes`/`categories`(선호 soft 조건)는 여전히 아무도 안 건드렸다
-— F-R5(TTJ030)가 처음 손대는 지점이다. `evidence.py`의 `build_evidence_package`는
-여전히 `NotImplementedError` — TTJ030까지 끝나야 F-R6(TTJ031) 조립을 시작할 수
-있다(스코프 그대로 유지). **PostgreSQL FTS `simple` 설정이 조사 붙은 한국어
-질의에 취약함을 TTJ029가 실측 확인해 뒀다**(`functional-spec.md` F-R4 판단 2) —
-TTJ030이 조건적합도를 계산할 때 이 특성을 감안할 것(키워드 채널 기여가 0이어도
-벡터 채널만으로 결과가 있다는 게 정상이지 결함이 아니다).
+**TTJ030 전부 완료로 TTJ031(근거 패키지 조립, F-R6 — P8 절의 «TTJ031 · LLM 컨텍스트
+구성»과 같은 작업)부터 시작한다.** F-R3→F-R4→F-R5 파이프라인 세 단계가 전부 있고
+**시그니처가 이미 이어 붙게 맞춰져 있다** — 그대로 순서대로 부르면 된다:
+
+    stmt    = apply_hard_filters(db, request)              # F-R3, 실행 안 함(Select)
+    matches = hybrid_search(db, request, top_k=None)       # F-R4 -> list[SearchMatch]
+    ranked  = rerank(db, request, matches)                 # F-R5 -> list[RerankedMatch]
+
+`RerankedMatch`는 `match`(SearchMatch 원본)·`place`(PLACE 행)·`components`
+(4항목 점수 + `excluded` 사유 + 사람이 읽는 `reasons`)·`rerank_score`·`rank`·
+`log_id`를 담는다 — F-R6가 `EvidencePlace`를 조립할 때 필요한 원재료가 이미 다
+붙어 있다(`rerankScore`는 `rerank_score`, `dataCompleteness`는
+`components.data_completeness` 또는 `place.data_completeness`가 그대로 대응).
+남은 건 조립·같은 장소의 여러 청크 요약 병합·토큰 예산(8,000) 초과 시
+`rerankScore` 하위 절단·`EvidenceUnavailable` 분기다.
+
+**TTJ031이 먼저 알아야 할 것 넷.**
+① **`rerank()`는 `RERANK_LOG` 행을 `db.add()`+`db.flush()`까지만 하고 커밋하지
+않는다** — 요청 하나의 트랜잭션 경계를 그 함수가 임의로 끊지 않기 위해서다.
+`build_evidence_package`를 요청 핸들러에서 부르면 **호출부가 커밋해야 로그가
+남는다**(안 하면 F-R5 완료 조건이 실질적으로 무효가 된다). 로그를 끄려면
+`persist_log=False` 또는 `RERANK_LOG_ENABLED=false`.
+② **`EvidenceUnavailable.reason` 구분("왜 0건인가")은 여전히 TTJ031 몫**이다 —
+TTJ028이 의도적으로 남겨 뒀다(`apply_hard_filters`는 지역이 없어도 예외 대신 빈
+결과를 준다). `region_not_collected`(REGION에 없거나 PLACE 미수집) vs `no_match`
+(조건 불충족)를 여기서 갈라야 한다.
+③ **`EvidenceRequest`의 `limit`·`tokenBudget`·`excludePlaceIds` 셋은 F-R3~F-R5 어느
+단계도 건드리지 않는다** — 전부 F-R6(«반환할 최대 장소 수»·«토큰 예산»·«이미 코스에
+있어 제외») 몫이라 의도적으로 남겨 뒀다. `build_mock_evidence_package`가 이미 그 셋을
+적용하는 코드를 갖고 있으니(`evidence.py` 249~253행) 그 로직을 실데이터 경로로 옮기면
+된다.
+④ **`EvidencePlace.concentrationRisk`·`isDispersionCandidate`는 아직 아무도 안
+채웠다** — 전자는 `METRIC_SNAPSHOT`(지역 단위, `metrics/service.py::latest_snapshot`),
+후자는 `opportunities/distribution.py`(F-O3)가 이미 계산해 둔 값을 잇는 문제다.
+`isCentralPlace`는 `PLACE_HUB`/`PLACE_RELATION.center_place_id`로 잡을 수 있고
+`hybrid_search`가 이미 그 조인을 하고 있다(`SearchMatch.match_reasons`에
+"중심 관광지" 문구가 있으면 그 케이스).
+
+**TTJ030이 남긴 실측 경고 둘 (TTJ031·TTJ061이 그대로 물려받는다).**
+🚨 **A1 원본에 지리적으로 불가능한 좌표가 있다** — 춘천 의암수력발전소(contentId
+`2465230`) lat 19.694 / lng 117.993(남중국해). **`lat`/`lng`가 435/435로 «채워져»
+있어 널 검사로는 절대 안 걸린다.** 좌표를 쓰는 코드는 반드시
+`places/matching.py::usable_coords()`를 거칠 것(값 자체는 고치지 않는다 — R2).
+🚨 **`EvidenceRequest.categories`(계약 타입)와 `PLACE.category`(DB 실측값)는 다른
+어휘다** — `음식점`≠`음식`, `레포츠`≠`체험`, `문화시설`은 `관광지`로 접혀 있고
+`축제공연행사`·`쇼핑`은 아예 미적재. 문자열 그대로 비교하면 **오류 없이 0건**이 된다.
+`rag/rerank.py::REQUEST_CATEGORY_TO_PLACE`가 유일한 대응표이니 그것만 쓸 것.
+
+**PostgreSQL FTS `simple` 설정이 조사 붙은 한국어 질의에 취약**하다는 TTJ029 실측은
+그대로 유효하다(`functional-spec.md` F-R4 판단 2) — 키워드 채널 기여가 0이어도 벡터
+채널만으로 결과가 있는 게 정상이지 결함이 아니다. TTJ030 조건적합도는 이 영향을 받지
+않는다(질의 문자열을 안 보고 구조화된 `themes`/`categories`만 본다).
 **병합 유의사항**: 이 브랜치는 `develop`에서 갈라져 P5(TTJ019~025, `feat/p5-normalization-
 percentile` 브랜치)와 독립적으로 작업했다 — 이 문서·`data-model.md`·`functional-
 spec.md`·`CLAUDE.md`의 TTJ026~029 관련 서술은 P5 브랜치 병합 시 함께 병합해야 한다
@@ -1192,7 +1227,77 @@ P5의 13번째(`notification`)를 순서대로 이어붙여야 함 — 어느 �
       (`barrierFree=True` + 질의 조합 32건 전부 위반 0건, `hard_filter_smoke.py`
       재실행으로 기존 TTJ028 회귀도 없음을 확인).
       상세는 `functional-spec.md` F-R4, `data-model.md` PLACE_CHUNK절.
-- [ ] **TTJ030 · 검색 결과 리랭킹** — 가중치는 설정값. 완료 기준: 순서 평가 로그 저장
+- [x] **TTJ030 · 검색 결과 리랭킹** — 가중치는 설정값. 완료 기준: 순서 평가 로그 저장
+      **완료 2026-09-02** (브랜치 `feat/p6-ttj026-chunking`). `app/rag/rerank.py` 신규
+      (F-R5 4항목 가중합, DB 모르는 순수 함수) + `app/rag/search.py::rerank(db, request,
+      matches, *, persist_log=None) -> list[RerankedMatch]`(DB 조회·정렬·로그 기록).
+      `RERANK_LOG` 신설(마이그레이션 16번째 `20260902_1745_rerank_log_table.py`,
+      테이블 20→21개). 가중치는 `config.py::RERANK_WEIGHT_CONDITION/_THEME/
+      _CONNECTIVITY/_COMPLETENESS`(0.40/0.25/0.20/0.15) 개별 스칼라 — 딕셔너리 하나면
+      `.env` 한 줄에 JSON을 넣어야 해 가중치 하나만 바꿔 재실험하기 어렵다.
+      `SearchMatch.final_score`(RRF)를 입력으로 쓰지 않는다(TTJ029가 남긴 제약 그대로) —
+      로그에 `searchFinalScore`로 나란히 남겨 두 순위를 비교만 한다.
+
+      **이번 세션이 새로 정의한 것 넷** — F-R5 원문은 식만 있고 각 항목이 무엇을
+      재는지 정의된 적이 없었다.
+      ① **`theme_fit`을 지역 지표(F-D4) 재사용이 아니라 장소 단위로 새로 정의**했다.
+      `regionCode`가 F-R3 필수 필터라 한 번의 리랭킹 후보는 전원 같은 지역 → 지역
+      지표를 붙이면 전원이 같은 값 → **0.25 가중치가 통째로 죽는다.** 대신 「그 장소의
+      검증된 테마 태그 종류 수 ÷ 전체 5종」, **요청 테마와 무관하게** 계산(요청 테마
+      일치는 조건적합도 0.40이 이미 재고, 또 재면 같은 사실이 0.65로 두 번 계산된다).
+      결과적으로 네 항목이 «0.40 요청 적합 + 0.60 상품화 적합»으로 갈린다.
+      ② 🚨 **`EvidenceRequest.categories`와 `PLACE.category`가 다른 어휘**임을 실측으로
+      발견해 명시적 대응표(`REQUEST_CATEGORY_TO_PLACE`)로 풀었다 — 계약 타입은
+      관광지·문화시설·축제공연행사·숙박·음식점·레포츠·쇼핑인데 DB 실측값은 관광지
+      186·음식 147·체험 75·숙박 27뿐이다(`collect_places.py`가 A1 관광타입을 4종으로
+      접는다). **`categories=["음식점"]`을 문자열 그대로 비교했다면 오류 없이 영원히
+      0건**이었다(실측 확인: 대응표 적용 시 13건). `축제공연행사`·`쇼핑`은 대응값이
+      없다(15·38 미적재) — 있는 척하지 않고 «충족 불가» + 사유 명시.
+      ③ **연결성은 후보 집합 상대값**, 정규화는 `derive.percentile_rank()` 재사용
+      (2026-08-27 결정 그대로 — 새 정규화를 또 만들면 "계층마다 다른 정규화" 재발).
+      거리는 **장소 단위**(한 장소의 여러 청크를 각각 세면 거리 0인 쌍이 중복된다).
+      ④ **`data_completeness` 원천이 비어 있었다** — 컬럼은 2026-08-18부터 있는데 값을
+      쓰는 코드가 한 곳도 없어 435행 전량 NULL. 세 선택지 중 **"계산해 컬럼에 적재"**를
+      택하고(`places/completeness.py` 순수 함수 + `python -m app.places.compute_completeness`
+      배치, 공공API 호출 0회) 계산식을 처음 정의했다.
+
+      🚨 **A1 원본에 지리적으로 불가능한 좌표가 있다(신규 실측).** 춘천 **의암수력
+      발전소**(contentId `2465230`)가 lat 19.694 / lng 117.993(남중국해)으로 온다 —
+      주소는 정상적으로 춘천시다. **`lat`/`lng`가 435/435로 «채워져» 있어 널 검사로는
+      절대 안 걸린다.** 값을 고치지 않고(R2) 쓰는 시점에만 배제한다
+      (`places/matching.py::usable_coords()`, 범위는 `config.py::GEO_*`).
+      **실측으로 배제의 근거를 수치화**했다 — 춘천 표본 40곳 평균 직선거리 2.0 km가
+      이 한 행을 포함하면 **57.8 km(28.8배)**로 뛴다.
+
+      🚨 **`tel`은 완결성 분모에서 뺐다** — `PLACE.tel`이 0/435인데, TTJ026이 이미
+      부르는 `detailCommon2` 원본 446건을 열어 보니 **`tel` 키는 있는데 값이 전량 빈
+      문자열**이었다(수집 경로 문제가 아니라 이 지역 A1 데이터에 전화번호가 없다).
+      모두가 똑같이 못 채우는 필드를 분모에 넣으면 «아무도 1.0에 도달할 수 없는 척도»가
+      된다. 같은 이유로 `first_image`·`cpyrht_div_cd`는 한 항목(실측 완전 동치 —
+      둘 다 있음 329 / 둘 다 없음 106 / **엇갈림 0**). 최종 7항목 동일 가중, 실행 결과
+      435행 전량 적재 `1.000×47 / 0.857×288 / 0.714×100`.
+
+      ⚠️ **잠복 버그 하나 고침** — `places/models.py`의 다섯 테이블이 `api_fetch_log.id`를
+      FK로 거는데 그 모델이 어디서도 import되지 않으면 flush 시 `NoReferencedTableError`.
+      `collect_*.py`는 항상 함께 import해 안 드러났지만 **`PLACE`를 읽기만 하는 코드**가
+      flush하면 터진다(이번 세션에 두 번 재현). **`--dry-run`은 flush를 안 해 조용히
+      통과하고 실제 실행에서만 터지는** 유형(TTJ015가 겪은 것과 같음) — FK를 선언한
+      `places/models.py`에서 한 번에 잡았다. 안 고쳤으면 TTJ031이 요청 핸들러에서
+      터졌을 것.
+
+      **실측 검증(로컬 DB, `scripts/rerank_smoke.py`, 28항목 전부 통과)**: ①리랭킹이
+      검색 순서를 실제로 바꿈(질의 `"산책"` 춘천 — 검색 1위 '의암호스카이워크' → 리랭킹
+      1위 '킹카누 나루터', 그 문서는 **검색에선 31위**) ②어휘 대응표(`음식점` 13건 vs
+      문자열 비교 0건) ③미적재 유형 요청 전원 미충족+사유 ④선호 조건 없음 → 전원 1.0
+      ⑤좌표 오류 행(춘천 전량 477후보) 연결성 제외 + 가중치 재정규화(`condition 0.5 /
+      theme 0.3125 / completeness 0.1875`, 합 1.0) ⑥연결성 324종(0.000~1.000, 상수
+      아님) ⑦`data_completeness` NULL이면 0이 아니라 성분 제외 ⑧재현성(2회 순서·점수
+      완전 일치) ⑨`RERANK_LOG`에 순서 1..N·4항목 점수·**가중치 스냅샷**·요청 스냅샷·
+      근거 문구 저장 ⑩가중치를 바꾸면 순서가 실제로 바뀜 ⑪곡성 34후보 전원 네 성분
+      계산됨. TTJ028·TTJ029 스모크 재실행으로 회귀 없음 확인.
+      상세는 `functional-spec.md` F-R5 "TTJ030 구현 정정", `data-model.md` RERANK_LOG절.
+      **다음은 TTJ031(F-R6 근거 패키지 조립)** — P8 절의 «TTJ031 · LLM 컨텍스트 구성»과
+      같은 작업이다(팀원2와의 계약 지점이라 그 절에 있다).
 - [ ] **TTJ032 · 생성 장소 존재 검증** — AI가 답한 장소를 콘텐츠ID 또는 정규화 명칭으로 원본 DB와 대조.
       완료 기준: **존재하지 않는 장소가 최종 일정에 저장되지 않음**
 - [ ] **TTJ033 · 장소별 출처 표시** — 추천 이유·사용 API·조회일·확인 필요사항. 완료 기준: 모든 추천 장소에 출처 1개 이상

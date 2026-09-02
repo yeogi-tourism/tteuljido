@@ -45,6 +45,9 @@ apps/api/
 │   │   ├── models.py              # PLACE, PLACE_HUB, PLACE_RELATION, PLACE_THEME, PLACE_MEDIA, PLACE_MATCH_LOG
 │   │   ├── naming.py              # 명칭 정규화 — A1 과 ID 가 조인되지 않는 API 가 절반이다
 │   │   ├── matching.py            # 이름으로 PLACE 를 찾는 4단계 판정기 (TTJ013) — 좌표는 기록·거부만
+│   │   │                           # + usable_coords() (TTJ030) — A1 원본 오류 좌표 배제 판정
+│   │   ├── completeness.py        # TTJ030 — data_completeness 계산식(순수 함수, DB 모름)
+│   │   ├── compute_completeness.py # 배치 진입점 `python -m app.places.compute_completeness` (TTJ030)
 │   │   ├── collect_places.py      # A1·A4·A5
 │   │   ├── collect_themes.py      # A6·A7·A8·A11·A16 — 테마 태그
 │   │   ├── collect_media.py       # A9·A12·A10 — 사진·수상작·다국어
@@ -90,12 +93,12 @@ apps/api/
 │   │
 │   ├── rag/                       # 팀원1 구축 / 팀원2 소비 — 별도 엔드포인트 없음, 내부 모듈
 │   │   ├── chunking.py            # TTJ026 완료(2026-09-01) — 순수 함수(chunk_text 등), DB 모름
-│   │   ├── models.py              # PLACE_CHUNK (TTJ026 신설)
+│   │   ├── models.py              # PLACE_CHUNK (TTJ026) · RERANK_LOG (TTJ030)
 │   │   ├── collect_chunks.py      # 배치 진입점 `python -m app.rag.collect_chunks` (TTJ026)
 │   │   ├── embedding.py           # TTJ027 완료(2026-09-01) — 순수 함수(needs_embedding·batched), DB 모름
 │   │   ├── collect_embeddings.py  # 배치 진입점 `python -m app.rag.collect_embeddings` (TTJ027)
-│   │   ├── search.py              # TTJ028·029 완료(2026-09-01) — F-R3 필수(hard) 필터 + F-R4 하이브리드검색(RRF+관계가산점)
-│   │   ├── rerank.py              # TTJ030
+│   │   ├── search.py              # TTJ028·029·030 완료 — F-R3 필터 + F-R4 하이브리드검색 + F-R5 리랭킹 진입점(DB·로그)
+│   │   ├── rerank.py              # TTJ030 완료(2026-09-02) — F-R5 4항목 가중합(순수 함수, DB 모름)
 │   │   ├── evidence.py            # 근거패키지 조립 + 장소존재검증 (TTJ031,032) — 팀원2가 여기 인터페이스만 알면 됨
 │   │   └── schema.py
 │   │
@@ -148,9 +151,14 @@ apps/api/
 > F-R4 하이브리드 검색까지 구현했다(TTJ029, 2026-09-01)** — `apply_hard_filters()`(실행 없이 필터가
 > 걸린 `Select`만 반환)를 `hybrid_search(db, EvidenceRequest) -> list[SearchMatch]`가 그대로 이어받아
 > 키워드(FTS)·벡터(pgvector HNSW) 정렬 조건만 얹고 RRF로 결합, `PLACE_RELATION` 중심·연관 가산점을
-> 더한다. **F-R5 리랭킹(TTJ030)·F-R6 패키지 조립(TTJ031, `evidence.py::build_evidence_package`)은
-> 여전히 미구현**(`NotImplementedError` 유지) — 다음 세션이 TTJ030부터 이어간다. 진행 상태의 원본은
-> `checklist-team1.md` 0장 · `checklist-team2.md` 0장.
+> 더한다.
+> **[2026-09-02, TTJ030 반영] F-R5 리랭킹까지 구현됐다** — `rag/rerank.py`(순수 함수, 4항목 가중합)
+> + `rag/search.py::rerank(db, request, matches) -> list[RerankedMatch]`(DB 조회·정렬·`RERANK_LOG`
+> 기록). `rag/models.py`에 `RerankLog` 추가(마이그레이션 14번째), `places/{completeness,
+> compute_completeness}.py` 신설(`PLACE.data_completeness`가 그동안 전량 NULL이었다 — F-R5가 그
+> 값을 가중합 입력으로 요구해 계산식을 이번에 처음 정의했다). **F-R6 패키지 조립(TTJ031,
+> `evidence.py::build_evidence_package`)만 여전히 미구현**(`NotImplementedError` 유지) — 다음 세션이
+> TTJ031부터 이어간다. 진행 상태의 원본은 `checklist-team1.md` 0장 · `checklist-team2.md` 0장.
 
 ## 설계 이유
 

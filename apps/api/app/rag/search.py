@@ -1,10 +1,22 @@
-"""F-R3 메타데이터 필수(hard) 필터 (TTJ028) + F-R4 하이브리드 검색 (TTJ029).
+"""F-R3 메타데이터 필수(hard) 필터 (TTJ028) + F-R4 하이브리드 검색 (TTJ029)
++ F-R5 리랭킹 진입점 (TTJ030).
 
-`build_evidence_package`(F-R6, TTJ031)가 이 함수들을 1·2단계로 순서대로 호출할
-예정이다(`evidence.py::build_evidence_package` docstring "처리 순서"). 리랭킹
-(F-R5, TTJ030)은 다음 세션 몫으로 손대지 않는다 — `hybrid_search()`가 돌려주는
-`SearchMatch.final_score`(RRF + 관계 가산점)는 TTJ030의 4항목 가중합(조건적합도·
-테마적합도·연결성·데이터충족도) 중 어디에도 속하지 않는, 검색 랭커 자체의 점수다.
+`build_evidence_package`(F-R6, TTJ031)가 이 함수들을 1~3단계로 순서대로 호출할
+예정이다(`evidence.py::build_evidence_package` docstring "처리 순서"):
+`apply_hard_filters` → `hybrid_search` → `rerank`.
+
+`hybrid_search()`가 돌려주는 `SearchMatch.final_score`(RRF + 관계 가산점)는
+TTJ030의 4항목 가중합(조건적합도·테마적합도·연결성·데이터충족도) 중 어디에도
+속하지 않는, 검색 랭커 자체의 점수다 — **`rerank()`는 이 값을 가중합 입력으로 쓰지
+않는다.** 로그에는 `searchFinalScore`로 나란히 남겨 두 순위를 비교할 수 있게만 한다.
+
+## F-R5 — 리랭킹 (`rerank`, TTJ030 신규)
+
+채점 규칙(4항목 가중합, 성분별 판단 근거)은 전부 `app/rag/rerank.py` 모듈
+docstring에 있다 — 그 파일은 DB를 모르는 순수 함수고, 여기 `rerank()`는 그 함수에
+필요한 DB 값(`PLACE` 좌표·카테고리·`data_completeness`, `PLACE_THEME` 검증 태그)을
+읽어 넘기고 결과를 `RERANK_LOG`에 남기는 층이다(`derive.py`↔`derive_metrics.py`와
+같은 분리).
 
 ## F-R4 — 하이브리드 검색 (`hybrid_search`, TTJ029 신규)
 
@@ -167,8 +179,15 @@ from sqlalchemy import Select, exists, false, func, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.places.models import PlaceRelation, PlaceTheme
-from app.rag.models import PlaceChunk
+from app.places.matching import usable_coords
+from app.places.models import Place, PlaceRelation, PlaceTheme
+from app.rag.models import PlaceChunk, RerankLog
+from app.rag.rerank import (
+    RerankCandidate,
+    RerankComponents,
+    RerankWeights,
+    score_candidates,
+)
 from app.rag.schema import EvidenceRequest
 from app.regions.models import Region
 from app.shared.llm.factory import get_embedding_client
@@ -177,6 +196,8 @@ __all__ = [
     "apply_hard_filters",
     "filter_chunks",
     "hybrid_search",
+    "rerank",
+    "RerankedMatch",
     "SearchMatch",
     "THEME_BARRIER_FREE",
     "THEME_PET_ALLOWED",
@@ -406,3 +427,205 @@ def hybrid_search(
 
     matches.sort(key=lambda m: (-m.final_score, str(m.chunk.id)))
     return matches
+
+
+# ---------------------------------------------------------------------------
+# F-R5 — 리랭킹 (TTJ030)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class RerankedMatch:
+    """리랭킹 결과 1건 — 검색 결과 + 4항목 점수 + 최종 순위.
+
+    `hybrid_search()`의 `SearchMatch`를 버리지 않고 `match`로 그대로 안고 간다 —
+    F-R6(TTJ031)이 `EvidencePlace`를 조립할 때 검색 근거(`match_reasons`)와 리랭킹
+    근거(`components.reasons`)를 둘 다 써야 하고, 두 순위를 비교해야 로그가 읽힌다.
+    """
+
+    match: SearchMatch
+    place: Place
+    components: RerankComponents
+    rerank_score: float
+    rank: int                       # 1부터. `rerank_score` 내림차순
+    log_id: uuid.UUID | None        # 이 결과가 기록된 `RERANK_LOG` 행 (전 항목 동일)
+
+
+def _load_place_context(
+    db: Session, place_ids: set[uuid.UUID]
+) -> tuple[dict[uuid.UUID, Place], dict[uuid.UUID, frozenset[str]]]:
+    """후보 장소의 `PLACE` 행과 **검증된** 테마 태그 집합.
+
+    테마는 `verified=true` 만 센다 — `apply_hard_filters`의 판단 1·2와 같은 기준이다
+    (지금은 전량 true라 사실상 "태그 존재"와 같지만, TTJ038이 `false` 행을 만들면
+    그 즉시 갈린다).
+    """
+    if not place_ids:
+        return {}, {}
+
+    places = {p.id: p for p in db.scalars(select(Place).where(Place.id.in_(place_ids)))}
+
+    theme_rows = db.execute(
+        select(PlaceTheme.place_id, PlaceTheme.theme)
+        .where(PlaceTheme.place_id.in_(place_ids), PlaceTheme.verified.is_(True))
+        .distinct()
+    ).all()
+    themes: dict[uuid.UUID, set[str]] = {}
+    for pid, theme in theme_rows:
+        themes.setdefault(pid, set()).add(theme)
+
+    return places, {pid: frozenset(v) for pid, v in themes.items()}
+
+
+def _weights() -> RerankWeights:
+    return RerankWeights(
+        condition=settings.RERANK_WEIGHT_CONDITION,
+        theme=settings.RERANK_WEIGHT_THEME,
+        connectivity=settings.RERANK_WEIGHT_CONNECTIVITY,
+        completeness=settings.RERANK_WEIGHT_COMPLETENESS,
+    )
+
+
+def _log_row(
+    request: EvidenceRequest,
+    weights: RerankWeights,
+    ranked: list[RerankedMatch],
+    candidate_count: int,
+) -> RerankLog:
+    limit = settings.RERANK_LOG_MAX_RESULTS
+    results = [
+        {
+            "rank": r.rank,
+            "chunkId": str(r.match.chunk.id),
+            "placeId": str(r.place.id),
+            "contentId": r.place.content_id,
+            "name": r.place.name,
+            "category": r.place.category,
+            "chunkType": r.match.chunk.chunk_type,
+            "theme": r.match.chunk.theme,
+            "conditionFit": r.components.condition_fit,
+            "themeFit": r.components.theme_fit,
+            "connectivity": r.components.connectivity,
+            "dataCompleteness": r.components.data_completeness,
+            "rerankScore": r.rerank_score,
+            "effectiveWeights": r.components.effective_weights,
+            "excluded": r.components.excluded,
+            # 검색 랭커 쪽 점수 — 리랭킹 입력이 아니고, 두 순위를 비교하기 위한 참고값
+            "searchFinalScore": r.match.final_score,
+            "keywordRank": r.match.keyword_rank,
+            "vectorRank": r.match.vector_rank,
+            "reasons": [*r.match.match_reasons, *r.components.reasons],
+        }
+        for r in ranked[:limit]
+    ]
+    return RerankLog(
+        region_code=request.regionCode,
+        query=request.query,
+        request=request.model_dump(mode="json"),
+        weights=weights.as_dict(),
+        candidate_count=candidate_count,
+        logged_count=len(results),
+        results=results,
+    )
+
+
+def rerank(
+    db: Session,
+    request: EvidenceRequest,
+    matches: list[SearchMatch],
+    *,
+    persist_log: bool | None = None,
+) -> list[RerankedMatch]:
+    """F-R5 리랭킹. `hybrid_search()`의 결과를 4항목 가중합으로 다시 정렬한다.
+
+    채점 규칙과 그 판단 근거는 `app/rag/rerank.py` 모듈 docstring에 있다. 여기서
+    하는 일은 셋이다 — (1) 후보 장소의 DB 값을 읽어 순수 함수 입력으로 변환,
+    (2) 채점·정렬, (3) `RERANK_LOG` 기록(F-R5 완료 조건, TTJ061 입력).
+
+    정렬은 `rerank_score` 내림차순, 동점은 `chunk.id` 오름차순 — `hybrid_search()`와
+    같은 타이브레이크라 같은 입력이면 항상 같은 순서다(재현성).
+
+    Args:
+        matches: `hybrid_search()`의 결과. 빈 리스트면 아무 일도 하지 않고 빈
+            리스트를 돌려준다(로그도 남기지 않는다 — 평가할 순서가 없다).
+        persist_log: 생략 시 `settings.RERANK_LOG_ENABLED`. 로그 행은 `db.add()` +
+            `db.flush()` 까지만 한다 — **커밋은 호출부 몫**이다(요청 하나의 트랜잭션
+            경계를 이 함수가 임의로 끊지 않는다).
+
+    Returns:
+        `rerank_score` 내림차순 `RerankedMatch` 목록.
+    """
+    if not matches:
+        return []
+
+    weights = _weights()
+    place_ids = {m.chunk.place_id for m in matches}
+    places, verified_themes = _load_place_context(db, place_ids)
+
+    candidates: list[RerankCandidate] = []
+    for m in matches:
+        place = places.get(m.chunk.place_id)
+        if place is None:
+            # `PLACE_CHUNK.place_id`는 NOT NULL + CASCADE라 정상적으로는 없을 수 없다.
+            continue
+        coords = usable_coords(place.lat, place.lng)
+        candidates.append(
+            RerankCandidate(
+                key=str(m.chunk.id),
+                place_key=str(place.id),
+                category=place.category,
+                verified_themes=verified_themes.get(place.id, frozenset()),
+                lat=coords[0] if coords else None,
+                lng=coords[1] if coords else None,
+                data_completeness=(
+                    float(place.data_completeness)
+                    if place.data_completeness is not None
+                    else None
+                ),
+            )
+        )
+
+    components = score_candidates(
+        candidates,
+        themes=list(request.themes),
+        categories=list(request.categories),
+        weights=weights,
+    )
+
+    scored: list[tuple[SearchMatch, Place, RerankComponents]] = [
+        (m, places[m.chunk.place_id], components[str(m.chunk.id)])
+        for m in matches
+        if m.chunk.place_id in places and str(m.chunk.id) in components
+    ]
+    scored.sort(key=lambda t: (-t[2].score, str(t[0].chunk.id)))
+
+    ranked = [
+        RerankedMatch(
+            match=m,
+            place=place,
+            components=comp,
+            rerank_score=comp.score,
+            rank=i + 1,
+            log_id=None,
+        )
+        for i, (m, place, comp) in enumerate(scored)
+    ]
+
+    should_log = settings.RERANK_LOG_ENABLED if persist_log is None else persist_log
+    if not should_log or not ranked:
+        return ranked
+
+    row = _log_row(request, weights, ranked, candidate_count=len(matches))
+    db.add(row)
+    db.flush()  # id 확보 — 커밋은 호출부(문서화된 계약)
+    return [
+        RerankedMatch(
+            match=r.match,
+            place=r.place,
+            components=r.components,
+            rerank_score=r.rerank_score,
+            rank=r.rank,
+            log_id=row.id,
+        )
+        for r in ranked
+    ]

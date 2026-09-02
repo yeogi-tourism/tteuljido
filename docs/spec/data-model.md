@@ -592,6 +592,46 @@ SELECT job_name, MAX(started_at) FROM job_run WHERE status = 'success' GROUP BY 
 SELECT * FROM job_run WHERE status = 'failed' ORDER BY started_at DESC;
 ```
 
+### RERANK_LOG — 리랭킹 평가 로그
+TTJ030 신설(2026-09-02, 마이그레이션 14번째 `20260902_1745_rerank_log_table.py`).
+F-R5 완료 조건 "결과 순서와 각 항목 점수를 평가 로그로 저장"의 실물이고, 독자는
+TTJ061(RAG 검색 품질 평가)이다. 실물 모델은 `app/rag/models.py::RerankLog`.
+
+**리랭킹 1회 호출 = 행 1개.** 후보별로 행을 나누지 않고 `results` jsonb 배열 하나에
+담는다 — 평가의 단위가 후보가 아니라 «질의 1건»이기 때문이다(TTJ061이 답할 질문은
+"이 질의에 대해 나온 **순서**가 타당한가"이지 "이 청크의 점수가 얼마인가"가 아니다).
+후보를 행으로 펴면 순서를 읽을 때마다 GROUP BY 로 다시 묶어야 하고, 한 요청의
+스냅샷이 여러 행에 흩어져 부분 저장이 가능해진다. 같은 이유로 jsonb 를 쓴 선례가
+이미 있다 — `OPPORTUNITY_CARD.score_inputs`, `API_FETCH_LOG.raw_response`,
+`JOB_RUN.summary`.
+
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| `id` | PK | |
+| `region_code` | varchar(5) | 조회 축. 값 자체는 `request` 안에도 있다(중복 의도적) |
+| `query` | text null | 자연어 질의 원문. 조회 축 |
+| `request` | jsonb | `EvidenceRequest` 전체 스냅샷. 스키마가 늘어도 마이그레이션 없이 따라가도록 컬럼으로 펴지 않는다 |
+| `weights` | jsonb | 이 순서를 만든 `RERANK_WEIGHT_*` 4개. **반드시 함께 남긴다** — F-R5 원문이 "가중치는 TTJ061~063 평가로 보정"이라 앞으로 **바뀌는 값**이고, 없으면 로그가 남아 있어도 보정 전후를 비교할 수 없다 |
+| `candidate_count` | int | 리랭킹 입력(=`hybrid_search` 결과) 수 |
+| `logged_count` | int | `results` 에 실제로 담긴 수 (`RERANK_LOG_MAX_RESULTS` 상한) |
+| `results` | jsonb | 순서대로. 원소: `rank`·`chunkId`·`placeId`·`contentId`·`name`·`category`·`chunkType`·`theme`·`conditionFit`·`themeFit`·`connectivity`·`dataCompleteness`·`rerankScore`·`effectiveWeights`·`excluded`·`searchFinalScore`·`keywordRank`·`vectorRank`·`reasons` |
+| `created_at` | timestamptz | |
+
+`searchFinalScore`(F-R4 RRF + 관계 가산점)를 나란히 남기는 이유는 **리랭킹이 그 값을
+입력으로 쓰지 않기 때문**이다 — 두 순위가 얼마나 갈리는지가 곧 F-R5가 실제로 일을
+하는지의 증거다(실측: 질의 `"산책"`에서 리랭킹 1위 문서가 검색에선 31위였다).
+
+유니크 제약 없음 — 같은 조건으로 여러 번 검색하면 그때마다 새 행이 쌓이는 게 정상이다.
+
+> **`PLACE.data_completeness` 정정(2026-09-02).** 이 컬럼은 2026-08-18 마이그레이션
+> 때부터 있었고 모델 주석에 `# TTJ014`라고 적혀 있었지만, **값을 쓰는 코드가 프로젝트
+> 전체에 한 곳도 없어 435행 전량 `NULL`**이었다. TTJ030이 계산식을 처음 정의하고
+> (`app/places/completeness.py`, 7항목 동일 가중) 배치로 채웠다
+> (`python -m app.places.compute_completeness`, 공공API 호출 0회 — 이미 적재된
+> `PLACE` 컬럼과 `PLACE_CHUNK` 존재 여부만 읽는다). 필드 선정 근거와 `tel` 을 분모에서
+> 뺀 이유는 `functional-spec.md` F-R5 "TTJ030 구현 정정" ④ 참고. 값 범위는
+> `Numeric(4,3)`, 실측 분포 `1.000×47 / 0.857×288 / 0.714×100`.
+
 ### OPPORTUNITY_CARD — 기회 카드
 TTJ019~023. **캐시성 테이블** — 스케줄러가 갱신, 조회는 읽기 전용 (4.3 결정).
 **구현 완료 (2026-08-28, TTJ022 쓰기 + TTJ023 읽기)** —
@@ -890,6 +930,7 @@ TTJ064, TTJ065.
 | `ORGANIZATION` | `code` UQ (대문자 정규화) | 로그인 시 회사 조회 (TTJ068) |
 | `APP_USER` | `(org_id, login_id)` UQ | 로그인 조회. 회사 안에서만 유일 (TTJ068) |
 | `PLACE_CHUNK` | `embedding` HNSW (pgvector) | 벡터 검색 (TTJ029) |
+| `RERANK_LOG` | `(region_code, created_at)`, `created_at` | 리랭킹 품질 평가 조회 (TTJ030 → TTJ061) |
 
 ---
 

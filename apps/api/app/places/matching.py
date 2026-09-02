@@ -89,11 +89,18 @@ from typing import Any, Iterable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.places.models import Place
 from app.places.naming import bracket_stripped, branch_head, normalize
 from app.regions.models import Region, RegionAlias
 
-__all__ = ["MatchResult", "PlaceMatchIndex", "haversine_m", "tokenize"]
+__all__ = [
+    "MatchResult",
+    "PlaceMatchIndex",
+    "haversine_m",
+    "tokenize",
+    "usable_coords",
+]
 
 # 이름을 어절로 가르는 문자들. `naming.normalize()` 가 어차피 지우는 문자와 같은 집합이라
 # "정규화 전에 여기서 자르고, 조각마다 normalize" 하면 토큰이 만들어진다.
@@ -140,6 +147,32 @@ def haversine_m(
     dy = a_lat - b_lat
     dx = (a_lng - b_lng) * math.cos(math.radians((a_lat + b_lat) / 2))
     return 111_320.0 * math.sqrt(dy * dy + dx * dx)
+
+
+def usable_coords(
+    lat: Decimal | float | None, lng: Decimal | float | None
+) -> tuple[float, float] | None:
+    """좌표가 **쓸 수 있는 값인지** 판정해 `(lat, lng)` 또는 `None` (TTJ030 신설).
+
+    `haversine_m` 은 두 좌표가 주어지면 거리를 계산할 뿐 그 값이 말이 되는지 보지
+    않는다. 그런데 A1 원본에 실제로 말이 안 되는 좌표가 있다 — 실측(2026-09-02)으로
+    `PLACE` 435행 중 1행(춘천 의암수력발전소)이 lat 19.694 / lng 117.993(남중국해)
+    으로 들어와 있고, 주소 문자열은 정상적으로 춘천시다. **값을 고치지 않는다** —
+    공공API 원본이 정본이고 우리가 좌표를 창작할 수는 없으므로(R2), 쓰는 시점에
+    "좌표 없음"으로만 취급한다.
+
+    이 판정을 `haversine_m` 안에 넣지 않은 이유: TTJ013 의 중복 판정은 "5 km 초과면
+    거부하되 거리 자체는 로그에 남긴다"라서, 범위 밖 좌표라도 거리를 계산해 기록할
+    수 있어야 한다. 판정과 계산을 분리해 둔다.
+    """
+    if lat is None or lng is None:
+        return None
+    lat_f, lng_f = float(lat), float(lng)
+    if not (settings.GEO_LAT_MIN <= lat_f <= settings.GEO_LAT_MAX):
+        return None
+    if not (settings.GEO_LNG_MIN <= lng_f <= settings.GEO_LNG_MAX):
+        return None
+    return lat_f, lng_f
 
 
 def tokenize(name: str | None) -> tuple[str, ...]:

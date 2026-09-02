@@ -225,6 +225,43 @@ class Settings(BaseSettings):
     # F-R4 원문 그대로 — 연관 관광지 가산점 계수(× 1/rank).
     HYBRID_SEARCH_RELATED_BONUS: float = 0.05
 
+    # ---- RAG 리랭킹 (TTJ030, F-R5) ----
+    # F-R5 원문의 4항목 가중합을 **개별 설정값 4개**로 뺀다. 원문 자체가 "가중치는
+    # 설정값(코드 하드코딩 금지) — TTJ061~063 평가로 보정"이라고 명시했다. 딕셔너리
+    # 하나(`RERANK_WEIGHTS`)로 두지 않은 이유: pydantic-settings 는 `.env` 한 줄에
+    # JSON 을 넣어야 딕셔너리를 덮어쓸 수 있어, 가중치 하나만 바꿔 재실험하는 게
+    # 어려워진다. 개별 스칼라면 `RERANK_WEIGHT_THEME=0.30` 한 줄로 끝난다.
+    #
+    # **합이 1.0 이 아니어도 동작한다** — 계산 불가한 성분(연결성·데이터충족도)이
+    # 빠지면 어차피 남은 가중치를 1.0 으로 재정규화하기 때문이다
+    # (`app/rag/rerank.py::rerank_score`, TTJ019 의 조건부 제외와 같은 패턴).
+    RERANK_WEIGHT_CONDITION: float = 0.40
+    RERANK_WEIGHT_THEME: float = 0.25
+    RERANK_WEIGHT_CONNECTIVITY: float = 0.20
+    RERANK_WEIGHT_COMPLETENESS: float = 0.15
+
+    # 리랭킹 1회의 순서·항목별 점수를 `RERANK_LOG` 에 남길지 (F-R5 완료 조건,
+    # TTJ061 입력). 끄는 건 검증 스크립트가 로그를 오염시키지 않고 반복 호출할 때뿐이다.
+    RERANK_LOG_ENABLED: bool = True
+    # 로그 jsonb 에 담을 후보 수 상한. 순서 평가가 목적이라 상위권만 있으면 되고,
+    # 한 행의 jsonb 가 무한정 커지는 걸 막는다.
+    RERANK_LOG_MAX_RESULTS: int = 100
+
+    # ---- 좌표 유효 범위 (TTJ030) ----
+    # **실측(2026-09-02)**: `PLACE` 435행 중 1행(춘천 의암수력발전소, contentId
+    # 2465230)이 A1 원본에서 lat 19.694 / lng 117.993 으로 온다 — 남중국해 한복판,
+    # 주소는 정상적으로 "강원특별자치도 춘천시 신동면"이다. 공공API 원본의 오류라
+    # 우리가 고칠 수 없고, 그대로 두면 F-R5 연결성(후보 간 평균 직선거리)에서 이 한
+    # 행이 1,800 km 짜리 거리 쌍을 만들어 같은 집합의 다른 후보 점수까지 끌어내린다.
+    # 그래서 이 범위 밖 좌표는 "좌표 없음"으로 취급한다(값을 고치지 않는다 — 원본은
+    # 그대로 두고 사용 시점에만 배제, TTJ013 이 좌표를 매칭 근거로 안 쓰기로 한 것과
+    # 같은 태도). 범위는 대한민국 실효 영역(마라도 33.06N · 백령도 124.6E ·
+    # 독도 131.87E)을 여유 있게 감싼다.
+    GEO_LAT_MIN: float = 33.0
+    GEO_LAT_MAX: float = 39.0
+    GEO_LNG_MIN: float = 124.0
+    GEO_LNG_MAX: float = 132.0
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]

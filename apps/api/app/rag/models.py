@@ -1,4 +1,5 @@
-"""`PLACE_CHUNK` — RAG 청크 (TTJ026 · TTJ027). `data-model.md` PLACE_CHUNK 절.
+"""`PLACE_CHUNK` — RAG 청크 (TTJ026 · TTJ027) · `RERANK_LOG` — 리랭킹 평가 로그 (TTJ030).
+`data-model.md` PLACE_CHUNK / RERANK_LOG 절.
 
 **`data-model.md` 정본보다 컬럼이 늘었다.** 정본은 `id`/`place_id`/`content`/`embedding`/
 `content_hash`/`lang`/`source_api`/`fetched_at`만 적어 뒀지만, 실제 구현은 `region_id`·
@@ -42,7 +43,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.places.models import Place
@@ -146,3 +147,56 @@ class PlaceChunk(Base):
     )
 
     place: Mapped["Place"] = relationship()
+
+
+class RerankLog(Base):
+    """리랭킹 **1회 호출** = 행 1개 (`RERANK_LOG`, TTJ030). F-R5 완료 조건.
+
+    F-R5 는 "결과 순서와 각 항목 점수를 평가 로그로 저장"을 완료 조건으로 요구하고,
+    그 독자는 TTJ061(RAG 검색 품질 평가)이다.
+
+    **후보별로 행을 나누지 않고 `results` jsonb 배열 하나에 담는다.** 평가의 단위가
+    후보가 아니라 «질의 1건»이기 때문이다 — TTJ061 이 답해야 하는 질문은 "이 질의에
+    대해 나온 순서가 타당한가"이지 "이 청크의 점수가 얼마인가"가 아니다. 후보를 행으로
+    펴면 순서를 읽으려면 매번 GROUP BY 로 다시 묶어야 하고, 한 요청의 스냅샷이 여러
+    행에 흩어져 부분 저장이 가능해진다. 이 프로젝트가 이미 같은 이유로 jsonb 를 쓴
+    선례가 있다 — `OPPORTUNITY_CARD.score_inputs`(F-O1 성분 스냅샷),
+    `API_FETCH_LOG.raw_response`, `JOB_RUN.summary`.
+
+    **`weights` 를 반드시 함께 남긴다.** F-R5 원문이 "가중치는 설정값 — TTJ061~063
+    평가로 보정"이라고 못박았으므로, 가중치는 앞으로 **바뀌는 값**이다. 어떤 가중치로
+    나온 순서인지 없으면 보정 전후 로그를 나란히 놓고 비교할 수 없다 — 로그가
+    남아 있는데도 평가에 쓸 수 없게 된다.
+
+    **요청 원문(`request`)도 통째로 남긴다.** `region_code`·`query` 만 컬럼으로 빼
+    조회 축으로 쓰고, 나머지 조건(`themes`/`categories`/`petAllowed`/…)은 스키마가
+    늘어나도 마이그레이션 없이 따라가도록 jsonb 에 둔다.
+    """
+
+    __tablename__ = "rerank_log"
+    __table_args__ = (
+        Index("ix_rerank_log_region_created", "region_code", "created_at"),
+        Index("ix_rerank_log_created", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+
+    # 조회 축 — TTJ061 이 "이 지역/이 질의의 최근 결과"를 바로 뽑을 수 있게 뺀 컬럼.
+    # 값 자체는 `request` 안에도 그대로 들어 있다(중복은 의도적).
+    region_code: Mapped[str] = mapped_column(String(5))
+    query: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    request: Mapped[dict] = mapped_column(JSONB)   # EvidenceRequest 전체 스냅샷
+    weights: Mapped[dict] = mapped_column(JSONB)   # 설정 원본 RERANK_WEIGHT_* 4개
+
+    candidate_count: Mapped[int] = mapped_column(Integer)  # 리랭킹 입력(=검색 결과) 수
+    logged_count: Mapped[int] = mapped_column(Integer)     # results 에 실제로 담긴 수
+
+    # 순서대로. 원소: rank·chunkId·placeId·contentId·name·category·
+    # conditionFit·themeFit·connectivity·dataCompleteness·rerankScore·
+    # effectiveWeights·excluded·searchFinalScore·keywordRank·vectorRank·reasons
+    results: Mapped[list] = mapped_column(JSONB)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
