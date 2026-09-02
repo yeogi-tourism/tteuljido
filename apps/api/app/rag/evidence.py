@@ -62,6 +62,16 @@ def build_evidence_package(
     Note:
         호출자는 반환 타입을 **반드시 분기**해야 한다. `EvidenceUnavailable` 을
         받으면 생성을 중단하고 사용자에게 조건 완화를 안내한다 (F-P1 `unresolvedFields` 와 별개).
+
+    Warning:
+        ⚠️ **3단계(`search.py::rerank`)가 `RERANK_LOG` 행을 `db.add()`+`db.flush()`
+        까지만 하고 커밋하지 않는다** — 요청 하나의 트랜잭션 경계를 그 함수가 임의로
+        끊지 않기 위해서다. 이 함수는 읽기 전용 흐름이라 **호출부가 아무것도 커밋하지
+        않으면 세션이 닫힐 때 그 로그가 조용히 롤백된다** — 에러도 안 난다. 그러면
+        F-R5 완료 조건("결과 순서와 각 항목 점수를 평가 로그로 저장", TTJ061 입력)이
+        실질적으로 무효가 된다. 이 함수를 구현할 때(TTJ031) **로그 커밋 책임을 어디에
+        둘지 반드시 정할 것** — 호출부가 커밋하게 하거나, 감사 로그이므로 별도 세션에
+        서 독립 커밋하거나 둘 중 하나다.
     """
     raise NotImplementedError(
         "P6 에서 구현한다. 그전까지 팀원2는 build_mock_evidence_package 를 쓴다 "

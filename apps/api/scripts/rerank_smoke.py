@@ -139,10 +139,11 @@ def main() -> None:
         )
         r_none = rerank(db, req_none, hybrid_search(db, req_none), persist_log=False)
         check(
-            "미적재 유형('축제공연행사') 요청은 전원 미충족 + 사유 명시",
-            all(r.components.condition_fit == 0.0 for r in r_none)
-            and any("수집 대상 아닌 유형" in s for s in r_none[0].components.reasons),
-            f"조건적합도 전원 0.0 ({len(r_none)}건)",
+            "미적재 유형('축제공연행사') 요청은 미충족이 아니라 조건 제외 + 사유 명시",
+            all(r.components.condition_fit is None for r in r_none)
+            and all("condition_fit" in r.components.excluded for r in r_none)
+            and any("평가할 수 없음" in s for s in r_none[0].components.reasons),
+            f"조건적합도 전원 None(제외) ({len(r_none)}건)",
         )
 
         # ---------------------------------------------------------------
@@ -329,6 +330,71 @@ def main() -> None:
         o2 = sorted(s2, key=lambda k: (-s2[k].score, k))
         check("가중치를 바꾸면 순서가 바뀐다", o1 != o2,
               f"1위 교체 여부: {o1[0] != o2[0]}")
+
+        # ---------------------------------------------------------------
+        head("9-1. 코드리뷰 지적 회귀 — 축퇴 케이스가 중간값으로 위장되지 않는가")
+
+        def _cand(key, place_key, lat, lng, cat="관광지", themes=frozenset(), dc=1.0):
+            return RerankCandidate(
+                key=key, place_key=place_key, category=cat,
+                verified_themes=themes, lat=lat, lng=lng, data_completeness=dc,
+            )
+
+        # (a) 좌표 있는 장소가 정확히 2곳 → 두 평균거리가 같은 쌍 하나로 계산돼
+        #     항상 동률 → 백분위 0.5 상수. "계산 불가"를 중간값으로 위장하면 안 된다.
+        two = [_cand("k1", "p1", 37.88, 127.73), _cand("k2", "p2", 37.90, 127.75)]
+        s_two = score_candidates(two, themes=[], categories=[],
+                                 weights=RerankWeights(0.40, 0.25, 0.20, 0.15))
+        check(
+            "좌표 장소 2곳 → 연결성 0.5 가 아니라 계산 불가(None)",
+            all(v.connectivity is None and "connectivity" in v.excluded
+                for v in s_two.values()),
+            "두 장소의 평균거리가 같은 쌍 하나뿐이라 순위가 정보를 못 담는다",
+        )
+        # 거리를 아무리 벌려도 결과가 같아야 한다(0.5였다면 여기서도 0.5로 같았다)
+        two_far = [_cand("k1", "p1", 37.88, 127.73), _cand("k2", "p2", 38.50, 128.50)]
+        s_far = score_candidates(two_far, themes=[], categories=[],
+                                 weights=RerankWeights(0.40, 0.25, 0.20, 0.15))
+        check(
+            "2곳이 100 m든 80 km든 결과가 같다 (연결성이 정보를 못 담는다는 증거)",
+            all(v.connectivity is None for v in s_far.values()),
+        )
+        # (b) 3곳이면 정상 계산된다 — 위 가드가 과하게 잡지 않는지
+        three = two + [_cand("k3", "p3", 37.95, 127.80)]
+        s_three = score_candidates(three, themes=[], categories=[],
+                                   weights=RerankWeights(0.40, 0.25, 0.20, 0.15))
+        conn3 = {v.connectivity for v in s_three.values()}
+        check("3곳이면 연결성이 정상 계산된다 (가드가 과하지 않다)",
+              None not in conn3 and len(conn3) > 1, f"값 {sorted(conn3)}")
+
+        # (c) 미적재 유형만 요청 → 0.0(미충족)이 아니라 조건 자체가 평가 불가
+        only_bad = [_cand("k1", "p1", 37.88, 127.73, themes=frozenset({"무장애"})),
+                    _cand("k2", "p2", 37.90, 127.75), _cand("k3", "p3", 37.95, 127.80)]
+        s_bad = score_candidates(only_bad, themes=[], categories=["쇼핑"],
+                                 weights=RerankWeights(0.40, 0.25, 0.20, 0.15))
+        check(
+            "요청 유형이 전부 미적재면 조건적합도 0.0 이 아니라 제외",
+            all(v.condition_fit is None and "condition_fit" in v.excluded
+                for v in s_bad.values()),
+            "어떤 후보도 만족시킬 수 없는 조건을 «미충족»으로 세지 않는다",
+        )
+        # 일부만 미적재면 조건은 살아 있어야 한다
+        s_mixed = score_candidates(only_bad, themes=[], categories=["관광지", "쇼핑"],
+                                   weights=RerankWeights(0.40, 0.25, 0.20, 0.15))
+        check(
+            "일부만 미적재면 조건은 살아 있다 (`관광지`로 평가)",
+            all(v.condition_fit == 1.0 for v in s_mixed.values())
+            and any("수집 대상 아닌 유형" in r for r in
+                    next(iter(s_mixed.values())).reasons),
+        )
+        # 테마 조건이 함께 있으면 미적재 유형이 그 점수를 깎지 않아야 한다
+        s_theme_only = score_candidates(only_bad, themes=["무장애"], categories=["쇼핑"],
+                                        weights=RerankWeights(0.40, 0.25, 0.20, 0.15))
+        check(
+            "미적재 유형이 다른 조건 점수를 깎지 않는다",
+            s_theme_only["k1"].condition_fit == 1.0,
+            f"무장애 충족 장소의 조건적합도 = {s_theme_only['k1'].condition_fit} (0.5 였다면 버그)",
+        )
 
         # ---------------------------------------------------------------
         head("10. 곡성 — 소규모 지역에서도 동작")

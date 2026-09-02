@@ -70,8 +70,6 @@ def compute_for_place(place: Place, has_overview: bool):
         CompletenessInput(
             addr1=place.addr1,
             addr2=place.addr2,
-            lat=place.lat,
-            lng=place.lng,
             first_image=place.first_image,
             lcls_systm1=place.lcls_systm1,
             lcls_systm2=place.lcls_systm2,

@@ -202,7 +202,7 @@ def condition_fit(
     candidate: RerankCandidate,
     themes: list[str],
     categories: list[str],
-) -> tuple[float, list[str]]:
+) -> tuple[float | None, list[str]]:
     """사용자 선호(soft) 조건 충족 비율 + 근거 문구.
 
     조건 하나의 단위는 이렇게 센다:
@@ -212,7 +212,14 @@ def condition_fit(
       "요청한 목록 안에 드는가"가 곧 하나의 조건이다 — 카테고리를 3개 요청했다고
       조건이 3개가 되면 카테고리 쪽 비중이 요청 개수에 따라 멋대로 커진다.
 
-    조건이 하나도 없으면 1.0 (판단 3).
+    조건이 하나도 없으면 1.0 (판단 3). **요청한 유형이 전부 우리가 적재하지 않는
+    것뿐이면(`쇼핑`·`축제공연행사`) 그 조건은 «미충족»이 아니라 «평가 불가»다
+    [2026-09-02 정정]** — 어떤 후보도 구조적으로 만족시킬 수 없으므로 0.0 으로 세면
+    "데이터가 없다"가 "이 장소가 나쁘다"로 둔갑한다(판단 5와 같은 원칙). 그 조건을
+    `total` 에서 빼고, 그래서 셀 조건이 하나도 안 남으면 `None` 을 돌려준다 —
+    호출부가 조건적합도 성분 자체를 가중합에서 빼고 나머지를 재정규화한다.
+    (일부만 적재 대상이면 — 예: `["관광지","쇼핑"]` — 조건은 살아 있고 `관광지` 로
+    평가되며, 못 쓰는 유형은 근거 문구에만 남는다.)
 
     Note:
         키워드 검색(FTS)이 조사 붙은 한국어 질의를 못 맞춘다는 TTJ029 실측
@@ -234,7 +241,6 @@ def condition_fit(
             reasons.append(f"선호 테마 '{theme}' 미충족")
 
     if categories:
-        total += 1
         allowed: set[str] = set()
         unknown: list[str] = []
         for requested in categories:
@@ -242,16 +248,28 @@ def condition_fit(
             if not mapped:
                 unknown.append(requested)
             allowed.update(mapped)
-        if candidate.category and candidate.category in allowed:
-            met += 1
-            reasons.append(f"선호 유형 충족 ('{candidate.category}')")
+
+        if not allowed:
+            # 요청한 유형이 전부 미적재 — 어떤 후보도 만족시킬 수 없으므로 조건으로
+            # 세지 않는다(0.0 으로 세면 "우리가 안 담는다"가 "이 장소가 나쁘다"가 된다)
+            reasons.append(
+                f"※ 요청 유형({', '.join(unknown)})이 전부 수집 대상이 아니라 "
+                "유형 조건을 평가할 수 없음 — 조건에서 제외"
+            )
         else:
-            reasons.append(f"선호 유형 미충족 (이 장소는 '{candidate.category}')")
-        if unknown:
-            # 있는 척하지 않는다 — 우리가 적재하지 않는 관광타입이라는 사실을 남긴다
-            reasons.append(f"※ 수집 대상 아닌 유형 요청: {', '.join(unknown)}")
+            total += 1
+            if candidate.category and candidate.category in allowed:
+                met += 1
+                reasons.append(f"선호 유형 충족 ('{candidate.category}')")
+            else:
+                reasons.append(f"선호 유형 미충족 (이 장소는 '{candidate.category}')")
+            if unknown:
+                # 있는 척하지 않는다 — 적재하지 않는 관광타입이라는 사실을 남긴다
+                reasons.append(f"※ 수집 대상 아닌 유형 요청(무시됨): {', '.join(unknown)}")
 
     if total == 0:
+        if reasons:  # 조건은 있었는데 전부 평가 불가였다 — «충족»과 구분한다
+            return None, reasons
         return 1.0, ["선호 조건 없음 — 조건적합도 1.0 (판단 3)"]
     return met / total, reasons
 
@@ -282,7 +300,17 @@ def connectivity_scores(
 
     Returns:
         `(place_key -> 0~1 또는 None, place_key -> 평균거리 m)`.
-        좌표를 쓸 수 있는 장소가 2곳 미만이면 전원 `None` 이고 거리 표도 비어 있다.
+        순위가 정의되지 않으면 전원 `None` 이고 거리 표도 비어 있다.
+
+    **표본 2곳도 «계산 불가»다 [2026-09-02 정정].** 처음엔 `percentile_rank` 와 같은
+    기준(`n < 2`)만 걸었는데, 장소가 **정확히 2곳**이면 두 장소의 평균거리가 같은
+    쌍 하나로 계산돼 **항상 동률**이 되고 백분위가 전원 0.5 로 나온다 — 100 m 떨어져
+    있든 40 km 떨어져 있든 똑같다. 그건 «중간 수준의 연결성»이 아니라 «비교할 게
+    없다»이고, 0.20 가중치가 정보 없는 상수에 걸리는 것이다. 2026-08-27 에 min-max 의
+    `hi<=lo → 50.0` 을 `None` 으로 바꾼 이유(계산 불가를 중간값으로 위장하지 않는다),
+    TTJ019 가 `concentration_risk` 를 조건부 제외한 이유와 정확히 같은 상황이다.
+    그래서 **`inverse` 값이 전부 동률이면** 전원 `None` 을 돌려준다 — 2곳인 경우가
+    자동으로 걸리고, 정삼각형처럼 3곳 이상이 완전 대칭인 경우도 함께 걸린다.
     """
     coords: dict[str, tuple[float, float]] = {}
     for c in candidates:
@@ -309,6 +337,10 @@ def connectivity_scores(
     # 백분위는 단조변환에 불변이라 이 상수가 순위를 바꾸지 않는다.
     inverse = {k: 1.0 / (v + 1.0) for k, v in avg_distance.items()}
     pool = list(inverse.values())
+
+    # 전원 동률이면 순위가 정보를 담지 못한다 (docstring "표본 2곳도 계산 불가")
+    if len(set(pool)) < 2:
+        return {c.place_key: None for c in candidates}, {}
 
     scores: dict[str, float | None] = {}
     for c in candidates:
@@ -346,12 +378,17 @@ def score_candidates(
         connectivity = conn.get(c.place_key)
         completeness = c.data_completeness
 
-        parts: list[tuple[str, float, float]] = [
-            ("condition", cond, weights.condition),
-            ("theme", theme, weights.theme),
-        ]
+        parts: list[tuple[str, float, float]] = [("theme", theme, weights.theme)]
         excluded: dict[str, str] = {}
         reasons = [*cond_reasons, *theme_reasons]
+
+        if cond is None:
+            excluded["condition_fit"] = (
+                "요청한 선호 유형이 전부 수집 대상이 아니라 평가할 조건이 남지 않음 "
+                "— 어떤 후보도 만족시킬 수 없는 조건이라 미충족(0.0)으로 세지 않는다"
+            )
+        else:
+            parts.insert(0, ("condition", cond, weights.condition))
 
         if connectivity is None:
             excluded["connectivity"] = (

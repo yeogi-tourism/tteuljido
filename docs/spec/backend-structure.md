@@ -154,7 +154,7 @@ apps/api/
 > 더한다.
 > **[2026-09-02, TTJ030 반영] F-R5 리랭킹까지 구현됐다** — `rag/rerank.py`(순수 함수, 4항목 가중합)
 > + `rag/search.py::rerank(db, request, matches) -> list[RerankedMatch]`(DB 조회·정렬·`RERANK_LOG`
-> 기록). `rag/models.py`에 `RerankLog` 추가(마이그레이션 14번째), `places/{completeness,
+> 기록). `rag/models.py`에 `RerankLog` 추가(마이그레이션 16번째), `places/{completeness,
 > compute_completeness}.py` 신설(`PLACE.data_completeness`가 그동안 전량 NULL이었다 — F-R5가 그
 > 값을 가중합 입력으로 요구해 계산식을 이번에 처음 정의했다). **F-R6 패키지 조립(TTJ031,
 > `evidence.py::build_evidence_package`)만 여전히 미구현**(`NotImplementedError` 유지) — 다음 세션이

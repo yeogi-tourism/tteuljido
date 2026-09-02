@@ -593,7 +593,7 @@ SELECT * FROM job_run WHERE status = 'failed' ORDER BY started_at DESC;
 ```
 
 ### RERANK_LOG — 리랭킹 평가 로그
-TTJ030 신설(2026-09-02, 마이그레이션 14번째 `20260902_1745_rerank_log_table.py`).
+TTJ030 신설(2026-09-02, 마이그레이션 16번째 `20260902_1745_rerank_log_table.py`).
 F-R5 완료 조건 "결과 순서와 각 항목 점수를 평가 로그로 저장"의 실물이고, 독자는
 TTJ061(RAG 검색 품질 평가)이다. 실물 모델은 `app/rag/models.py::RerankLog`.
 

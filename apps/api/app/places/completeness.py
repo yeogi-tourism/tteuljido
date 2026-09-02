@@ -66,7 +66,6 @@ F-R5 연결성이 이 행을 계산에서 빼는 것과 판정 기준을 일치�
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal
 
 __all__ = [
     "COMPLETENESS_FIELDS",
@@ -93,8 +92,6 @@ class CompletenessInput:
 
     addr1: str | None = None
     addr2: str | None = None
-    lat: Decimal | float | None = None
-    lng: Decimal | float | None = None
     first_image: str | None = None
     lcls_systm1: str | None = None
     lcls_systm2: str | None = None
@@ -103,6 +100,10 @@ class CompletenessInput:
     has_overview: bool = False
     # 좌표가 유효 범위 안인지 (`matching.usable_coords`). 호출부가 판정해 넘긴다 —
     # 이 파일은 설정값(GEO_*)에 의존하지 않는 순수 함수로 둔다.
+    #
+    # **`lat`/`lng` 원본 값은 일부러 안 받는다** — 둘 다 두면 호출부가 좌표만 넘기고
+    # `coords_usable`(기본 False)을 빠뜨렸을 때 오류 없이 7항목 중 하나가 조용히
+    # 빠진 점수(−0.143)가 나온다. 판정된 불리언 하나만 받아 그 실수를 불가능하게 한다.
     coords_usable: bool = False
 
 
