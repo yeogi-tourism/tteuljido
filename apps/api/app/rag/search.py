@@ -1,20 +1,7 @@
-"""RAG 검색 — F-R3 필수 필터 · F-R4 하이브리드 검색 · F-R5 리랭킹 진입점.
-
-`evidence.py::build_evidence_package`(F-R6)가 이 순서로 부른다:
-`apply_hard_filters` → `hybrid_search` → `rerank`.
-
-- `apply_hard_filters` / `filter_chunks` — F-R3 (TTJ028)
-- `hybrid_search` — F-R4 (TTJ029). 키워드(FTS) + 벡터(pgvector) 상위 K개를 RRF로
-  결합하고 `PLACE_RELATION` 중심·연관 가산점을 더한다
-- `rerank` — F-R5 (TTJ030). 채점 자체는 `app/rag/rerank.py`(DB 모르는 순수 함수)에
-  있고 여기서는 DB 값 조회·정렬·`RERANK_LOG` 기록만 한다
-
-`SearchMatch.final_score`(RRF + 관계 가산점)는 검색 랭커 자체의 점수다 — `rerank()`의
-가중합 입력이 아니고, 로그에 `searchFinalScore`로 나란히 남겨 비교만 한다.
-
-한계: 키워드 채널의 `to_tsvector('simple', ...)`는 조사를 분리하지 못해 조사가 붙은
-자연어 질의는 매칭에 실패한다(벡터 채널이 RRF 안에서 메운다). 판단 근거와 실측은
-`docs/spec/functional-spec.md` F-R3·F-R4·F-R5 절.
+"""RAG 검색 — F-R3 필수 필터 → F-R4 하이브리드 검색 → F-R5 리랭킹.
+`evidence.py::build_evidence_package`가 `apply_hard_filters`→`hybrid_search`→`rerank` 순서로 부른다.
+FTS(`simple`)는 조사 붙은 질의를 못 잡아 벡터 채널이 RRF 안에서 보완한다.
+상세: docs/spec/functional-spec.md F-R3~F-R5.
 """
 
 from __future__ import annotations
@@ -57,13 +44,9 @@ THEME_PET_ALLOWED = "반려동물"
 
 
 def apply_hard_filters(db: Session, request: EvidenceRequest) -> Select:
-    """F-R3 필수 필터(지역·반려동물·무장애·언어 + `excludePlaceIds`)가 걸린
-    `PLACE_CHUNK` 쿼리를 반환한다. 소프트 삭제된 청크도 항상 제외한다.
-
-    실행은 안 함 — `hybrid_search()`가 이 위에 정렬 조건을 이어 붙인다.
-    배제는 전부 SQL `WHERE`(EXISTS 포함)로 걸어 위반 장소가 결과 집합에 아예 없게
-    한다. 테마·관광 유형은 선호(soft) 조건이라 여기서 안 거르고 F-R5 가산점 몫이다.
-    """
+    """F-R3 필수 필터(지역·반려동물·무장애·언어·`excludePlaceIds`)가 걸린
+    `PLACE_CHUNK` `Select`. 실행은 안 함 — `hybrid_search()`가 위에 정렬 조건을 이어
+    붙인다. 테마·관광 유형은 선호(soft) 조건이라 F-R5 가산점 몫으로 남긴다."""
     stmt: Select = select(PlaceChunk).where(PlaceChunk.deleted_at.is_(None))
 
     region = db.scalar(select(Region).where(Region.ldong_code == request.regionCode))
@@ -86,11 +69,8 @@ def apply_hard_filters(db: Session, request: EvidenceRequest) -> Select:
 
 
 def _exclude_predicate(exclude_ids: list[str]):
-    """`excludePlaceIds` 배제 조건. 없으면 `None`.
-
-    `contentId`와 내부 UUID를 둘 다 본다 — 계약이 어느 쪽인지 명시한 적이 없어,
-    한쪽만 받으면 다른 쪽을 넘겼을 때 "아무것도 제외되지 않는" 조용한 실패가 된다.
-    """
+    """`excludePlaceIds` 배제 조건. 없으면 `None`. `contentId`와 내부 UUID를 둘 다
+    본다 — 한쪽만 받으면 다른 쪽을 넘겼을 때 조용히 아무것도 제외되지 않는다."""
     if not exclude_ids:
         return None
     predicate = PlaceChunk.content_id.in_(exclude_ids)
@@ -106,11 +86,9 @@ def _exclude_predicate(exclude_ids: list[str]):
 
 
 def _verified_theme_exists(theme_name: str):
-    """이 청크가 속한 장소가 `theme_name`의 검증된 태그를 갖는지 (상관 서브쿼리).
-
-    청크가 아니라 **장소** 단위로 묻는다 — 청크의 `theme` 컬럼으로 비교하면 검증된
-    장소의 소개문 청크(그 컬럼이 항상 NULL)까지 잘못 걸러진다.
-    """
+    """이 청크가 속한 **장소**가 `theme_name`의 검증된 태그를 갖는지 (EXISTS 서브쿼리).
+    청크 단위(`theme` 컬럼)로 비교하면 검증된 장소의 소개문 청크(항상 NULL)까지
+    잘못 걸러진다."""
     return exists(
         select(PlaceTheme.id).where(
             PlaceTheme.place_id == PlaceChunk.place_id,
@@ -133,9 +111,7 @@ def filter_chunks(db: Session, request: EvidenceRequest) -> list[PlaceChunk]:
 @dataclass(frozen=True)
 class SearchMatch:
     """하이브리드 검색 결과 1건 — 청크 + 점수 + 매칭 근거.
-
-    `final_score`는 검색 랭커의 점수이고 F-R5 `rerankScore`와는 다른 값이다.
-    """
+    `final_score`는 검색 랭커 점수이고 F-R5 `rerankScore`와는 다르다."""
 
     chunk: PlaceChunk
     keyword_rank: int | None  # FTS 채널 순위(1부터). 그 채널에 없으면 None
@@ -147,11 +123,8 @@ class SearchMatch:
 
 
 def _embed_query(query: str) -> list[float] | None:
-    """쿼리 텍스트 1건을 벡터로 바꾼다. 실패(쿼터·인증 등)하면 `None`.
-
-    호출부는 `None`을 "벡터 채널 없음"으로 취급하고 키워드 채널만으로 진행한다 —
-    이 함수 자신은 재시도하지 않는다(F-Q2 재시도 정책과 같은 원칙).
-    """
+    """쿼리 텍스트 1건을 벡터로 바꾼다. 실패(쿼터·인증 등)하면 `None` — 호출부는
+    이를 "벡터 채널 없음"으로 취급하고 키워드 채널만으로 진행한다(재시도 없음)."""
     result = get_embedding_client().embed([query])
     if result.status != "ok" or not result.vectors:
         return None
@@ -166,10 +139,8 @@ def _relation_bonuses(
     db: Session, place_ids: set[uuid.UUID]
 ) -> tuple[set[uuid.UUID], dict[uuid.UUID, int]]:
     """`place_ids` 중 (중심으로 등장하는 집합, 연관일 때의 최선 rank).
-
-    둘 다 없는 place_id는 어디에도 안 담긴다 — 가산점 0.0이지 배제가 아니다.
-    연관은 여러 중심에 걸려도 최선 rank 하나만 쓴다(합산하지 않는다).
-    """
+    둘 다 없으면 가산점 0.0(배제 아님). 연관이 여러 중심에 걸려도 최선 rank
+    하나만 쓴다(합산하지 않는다)."""
     if not place_ids:
         return set(), {}
 
@@ -197,12 +168,12 @@ def hybrid_search(
     *,
     top_k: int | None = None,
 ) -> list[SearchMatch]:
-    """F-R4 하이브리드 검색. `apply_hard_filters()`의 `Select` 위에 키워드(FTS)·
-    벡터(pgvector) 순위 조건을 이어 걸어 RRF로 결합하고 관계 가산점을 더한다.
+    """F-R4 하이브리드 검색. `apply_hard_filters()`의 `Select`에 키워드(FTS)·
+    벡터(pgvector) 순위 조건을 `.where()`/`.order_by()`/`.limit()`로 이어 걸어
+    RRF로 결합하고 관계 가산점을 더한다(F-R3 필터는 재실행하지 않는다).
 
-    F-R3 필터를 다시 실행하지 않고 그 `Select`에 `.where()`/`.order_by()`/
-    `.limit()`만 얹는다. 결과는 `final_score` 내림차순, 동점은 `chunk.id` 오름차순
-    (재현성). `request.query`가 없으면 두 채널을 건너뛰고 하드 필터 통과분만 준다.
+    결과는 `final_score` 내림차순, 동점은 `chunk.id` 오름차순(재현성).
+    `request.query`가 없으면 두 채널을 건너뛰고 하드 필터 통과분만 준다.
 
     Args:
         top_k: 채널당 상위 몇 개. 생략 시 `settings.HYBRID_SEARCH_TOP_K`.
@@ -295,11 +266,8 @@ def hybrid_search(
 
 @dataclass(frozen=True)
 class RerankedMatch:
-    """리랭킹 결과 1건 — 검색 결과 + 4항목 점수 + 최종 순위.
-
-    원래 `SearchMatch`를 `match`로 안고 간다 — F-R6이 검색 근거와 리랭킹 근거를
-    둘 다 쓰고, 두 순위를 나란히 봐야 로그가 읽힌다.
-    """
+    """리랭킹 결과 1건 — 검색 결과(`match`) + 4항목 점수 + 최종 순위.
+    원본 `SearchMatch`를 안고 가 검색 순위와 리랭킹 순위를 나란히 남긴다."""
 
     match: SearchMatch
     place: Place
@@ -312,10 +280,7 @@ class RerankedMatch:
 def _load_place_context(
     db: Session, place_ids: set[uuid.UUID]
 ) -> tuple[dict[uuid.UUID, Place], dict[uuid.UUID, frozenset[str]]]:
-    """후보 장소의 `PLACE` 행과 검증된 테마 태그 집합.
-
-    `verified=true`만 센다 — `apply_hard_filters`와 같은 기준.
-    """
+    """후보 장소의 `PLACE` 행과 검증된(`verified=true`) 테마 태그 집합."""
     if not place_ids:
         return {}, {}
 
@@ -334,10 +299,8 @@ def _load_place_context(
 
 
 def rerank_weights() -> RerankWeights:
-    """설정(`RERANK_WEIGHT_*`) 원본값 4개.
-
-    `evidence.py`가 로그 행을 자기 세션에서 조립하므로 공개 함수다.
-    """
+    """설정(`RERANK_WEIGHT_*`) 원본값 4개. `evidence.py`가 로그 행을 자기 세션에서
+    조립하므로 공개 함수다."""
     return RerankWeights(
         condition=settings.RERANK_WEIGHT_CONDITION,
         theme=settings.RERANK_WEIGHT_THEME,
@@ -352,11 +315,8 @@ def build_rerank_log_row(
     ranked: list[RerankedMatch],
     candidate_count: int,
 ) -> RerankLog:
-    """`RERANK_LOG` 행 1개를 조립만 한다 — 세션에 넣지도, 커밋하지도 않는다.
-
-    커밋은 `evidence.py`가 자기 세션에서 한다. 조립 규칙이 두 벌이 되지 않도록
-    양쪽이 이 함수를 공유한다.
-    """
+    """`RERANK_LOG` 행 1개를 조립만 한다 — 세션에 넣지도 커밋하지도 않는다(그건
+    `evidence.py` 몫). 조립 규칙이 두 벌이 되지 않도록 양쪽이 이 함수를 공유한다."""
     limit = settings.RERANK_LOG_MAX_RESULTS
     results = [
         {
@@ -401,16 +361,14 @@ def rerank(
     *,
     persist_log: bool | None = None,
 ) -> list[RerankedMatch]:
-    """F-R5 리랭킹. `hybrid_search()`의 결과를 4항목 가중합으로 다시 정렬한다.
-
-    채점 규칙은 `app/rag/rerank.py`(순수 함수)에 있고, 여기서는 셋만 한다 —
-    (1) 후보 장소의 DB 값을 순수 함수 입력으로 변환 (2) 채점·정렬
-    (3) `RERANK_LOG` 기록. 정렬은 `rerank_score` 내림차순, 동점은 `chunk.id`
-    오름차순(`hybrid_search()`와 같은 타이브레이크 — 재현성).
+    """F-R5 리랭킹. `hybrid_search()`의 결과를 4항목 가중합(`app/rag/rerank.py`,
+    순수 함수)으로 다시 정렬한다. 여기서는 (1) DB 값을 순수 함수 입력으로 변환
+    (2) 채점·정렬 (3) `RERANK_LOG` 기록만 한다. 정렬은 `rerank_score` 내림차순,
+    동점은 `chunk.id` 오름차순(`hybrid_search()`와 같은 타이브레이크).
 
     Args:
         matches: `hybrid_search()`의 결과. 비어 있으면 빈 리스트(로그도 안 남김).
-        persist_log: 생략 시 `settings.RERANK_LOG_ENABLED`. 로그 행은 `db.add()` +
+        persist_log: 생략 시 `settings.RERANK_LOG_ENABLED`. 로그는 `db.add()`+
             `db.flush()`까지만 하고 커밋은 호출부 몫이다. F-R6 경로는
             `persist_log=False`로 부르고 `evidence.py`가 별도 세션에서 커밋한다.
 
