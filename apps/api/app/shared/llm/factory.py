@@ -8,8 +8,8 @@
 from functools import lru_cache
 
 from app.config import settings
-from app.shared.llm.base import LLMClient
-from app.shared.llm.mock_provider import MockProvider
+from app.shared.llm.base import EmbeddingClient, LLMClient
+from app.shared.llm.mock_provider import MockEmbeddingProvider, MockProvider
 
 
 @lru_cache
@@ -19,3 +19,17 @@ def get_llm_client() -> LLMClient:
 
         return GeminiProvider()
     return MockProvider()
+
+
+@lru_cache
+def get_embedding_client() -> EmbeddingClient:
+    """임베딩도 `LLM_PROVIDER`를 그대로 재사용한다 — 별도 스위치(`EMBEDDING_PROVIDER`
+    같은)를 두지 않는다(TTJ027 결정). 생성과 임베딩이 같은 Google AI Studio 키를
+    쓰는 같은 계정이라(실측 확인, `gemini_provider.py` 모듈 docstring), 축을 둘로
+    나누면 "생성은 실키, 임베딩은 mock" 같은 어긋난 조합이 설정 실수로 생길 수 있다.
+    """
+    if settings.LLM_PROVIDER == "gemini":
+        from app.shared.llm.gemini_provider import GeminiEmbeddingProvider
+
+        return GeminiEmbeddingProvider()
+    return MockEmbeddingProvider(dimensions=settings.EMBEDDING_DIMENSIONS)

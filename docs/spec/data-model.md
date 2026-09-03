@@ -234,7 +234,23 @@ TTJ009~011, TTJ013. `content_id`가 중복 제거 1순위 기준. **A1(국문 �
 | `first_image` / `cpyrht_div_cd` | varchar null | 목록이 주는 **대표 이미지 1장**과 그 저작권 구분. 사진 세트 전체는 `PLACE_MEDIA`(TTJ011) |
 | `lcls_systm1~3` | varchar null | 신분류체계. 구 `cat1~3`은 26년 폐기 예정이라 저장 안 함 |
 | `modified_time` | varchar(14) | 원본 문자열 그대로 — TTJ016 증분 갱신(`areaBasedSyncList2`)에 되돌려 보낼 값 |
-| `merged_from_ids` | jsonb | 병합으로 흡수된 쪽의 `content_id` 목록 (TTJ013). **GIN 인덱스가 걸려 있고 TTJ032가 이 컬럼도 함께 봐야 한다** — 병합된 ID를 "존재하지 않는 장소"로 판정하면 실재하는 장소를 거부하게 된다 |
+| `merged_from_ids` | jsonb | 병합으로 흡수된 쪽의 `content_id` 목록 (TTJ013). **GIN 인덱스가 걸려 있고 TTJ032가 이 컬럼도 함께 봐야 한다** — 병합된 ID를 "존재하지 않는 장소"로 판정하면 실재하는 장소를 거부하게 된다. 🚨 **다만 실측(TTJ032, 2026-09-03)으로 재수집이 병합을 되돌린다는 것이 드러났다** — 아래 참고 |
+
+> 🚨 **[TTJ032 실측 2026-09-03] 재수집이 TTJ013 병합을 조용히 되돌린다.**
+> `dedupe.py`는 흡수된 행을 실제로 `db.delete()` 하지만, 그 뒤 `collect_places`가
+> 다시 돌면 A1이 같은 `contentId`를 다시 주므로 **행이 재삽입된다** — 대표 쪽
+> `merged_from_ids`엔 병합 기록만 남은 채로. 실측: `2787559`·`3353336` 두 행이
+> `created_at` **2026-08-24**(TTJ016 스케줄러 실행일)로 살아 있다. 병합은
+> 2026-08-19였다.
+>
+> **드러나는 증상 두 가지.** ①`PLACE` 중복이 되살아난다(435행 중 `name_normalized`
+> 중복 2쌍 = 정확히 이 두 쌍). ②TTJ032의 병합 이력 조회 분기가 «죽은 코드»처럼
+> 보인다 — 옛 ID가 1단계(`content_id` 직접 조회)에서 그냥 걸리기 때문인데, 그건
+> 병합 이력을 봐서가 아니라 병합이 무효라서다.
+>
+> 고치려면 `collect_places`가 «이 `content_id`는 이미 병합으로 흡수됐다»를 보고
+> 재삽입을 건너뛰거나, 매 수집 후 `dedupe`를 다시 돌려야 한다(`app/jobs/collect.py`
+> 순서 문제). **`places/`(TTJ013·016) 소유라 TTJ032에서 고치지 않았다.**
 | `data_completeness` | numeric | 결측 정도 (TTJ014) |
 | `last_fetched_at` | timestamptz | 최신성 점수 산출 입력 + 같은 날 재수집 스킵 판정 |
 
@@ -406,15 +422,122 @@ TTJ013의 완료 기준 "**병합 내역을 추적할 수 있다**"가 이 테�
 > 첫 실행(2026-08-19) 결과는 `merge` 2행 + `link` 606행이다.
 
 ### PLACE_CHUNK — RAG 청크
-TTJ026, TTJ027. 벡터는 pgvector 컬럼 or 외부 벡터DB에 `id`로 연결.
+TTJ026·TTJ027 둘 다 완료(2026-09-01). 벡터는 pgvector 컬럼(결정 ② 확정, 외부 벡터DB 안 씀).
+
+**실제 구현은 이 절의 초안보다 컬럼이 늘었다** — `place_id` 외에 `content_id`·
+`region_id`·`category`(전부 `place`로부터 비정규화)와 `chunk_type`·`theme`·
+`chunk_index`(F-R1 원문엔 없던 축)를 더 둔다. 근거는 `app/rag/models.py::PlaceChunk`
+docstring: ① `content_id`/`region_id`/`category`는 `place_id` FK로 조인해도 얻을 수
+있지만, F-R3(TTJ028) 필수(hard) 필터가 정확히 `region_id`라 검색 경로마다 `place`
+조인을 강제하지 않기 위해 청크 자체에 뒀다. ② `chunk_type`(`overview`|`theme`)·
+`theme`·`chunk_index`가 없으면 "이 청크가 소개문인지 테마 설명인지"를 텍스트 내용을
+보고 추측해야 한다 — F-R1이 "소개문 + 테마 상세정보"를 한 문장으로 뭉뚱그려 적었지만
+실제로는 출처(A1 개요 vs A6~A16 테마)도 신선도(overview는 정적, 테마는 행마다
+`last_fetched_at`이 다르다)도 다른 콘텐츠다.
 
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
-| `id` / `place_id` | PK / FK | |
+| `id` | PK | |
+| `place_id` | FK, **NOT NULL** | `PLACE`↔`PLACE_HUB` 등과 달리 매칭 문제가 없다 — 청크 원문 자체가 `PLACE.content_id`로 호출한 결과이거나(overview), 이미 `place_id`가 채워진 `PLACE_THEME` 행에서만 만든다(theme) |
+| `content_id` | varchar(20) | `place.content_id` 비정규화 스냅샷 — 조인 없이 원본 복원 |
+| `region_id` | FK | `place.region_id` 비정규화 — F-R3 필수 필터 성능 |
+| `category` | varchar(8) | `place.category` 비정규화 |
+| `chunk_type` | varchar(10) | `overview`(A1 개요) \| `theme`(테마 상세정보) |
+| `theme` | varchar(10) null | `chunk_type == "theme"`일 때만. 무장애\|캠핑\|걷기\|웰니스\|반려동물 |
+| `chunk_index` | integer | 같은 (place, chunk_type, theme, source_api) 안의 순번(0부터) — 여러 청크로 쪼개진 원본의 순서 보존 |
 | `content` | text | 청크 본문 |
-| `embedding` | vector | pgvector 채택 시. 외부 DB면 이 컬럼 없이 id만 참조 |
-| `content_hash` | varchar | **증분 갱신 키** — 동일 해시면 재임베딩 안 함 (TTJ027) |
-| `lang` / `source_api` / `fetched_at` | | 검색 결과에서 원본 복원용 (TTJ026) |
+| `embedding` | **vector(768)** | TTJ027이 확정(2026-09-01) — 모델 `gemini-embedding-2`, `output_dimensionality=768`(MRL 축소, 기본 3072). 근거는 이 표 아래 TTJ027 실측 노트 |
+| `content_hash` | varchar(64) | sha256 hex. 청크의 **현재** 내용 해시 — `collect_chunks.py`가 내용이 바뀔 때마다 즉시 갱신한다 |
+| `embedded_content_hash` | varchar(64) null | **TTJ027 추가.** 마지막으로 임베딩한 시점의 `content_hash` 스냅샷. `NULL`이면 아직 임베딩 안 됨. `content_hash`와 다르면(NULL 포함) 재임베딩 대상 — F-R2 증분 갱신 키가 `content_hash` 하나가 아니라 **둘의 비교**인 이유는 TTJ027 실측 노트 참고 |
+| `deleted_at` | timestamptz null | **TTJ027 추가.** 소프트 삭제 — 검색(TTJ028·029)은 `IS NULL`인 행만 대상. HNSW 인덱스도 같은 조건의 부분 인덱스 |
+| `lang` | varchar(5) | TTJ026 스코프는 **국문만**(`"ko"`) — A9·A10·A12 다국어는 TTJ056 몫으로 남김 |
+| `source_api` / `fetched_at` | | `ApiFetchLog.source_api`와 같은 표기(`"A1:detailCommon2"` 등). 검색 결과에서 원본 복원용 |
+
+유니크: `(place_id, chunk_type, theme, source_api, chunk_index)` → 재실행 시 upsert, 중복 없음.
+인덱스: `ix_place_chunk_embedding_hnsw` — `USING hnsw (embedding vector_cosine_ops) WHERE deleted_at IS NULL`(TTJ027).
+
+> **입력 소스 실측(2026-09-01, TTJ026).** `PLACE`(A1 `areaBasedList2`)엔 소개문이
+> 없다 — `collect_places.py`(TTJ009)는 목록 오퍼레이션만 부르고 `detailCommon2`는
+> `API_REGISTRY`에 등록만 돼 있었을 뿐 한 번도 호출된 적이 없었다(`API_FETCH_LOG`에
+> `A1:detailCommon2` 행 0건, 실측 확인). TTJ026이 이 오퍼레이션을 처음 호출해
+> `overview`를 받는다(장소당 1콜, 실측 춘천·곡성 435곳 전량이 A1 일일한도 1,000·
+> 정지선 800 안에 든다). 테마 상세정보는 **API를 다시 부르지 않고** DB의
+> `PLACE_THEME.detail`(`place_id`가 이미 채워진 행만)에서 만든다 — A6·A11은
+> 서술형 필드가 없어(주소·이미지URL·분류코드뿐) 최소 문장 하나로, A7·A8·A16은
+> 서술형 필드(`lineIntro`·`crsSummary`·`acmpyPsblCpam` 등)를 그대로 옮긴다.
+> 실행 결과(춘천·곡성 435곳): 소개문 청크 436건(432곳 1청크·4곳 2청크·3곳
+> `no_data`) + 테마 청크 158건 = 594청크, 크기 최소 24자·최대 796자(800 상한 안).
+
+> **TTJ027 실측(2026-09-01).** 모델·차원: `text-embedding-004`는 2026-01-14
+> 종료됐다(Google 공식 릴리스노트) — 현재 임베딩 모델은 `gemini-embedding-2`,
+> 기본 차원 3072를 MRL로 128~3072 사이 축소 가능(권장 768/1536/3072). 저장
+> 비용·HNSW 성능을 감안해 **768**로 확정(실측: `output_dimensionality=768` 정상
+> 반환 확인). API 키는 `LLM_API_KEY`(기존 생성용 키)를 그대로 재사용한다 —
+> 별도 키 불필요(실측 확인). **SDK 함정 하나 실측으로 확인**: `client.models.
+> embed_content(contents=[text1, text2, ...])`처럼 문자열 리스트를 그대로 넘기면
+> 텍스트별 벡터가 아니라 **셋을 뭉친 벡터 1개**가 온다(`len(embeddings)==1`) —
+> 각 텍스트를 `types.Content(parts=[types.Part(text=t)])`로 감싼 리스트를 넘겨야
+> 텍스트별 벡터를 받는다(`len(embeddings)==len(texts)`). 몰랐으면 594개 청크가
+> 조용히 청크 1개짜리로 뭉개졌을 것 — 상세 근거는 `app/shared/llm/
+> gemini_provider.py` 모듈 docstring.
+>
+> **무료 티어 쿼터 실측**: `embed_content_free_tier_requests`가 **배치 안 항목
+> 수** 기준으로 분당 100건 소진된다(HTTP 호출 수가 아니다) — 50개 항목 배치는
+> 성공, 그 직후 100개 항목 배치는 429(`retryDelay` 12~54초로 관찰, 분당 롤링
+> 윈도우로 보임). `EMBEDDING_BATCH_SIZE`(기본 80)로 여유를 두되, 594개 전체는
+> 배치 8개가 필요해 한 세션 안에서 429가 날 수 있다 — 재시도 루프 대신
+> **재실행으로 해결**하게 설계했다(idempotent, `app/rag/collect_embeddings.py`
+> 모듈 docstring). 실측: 150개를 강제로 재임베딩 대상으로 만든 실행에서 80건
+> 성공 + 70건 429 실패, **1분 뒤 재실행에서 나머지 70건이 그대로 성공** —
+> 재시도 루프 없이도 재실행만으로 완결됨을 확인했다.
+>
+> **소프트 삭제 실측**: 테마 청크 1건의 원본 `PLACE_THEME.place_id`를 임의로
+> 비운 뒤(매칭 해제 시뮬레이션) `collect_chunks.py`를 재실행 — 그 청크만
+> `deleted_at`이 채워지고(하드 삭제 아님, 행 수 불변) 나머지 청크는 영향 없음을
+> 확인. 다시 연결한 뒤 재실행하면 `deleted_at`이 `NULL`로 되돌아가는 것도
+> 확인(revival). overview 청크는 이 소프트 삭제 판정 대상이 아니다 — 이미 있으면
+> API 재호출 자체를 안 하므로(TTJ026 설계 결정 2) "이번엔 안 생겼다"를 판단할
+> 근거가 없다(한계로 남김).
+>
+> 최종 실행 결과: 594개 청크 전량 임베딩 완료(`embedding IS NOT NULL` 594/594),
+> 재실행 시 API 호출 0건(전량 스킵) 확인, 내용 변경 1건 UPDATE(행 수 594 불변)
+> 확인 — 완료 기준 "같은 내용의 중복 벡터 없음" 실측 충족.
+
+> **TTJ028 실측(2026-09-01).** F-R3 필수(hard) 필터(`app/rag/search.py::
+> apply_hard_filters`)는 지역·언어를 `PLACE_CHUNK`의 비정규화 컬럼(`region_id`·
+> `lang`)으로 직접 거르지만, 반려동물·무장애는 **이 테이블에 검증 여부가 없어서**
+> `PLACE_THEME.verified`에 대한 EXISTS 상관 서브쿼리로 조인한다 — `PLACE_CHUNK`에
+> `theme` 컬럼이 있긴 해도(테마 청크만) 그건 "이 청크가 무슨 테마 설명인가"이지
+> "그 장소가 검증됐는가"가 아니고, 소개문 청크는 애초에 이 컬럼이 NULL이라 청크
+> 자신의 값으로는 소개문 청크를 절대 못 거른다 — 그래서 필터는 청크 단위가 아니라
+> **장소(`place_id`) 단위**로 건다(그 장소에 검증된 테마 태그가 있으면 그 장소의
+> 모든 청크가 통과). `collect_chunks.py`가 테마 청크를 만들 때 `verified`로
+> 거르지 않는다는 것도 이때 실측으로 확인했다(청크 존재 자체가 검증을 보장하지
+> 않음). 지금 이 DB는 `PLACE_THEME.verified`가 전량 `true`라 이 조건이 사실상
+> "테마 태그 존재 여부"와 같지만, TTJ038(추론 태깅)이 `false` 행을 만들기
+> 시작하면 즉시 의미가 생기므로 조건을 유지한다. 실측(로컬 DB, 594청크): 춘천
+> `petAllowed=True` 56건/22개 장소 전부 검증됨(위반 0), `barrierFree=True` 238건/
+> 112개 장소 전부 검증됨(위반 0) — 필터 없이는 나왔다가 빠진 장소(각각 314개·
+> 224개) 중 실제 미검증 장소가 포함됨을 확인해 "필터가 실제로 뭔가를 배제했다"를
+> 증명(우연히 0건이 아님). 생성 SQL을 직접 출력해 EXISTS가 진짜 `WHERE` 절로
+> 컴파일됨도 확인. 상세는 `functional-spec.md` F-R3, `scripts/hard_filter_smoke.py`.
+
+> **TTJ029 실측(2026-09-01).** F-R4 하이브리드 검색(`app/rag/search.py::
+> hybrid_search`)은 새 테이블·컬럼 없이 기존 `PLACE_CHUNK`·`embedding`(TTJ027)·
+> `PLACE_RELATION`(A5, TTJ009·013)만으로 구현됐다 — `apply_hard_filters()`가
+> 돌려준 `Select` 위에 키워드(`to_tsvector('simple', content)`)·벡터
+> (`embedding <=> 쿼리벡터`, HNSW) 정렬 조건만 이어 걸고 RRF로 합친다. **관계
+> 가산점은 `PLACE_CHUNK.place_id`(NOT NULL)와 `PLACE_RELATION.center_place_id`/
+> `related_place_id`(NULLABLE FK, TTJ009가 이미 채워 둠)를 직접 조인**한다 —
+> `PLACE_CHUNK`가 처음부터 `place_id`로 연결돼 있어 새 매칭 파이프라인이 필요
+> 없다. 매칭률 실측: `PLACE_CHUNK` 커버 장소 432곳 중 39곳(9%) 중심, 134곳
+> (31%) 연관 — A1↔A5 매칭 상한(25~75%)과 같은 구조이며, 안 붙는 나머지는
+> 가산점 0.0(배제 아님). **PostgreSQL FTS `simple` 설정은 한국어 조사가 붙은
+> 자연어 질의에 취약함을 실측 확인**(`'반려동물과 함께 걷기 좋은 곳'` → 0건,
+> 조사 없는 `'반려동물'`은 본문에 33건 존재) — 새 형태소 분석기 설치는 스코프
+> 밖이라 한계로 남기고, RRF 결합 안에서 벡터 채널이 그 빈틈을 메우는 것으로
+> 완료 기준(상위 결과에 검색 점수·매칭 근거 동봉)을 충족시켰다. 상세는
+> `functional-spec.md` F-R4, `scripts/hybrid_search_smoke.py`.
 
 ### METRIC_SNAPSHOT — 지표 수집값
 TTJ006~008, TTJ015. 원본과 파생을 한 테이블에 `metric_type`으로 구분.
@@ -484,6 +607,64 @@ TTJ016. `python -m app.jobs.collect`가 job(=`collect_*.run()` 또는 `derive_me
 SELECT job_name, MAX(started_at) FROM job_run WHERE status = 'success' GROUP BY job_name;
 SELECT * FROM job_run WHERE status = 'failed' ORDER BY started_at DESC;
 ```
+
+### RERANK_LOG — 리랭킹 평가 로그
+TTJ030 신설(2026-09-02, 마이그레이션 16번째 `20260902_1745_rerank_log_table.py`).
+F-R5 완료 조건 "결과 순서와 각 항목 점수를 평가 로그로 저장"의 실물이고, 독자는
+TTJ061(RAG 검색 품질 평가)이다. 실물 모델은 `app/rag/models.py::RerankLog`.
+
+**리랭킹 1회 호출 = 행 1개.** 후보별로 행을 나누지 않고 `results` jsonb 배열 하나에
+담는다 — 평가의 단위가 후보가 아니라 «질의 1건»이기 때문이다(TTJ061이 답할 질문은
+"이 질의에 대해 나온 **순서**가 타당한가"이지 "이 청크의 점수가 얼마인가"가 아니다).
+후보를 행으로 펴면 순서를 읽을 때마다 GROUP BY 로 다시 묶어야 하고, 한 요청의
+스냅샷이 여러 행에 흩어져 부분 저장이 가능해진다. 같은 이유로 jsonb 를 쓴 선례가
+이미 있다 — `OPPORTUNITY_CARD.score_inputs`, `API_FETCH_LOG.raw_response`,
+`JOB_RUN.summary`.
+
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| `id` | PK | |
+| `region_code` | varchar(5) | 조회 축. 값 자체는 `request` 안에도 있다(중복 의도적) |
+| `query` | text null | 자연어 질의 원문. 조회 축 |
+| `request` | jsonb | `EvidenceRequest` 전체 스냅샷. 스키마가 늘어도 마이그레이션 없이 따라가도록 컬럼으로 펴지 않는다 |
+| `weights` | jsonb | 이 순서를 만든 `RERANK_WEIGHT_*` 4개. **반드시 함께 남긴다** — F-R5 원문이 "가중치는 TTJ061~063 평가로 보정"이라 앞으로 **바뀌는 값**이고, 없으면 로그가 남아 있어도 보정 전후를 비교할 수 없다 |
+| `candidate_count` | int | 리랭킹 입력(=`hybrid_search` 결과) 수 |
+| `logged_count` | int | `results` 에 실제로 담긴 수 (`RERANK_LOG_MAX_RESULTS` 상한) |
+| `results` | jsonb | 순서대로. 원소: `rank`·`chunkId`·`placeId`·`contentId`·`name`·`category`·`chunkType`·`theme`·`conditionFit`·`themeFit`·`connectivity`·`dataCompleteness`·`rerankScore`·`effectiveWeights`·`excluded`·`searchFinalScore`·`keywordRank`·`vectorRank`·`reasons` |
+| `created_at` | timestamptz | |
+
+`searchFinalScore`(F-R4 RRF + 관계 가산점)를 나란히 남기는 이유는 **리랭킹이 그 값을
+입력으로 쓰지 않기 때문**이다 — 두 순위가 얼마나 갈리는지가 곧 F-R5가 실제로 일을
+하는지의 증거다(실측: 질의 `"산책"`에서 리랭킹 1위 문서가 검색에선 31위였다).
+
+유니크 제약 없음 — 같은 조건으로 여러 번 검색하면 그때마다 새 행이 쌓이는 게 정상이다.
+
+> 🚨 **누가 커밋하는가 — TTJ031이 정했다(2026-09-02).** TTJ030의 `search.py::rerank()`
+> 는 이 행을 `db.add()` + `db.flush()` 까지만 하고 **커밋하지 않는다**(요청 하나의
+> 트랜잭션 경계를 그 함수가 임의로 끊지 않기 위해). 그래서 **호출부가 아무것도
+> 커밋하지 않으면 세션이 닫힐 때 이 로그가 에러 없이 롤백된다** — 그 상태로 두면
+> F-R5 완료 조건이 실질적으로 무효가 되고 TTJ061은 빈 테이블을 받는다.
+>
+> 실제로 팀원2의 호출부(`app/proposals/service.py::get_evidence_package`)는 로그를
+> 위해 아무것도 커밋하지 않는다(코드 확인) — 「호출부가 커밋」을 골랐다면 그 코드가
+> 이미 틀린 상태였을 것이다. 그래서 **`app/rag/evidence.py::_persist_rerank_log()`가
+> `SessionLocal()`로 연 독립 세션에서 즉시 커밋한다.** 감사 로그의 성질과도 맞는다 —
+> 바깥 요청이 나중에 실패해 롤백돼도 «그때 이 순서로 리랭킹이 실제로 일어났다»는
+> 사실 자체는 남아야 한다. **F-R6 경로에서는 `rerank(persist_log=False)`로 부르므로
+> `flush()` 분기가 아예 타지 않는다**(이중 기록 없음). 그 분기는 `rerank()`를 단독
+> 호출하는 검증 스크립트용으로 남아 있다.
+>
+> 실측(`scripts/evidence_smoke.py` 4번): 호출 세션을 `rollback()` 후 `close()` 하고
+> 새 세션에서 세어도 행이 남는다.
+
+> **`PLACE.data_completeness` 정정(2026-09-02).** 이 컬럼은 2026-08-18 마이그레이션
+> 때부터 있었고 모델 주석에 `# TTJ014`라고 적혀 있었지만, **값을 쓰는 코드가 프로젝트
+> 전체에 한 곳도 없어 435행 전량 `NULL`**이었다. TTJ030이 계산식을 처음 정의하고
+> (`app/places/completeness.py`, 7항목 동일 가중) 배치로 채웠다
+> (`python -m app.places.compute_completeness`, 공공API 호출 0회 — 이미 적재된
+> `PLACE` 컬럼과 `PLACE_CHUNK` 존재 여부만 읽는다). 필드 선정 근거와 `tel` 을 분모에서
+> 뺀 이유는 `functional-spec.md` F-R5 "TTJ030 구현 정정" ④ 참고. 값 범위는
+> `Numeric(4,3)`, 실측 분포 `1.000×47 / 0.857×288 / 0.714×100`.
 
 ### OPPORTUNITY_CARD — 기회 카드
 TTJ019~023. **캐시성 테이블** — 스케줄러가 갱신, 조회는 읽기 전용 (4.3 결정).
@@ -739,6 +920,10 @@ TTJ064, TTJ065.
 - 규모: 장소 수천~수만 청크. HNSW 인덱스로 충분 — 외부 DB 도입 이득 없음
 - 배포 단위 1개 유지 (공모전 일정상 운영 부담 축소)
 - → `PLACE_CHUNK.embedding` **컬럼 유지**. 확장 `CREATE EXTENSION vector;` 필요
+  [2026-09-01 TTJ026이 실행 — `pgvector==0.3.6`은 진작 `requirements.txt`에 있었지만
+  확장 자체는 이 세션 전까지 미실행이었다(`SELECT extname FROM pg_extension`에 `vector`
+  없음, 실측 확인). 컬럼은 차원 미지정 `vector`로 만들었고, 차원 확정(TTJ027, 임베딩
+  모델 선택에 딸림)은 다음 세션이 `ALTER COLUMN`으로 처리한다]
 
 **③ COURSE_ITEM = 별도 테이블** (candidate.course JSONB 아님)
 
@@ -779,6 +964,7 @@ TTJ064, TTJ065.
 | `ORGANIZATION` | `code` UQ (대문자 정규화) | 로그인 시 회사 조회 (TTJ068) |
 | `APP_USER` | `(org_id, login_id)` UQ | 로그인 조회. 회사 안에서만 유일 (TTJ068) |
 | `PLACE_CHUNK` | `embedding` HNSW (pgvector) | 벡터 검색 (TTJ029) |
+| `RERANK_LOG` | `(region_code, created_at)`, `created_at` | 리랭킹 품질 평가 조회 (TTJ030 → TTJ061) |
 
 ---
 

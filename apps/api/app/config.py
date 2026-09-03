@@ -181,6 +181,101 @@ class Settings(BaseSettings):
     JOB_RETRY_MAX: int = 2
     JOB_RETRY_BACKOFF_SEC: float = 30.0
 
+    # ---- RAG 청킹 (TTJ026, F-R1) ----
+    # `functional-spec.md` 9장에 이미 "300~600 / 800자"로 문서화돼 있었다 — 이 세션에서
+    # 처음 코드값으로 옮긴다. `app/rag/chunking.py`는 이 설정을 import하지 않는다
+    # (derive.py·scoring.py와 같은 원칙 — 순수 함수는 설정도 몰라야 단위 테스트가 쉽다)
+    # 대신 같은 기본값을 함수 시그니처 기본 인자로 갖고, 배치(`collect_chunks.py`)가
+    # 필요하면 이 설정값을 그 인자로 넘긴다.
+    CHUNK_TARGET_MIN_CHARS: int = 300
+    CHUNK_TARGET_MAX_CHARS: int = 600
+    CHUNK_HARD_MAX_CHARS: int = 800
+
+    # ---- RAG 임베딩 (TTJ027, F-R2) ----
+    # 프로바이더 선택은 별도 스위치 없이 LLM_PROVIDER 를 재사용한다
+    # (`shared/llm/factory.py::get_embedding_client()` 참고).
+    #
+    # 모델·차원은 2026-09-01 실측 확정: `text-embedding-004`는 2026-01-14 종료됐고
+    # (Google 공식 릴리스노트), 현재 임베딩 모델은 `gemini-embedding-2`다. 기본
+    # 차원은 3072지만 MRL로 축소 가능(128~3072, 권장값 768/1536/3072) — 저장
+    # 비용·HNSW 인덱스 성능을 감안해 768로 확정(실측: `output_dimensionality=768`
+    # 정상 동작 확인, `gemini_provider.py` 모듈 docstring).
+    EMBEDDING_MODEL: str = "gemini-embedding-2"
+    EMBEDDING_DIMENSIONS: int = 768
+
+    # 무료 티어 쿼터 실측(2026-09-01): `embed_content_free_tier_requests` 가 분당
+    # **항목 수** 100건 기준으로 소진된다(HTTP 호출 수가 아니다 — 100개 항목을 한
+    # 배치로 보내면 그 자체로 429). 80으로 여유를 둔다 — `PLACE_CHUNK` 594건 기준
+    # 배치 8개, 배치 사이 분당 쿼터가 자연 리셋되도록 재실행(idempotent)으로 처리한다
+    # (`app/rag/collect_embeddings.py` 모듈 docstring).
+    EMBEDDING_BATCH_SIZE: int = 80
+
+    # ---- RAG 하이브리드 검색 (TTJ029, F-R4) ----
+    # 키워드(FTS)·벡터(pgvector) 각 채널에서 몇 개씩 뽑아 RRF 로 합칠지. F-R4 원문은
+    # "상위 K개"라고만 적고 값을 안 줬다 — 594청크 규모(현재 데모 지역 2곳)에서 두
+    # 채널이 충분히 겹칠 여지를 주면서도 관계없는 하위권까지 끌어오지 않는 값으로 30을
+    # 골랐다(`EvidenceRequest.limit` 기본값 30과 맞춤 — F-R6 최종 반환 개수와 자릿수를
+    # 맞춰 상류에서 부족하게 뽑는 일이 없게).
+    HYBRID_SEARCH_TOP_K: int = 30
+    # RRF 완충 상수. F-R4 원문이 "k=60(관례값)"으로 이미 값을 명시했다 — 원 논문
+    # (Cormack et al. 2009)의 관례값 그대로, 설정값으로만 뺀다(재실험 여지를 위해).
+    RRF_K: int = 60
+    # F-R4 원문 그대로 — 중심 관광지 고정 가산점.
+    HYBRID_SEARCH_CENTRAL_BONUS: float = 0.10
+    # F-R4 원문 그대로 — 연관 관광지 가산점 계수(× 1/rank).
+    HYBRID_SEARCH_RELATED_BONUS: float = 0.05
+
+    # ---- RAG 리랭킹 (TTJ030, F-R5) ----
+    # F-R5 원문의 4항목 가중합을 **개별 설정값 4개**로 뺀다. 원문 자체가 "가중치는
+    # 설정값(코드 하드코딩 금지) — TTJ061~063 평가로 보정"이라고 명시했다. 딕셔너리
+    # 하나(`RERANK_WEIGHTS`)로 두지 않은 이유: pydantic-settings 는 `.env` 한 줄에
+    # JSON 을 넣어야 딕셔너리를 덮어쓸 수 있어, 가중치 하나만 바꿔 재실험하는 게
+    # 어려워진다. 개별 스칼라면 `RERANK_WEIGHT_THEME=0.30` 한 줄로 끝난다.
+    #
+    # **합이 1.0 이 아니어도 동작한다** — 계산 불가한 성분(연결성·데이터충족도)이
+    # 빠지면 어차피 남은 가중치를 1.0 으로 재정규화하기 때문이다
+    # (`app/rag/rerank.py::rerank_score`, TTJ019 의 조건부 제외와 같은 패턴).
+    RERANK_WEIGHT_CONDITION: float = 0.40
+    RERANK_WEIGHT_THEME: float = 0.25
+    RERANK_WEIGHT_CONNECTIVITY: float = 0.20
+    RERANK_WEIGHT_COMPLETENESS: float = 0.15
+
+    # 리랭킹 1회의 순서·항목별 점수를 `RERANK_LOG` 에 남길지 (F-R5 완료 조건,
+    # TTJ061 입력). 끄는 건 검증 스크립트가 로그를 오염시키지 않고 반복 호출할 때뿐이다.
+    RERANK_LOG_ENABLED: bool = True
+    # 로그 jsonb 에 담을 후보 수 상한. 순서 평가가 목적이라 상위권만 있으면 되고,
+    # 한 행의 jsonb 가 무한정 커지는 걸 막는다.
+    RERANK_LOG_MAX_RESULTS: int = 100
+
+    # ---- RAG 근거 패키지 (TTJ031, F-R6) ----
+    # 토큰 예산 자체(8,000)는 여기 두지 않는다 — 이미 계약
+    # (`app/rag/schema.py::EvidenceRequest.tokenBudget`)에 요청 단위 값으로 들어 있고,
+    # 환경변수로 또 두면 «어느 쪽이 이겼는지»를 매번 따져야 하는 두 개의 정본이 된다
+    # (`functional-spec.md` 9장 `EVIDENCE_TOKEN_BUDGET` 항목에 이 결정을 적어 뒀다).
+    #
+    # 대신 «문자 수 → 토큰 수» 환산 계수만 설정으로 뺀다. 정확한 토큰 수는 프로바이더
+    # 토크나이저(`count_tokens`)를 불러야 알 수 있는데, 그러면 **읽기 전용이어야 할
+    # 근거 조립이 LLM 네트워크 호출에 의존**하게 되고(쿼터 소진 시 패키지 자체가 못
+    # 만들어진다) 장소마다 왕복이 생긴다 — 채택하지 않았다. 2.0 은 «한글 1자 ≈ 0.5
+    # 토큰보다 나쁘지 않다»는 보수적(=과대추정) 가정이다. 과대추정이라 예산을 넘길
+    # 위험이 없는 방향으로 틀린다.
+    EVIDENCE_CHARS_PER_TOKEN: float = 2.0
+
+    # ---- 좌표 유효 범위 (TTJ030) ----
+    # **실측(2026-09-02)**: `PLACE` 435행 중 1행(춘천 의암수력발전소, contentId
+    # 2465230)이 A1 원본에서 lat 19.694 / lng 117.993 으로 온다 — 남중국해 한복판,
+    # 주소는 정상적으로 "강원특별자치도 춘천시 신동면"이다. 공공API 원본의 오류라
+    # 우리가 고칠 수 없고, 그대로 두면 F-R5 연결성(후보 간 평균 직선거리)에서 이 한
+    # 행이 1,800 km 짜리 거리 쌍을 만들어 같은 집합의 다른 후보 점수까지 끌어내린다.
+    # 그래서 이 범위 밖 좌표는 "좌표 없음"으로 취급한다(값을 고치지 않는다 — 원본은
+    # 그대로 두고 사용 시점에만 배제, TTJ013 이 좌표를 매칭 근거로 안 쓰기로 한 것과
+    # 같은 태도). 범위는 대한민국 실효 영역(마라도 33.06N · 백령도 124.6E ·
+    # 독도 131.87E)을 여유 있게 감싼다.
+    GEO_LAT_MIN: float = 33.0
+    GEO_LAT_MAX: float = 39.0
+    GEO_LNG_MIN: float = 124.0
+    GEO_LNG_MAX: float = 132.0
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
