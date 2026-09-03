@@ -67,6 +67,16 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.shared.db import Base
 
+# 이 파일의 다섯 테이블이 전부 `api_fetch_log.id` 를 FK 로 건다. SQLAlchemy 는 flush
+# 시점에 FK 대상 테이블을 metadata 에서 찾는데, 그 모델이 **어디서도 import 되지
+# 않았으면** `NoReferencedTableError` 가 난다. 지금까지는 `collect_*.py` 가 항상
+# `fetch_log` 를 함께 import 해서 드러나지 않았지만, `PLACE` 를 읽기만 하는 코드
+# (TTJ030 리랭킹·`compute_completeness`)가 같은 세션에서 아무 행이나 flush 하면
+# 그 자리에서 터진다 — 실제로 2026-09-02 에 두 번 재현됐다. **`--dry-run` 은 flush
+# 를 안 해서 조용히 통과하고 실제 실행에서만 터지는** 유형이라(TTJ015 가
+# `derive_metrics.py` 에서 겪은 것과 같다) FK 를 선언한 이 파일에서 한 번 잡는다.
+from app.shared.fetch_log import ApiFetchLog  # noqa: F401
+
 
 def _uuid() -> uuid.UUID:
     return uuid.uuid4()

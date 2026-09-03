@@ -20,6 +20,7 @@ from app.shared import fetch_log as _fetch_log_models  # noqa: F401
 from app.metrics import models as _metrics_models  # noqa: F401
 from app.places import models as _places_models  # noqa: F401
 from app.jobs import models as _jobs_models  # noqa: F401
+from app.rag import models as _rag_models  # noqa: F401
 
 # 2026-08-29(TTJ025) 추가 — TTJ022 가 `opportunity_card`/`opportunity_place` 를 만들면서
 # 이 줄을 빠뜨렸다. 마이그레이션을 손으로 썼기 때문에 적용은 정상이었지만,
