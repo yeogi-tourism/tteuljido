@@ -239,7 +239,7 @@ P3는 "필드 이름이 같다고 같은 ID 공간이 아니다"를 세 번(A7·
    놨으니 **이 항목들은 더 이상 안 막혀 있다** — 다만 다음에 배포·테스트 손대는 사람은
    `deployment-spec.md`·`test-plan.md`를 예전 기억으로 짐작하지 말고 다시 읽을 것.
    `data-model.md`에 `APP_SESSION`·`LOGIN_ATTEMPT` 테이블이 아예 빠져 있던 것도 이번에
-   채웠다. 자세한 근거는 `CLAUDE.md` 변경 이력.
+   채웠다. 자세한 근거는 `docs/change-log.md`.
 
 ⚠️ **미해결로 남은 것 (P4 이후 대상, 지금 막고 있는 건 없음)**
 - **TTJ032(생성 장소 검증)는 `PLACE.merged_from_ids`도 함께 조회해야 한다** *(2026-08-19 TTJ013에서 생김)*.

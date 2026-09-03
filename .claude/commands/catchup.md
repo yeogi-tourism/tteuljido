@@ -18,7 +18,7 @@ description: 이어받기 — 새로 켰을 때 어디까지 했는지 레포 �
 ### 1. 무엇이 왜 바뀌었나
 
 ```bash
-sed -n '/변경 이력/,/^$/p' CLAUDE.md | tail -8
+tail -8 docs/change-log.md
 ```
 
 최근 항목의 **사유 칸**을 본다. 여기에 "어떤 가정이 틀렸는지"가 적혀 있다.
