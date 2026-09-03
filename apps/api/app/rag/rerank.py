@@ -1,23 +1,7 @@
-"""F-R5 리랭킹 — 4항목 가중합. **DB 를 모르는 순수 함수만.**
-
-    rerank_score = 0.40×조건적합도 + 0.25×theme_fit + 0.20×연결성 + 0.15×data_completeness
-
-DB 를 만지는 진입점은 `app/rag/search.py::rerank()` 다(`metrics/derive.py`↔
-`derive_metrics.py`, `opportunities/scoring.py`↔`service.py` 와 같은 분리).
-`SearchMatch.final_score`(F-R4 RRF)는 여기 입력이 아니다 — 검색 순위를 재사용하지
-않고 후보 집합을 처음부터 다시 채점한다.
-
-각 항목의 정의:
-
-- **조건적합도** — 요청 테마 1개 = 조건 1개, 요청 카테고리 목록 전체 = 조건 1개
-- **theme_fit** — 그 장소의 검증된 테마 태그 종류 수 ÷ 전체 테마 수(5). 요청 테마와
-  무관하다(요청 일치는 조건적합도가 이미 잰다)
-- **연결성** — 후보 집합 안 장소별 평균 직선거리의 역수를 백분위 정규화한 상대값
-- **data_completeness** — `PLACE.data_completeness`(`places/completeness.py`)
-
-계산 불가 성분은 0 으로 채우지 않고 `None` 으로 두어 가중합에서 빼고 나머지 가중치를
-재정규화한다 — 사유는 `RerankComponents.excluded` 에 남는다. 판단 근거와 실측은
-`docs/spec/functional-spec.md` F-R5 절.
+"""F-R5 리랭킹 — 조건적합도·theme_fit·연결성·data_completeness 4항목 가중합. DB를 모르는 순수 함수만.
+DB 진입점은 `app/rag/search.py::rerank()`(검색 순위 `SearchMatch.final_score`는 재사용하지 않는다).
+계산 불가 성분은 0이 아니라 None으로 빼고 나머지 가중치를 재정규화한다(사유는 `RerankComponents.excluded`).
+상세: docs/spec/functional-spec.md F-R5.
 """
 
 from __future__ import annotations
@@ -58,11 +42,8 @@ REQUEST_CATEGORY_TO_PLACE: dict[str, tuple[str, ...]] = {
 
 @dataclass(frozen=True)
 class RerankWeights:
-    """F-R5 가중치 4개. `config.py` 의 `RERANK_WEIGHT_*` 를 담는 값 객체.
-
-    합이 1.0 이 아니어도 된다 — `score_candidates()` 가 실제로 쓰인 성분의 가중치를
-    1.0 으로 재정규화하기 때문이다. 로그에는 **설정 원본값**이 남는다.
-    """
+    """F-R5 가중치 4개. `config.py`의 `RERANK_WEIGHT_*`를 담는 값 객체. 합이 1.0
+    아니어도 된다 — `score_candidates()`가 실제 쓰인 성분만 1.0으로 재정규화한다."""
 
     condition: float
     theme: float
@@ -80,11 +61,8 @@ class RerankWeights:
 
 @dataclass(frozen=True)
 class RerankCandidate:
-    """리랭킹 입력 1건. **DB 객체가 아니라 값만** 담는다(이 모듈은 DB 를 모른다).
-
-    `key` 는 청크 식별자, `place_key` 는 장소 식별자다 — 거리를 장소 단위로 계산해야
-    해서 나눠 둔다(청크 단위로 세면 같은 장소 쌍이 거리 0 으로 여러 번 들어간다).
-    """
+    """리랭킹 입력 1건. DB 객체가 아니라 값만 담는다. `key`는 청크 식별자,
+    `place_key`는 장소 식별자(거리를 장소 단위로 계산하려고 나눠 둔다)."""
 
     key: str
     place_key: str
@@ -124,18 +102,13 @@ def condition_fit(
 ) -> tuple[float | None, list[str]]:
     """사용자 선호(soft) 조건 충족 비율 + 근거 문구.
 
-    조건 하나의 단위:
+    조건 단위: 요청 테마 1개 = 조건 1개(검증 태그 보유 시 충족). 요청 카테고리
+    목록 전체 = 조건 1개(장소 `category`는 하나뿐이라 "목록 안에 드는가"가 조건
+    하나 — 개수만큼 늘리면 비중이 요청 개수에 좌우된다).
 
-    - **요청 테마 1개 = 조건 1개.** 그 테마의 검증 태그를 가지면 충족.
-    - **요청 카테고리 목록 전체 = 조건 1개.** 장소의 `category` 는 하나뿐이라 "요청한
-      목록 안에 드는가"가 곧 조건 하나다 — 3개 요청했다고 조건이 3개가 되면 카테고리
-      쪽 비중이 요청 개수에 따라 멋대로 커진다.
-
-    조건이 하나도 없으면 1.0(공허참). 요청 유형이 전부 우리가 적재하지 않는 것뿐이면
-    (`쇼핑`·`축제공연행사`) «미충족»이 아니라 «평가 불가»라 그 조건을 `total` 에서
-    빼고, 셀 조건이 안 남으면 `None` 을 돌려준다(호출부가 성분째 빼고 재정규화한다).
-
-    `request.query` 문자열은 보지 않는다 — 구조화된 조건만 본다.
+    조건이 없으면 1.0(공허참). 요청 유형이 전부 미적재 유형(`쇼핑`·`축제공연행사`)
+    뿐이면 «미충족»이 아니라 «평가 불가»로 `total`에서 빼고, 셀 조건이 안 남으면
+    `None`(호출부가 성분째 빼고 재정규화). `request.query` 문자열은 보지 않는다.
     """
     met = 0
     total = 0
@@ -205,15 +178,15 @@ def place_theme_fit(candidate: RerankCandidate) -> tuple[float, list[str]]:
 def connectivity_scores(
     candidates: list[RerankCandidate],
 ) -> tuple[dict[str, float | None], dict[str, float]]:
-    """장소별 연결성 0~1 과 장소별 평균 직선거리(m).
+    """장소별 연결성 0~1과 평균 직선거리(m).
 
     Returns:
-        `(place_key -> 0~1 또는 None, place_key -> 평균거리 m)`.
-        순위가 정의되지 않으면 전원 `None` 이고 거리 표도 비어 있다.
+        `(place_key -> 0~1 또는 None, place_key -> 평균거리 m)`. 순위가 정의되지
+        않으면 전원 `None`이고 거리 표도 비어 있다.
 
-    `inverse` 가 전부 동률이면 전원 `None` 이다 — 장소가 정확히 2곳이면 평균거리가
-    같은 쌍 하나로 계산돼 100 m 든 40 km 든 백분위가 똑같이 나온다. 그건 «중간 수준»이
-    아니라 «비교할 게 없다»라서, 중간값으로 위장하지 않는다.
+    `inverse`가 전부 동률이면 전원 `None`이다 — 장소 정확히 2곳이면 평균거리가
+    같은 쌍 하나로 계산돼 100 m든 40 km든 백분위가 똑같이 나온다("비교할 게
+    없다"를 중간값으로 위장하지 않는다).
     """
     coords: dict[str, tuple[float, float]] = {}
     for c in candidates:
@@ -266,11 +239,8 @@ def score_candidates(
     categories: list[str],
     weights: RerankWeights,
 ) -> dict[str, RerankComponents]:
-    """후보 전체를 채점해 `key`(청크 id) → `RerankComponents`.
-
-    후보 **집합 전체**를 한 번에 받는 이유는 연결성이 집합 상대값이기 때문이다 —
-    후보 하나만 떼어내 채점할 수 있는 함수가 아니다.
-    """
+    """후보 전체를 채점해 `key`(청크 id) → `RerankComponents`. 연결성이 집합
+    상대값이라 후보 하나만 떼어내 채점할 수 없다 — 집합 전체를 받는다."""
     conn, avg_distance = connectivity_scores(candidates)
 
     out: dict[str, RerankComponents] = {}
