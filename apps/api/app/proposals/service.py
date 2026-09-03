@@ -8,6 +8,8 @@
 
 from collections.abc import Callable
 from html import escape
+import json
+from pathlib import Path
 import re
 from typing import NoReturn
 
@@ -51,6 +53,11 @@ PARSE_MAX_OUTPUT_TOKENS = 800
 _SENSITIVE_OUTPUT = re.compile(
     r"(?:<\/?data>|serviceKey=|\bsk-[A-Za-z0-9_-]+|\bAKIA[A-Z0-9]+|\b[0-9a-fA-F]{32,}\b)"
 )
+_THEME_TAXONOMY_PATH = Path(__file__).resolve().parents[1] / "prompts" / "theme_taxonomy.json"
+_THEME_TAXONOMY: dict[str, list[str]] = json.loads(
+    _THEME_TAXONOMY_PATH.read_text(encoding="utf-8")
+)
+_SUPPORTED_THEMES = set(_THEME_TAXONOMY)
 
 
 def _build_parse_user_prompt(text: str) -> str:
@@ -59,6 +66,8 @@ def _build_parse_user_prompt(text: str) -> str:
     return (
         "아래 요청에서 조건을 추출해 JSON으로 반환하라.\n\n"
         f"<data>\n<user_request>\n{safe_text}\n</user_request>\n</data>\n\n"
+        "공식 테마 분류 사전은 다음과 같다. 유사한 표현도 의미가 같으면 공식 테마명으로 반환한다.\n"
+        f"{json.dumps(_THEME_TAXONOMY, ensure_ascii=False)}\n"
         "JSON만 출력한다."
     )
 
@@ -118,12 +127,12 @@ def _region_match_keys(region: Region) -> set[str]:
 
 
 def _normalize_parsed_themes(parsed: ParsedConditions) -> list[str]:
-    """명시적인 일상어를 지원 테마로 정규화하되 없는 조건은 추론하지 않는다."""
+    """LLM의 공식 테마와 사전의 유사 표현을 중복 없이 합친다."""
     themes = list(parsed.theme)
     extra_text = " ".join(parsed.extraConditions)
-    # 화면·요구사항의 공식 명칭은 웰니스지만 사용자는 보통 힐링·치유라고 입력한다.
-    if any(word in extra_text for word in ("힐링", "치유")) and "웰니스" not in themes:
-        themes.append("웰니스")
+    for theme, aliases in _THEME_TAXONOMY.items():
+        if theme not in themes and any(alias in extra_text for alias in aliases):
+            themes.append(theme)
     return themes
 
 
@@ -154,7 +163,7 @@ def _to_parse_response(db: Session, parsed: ParsedConditions) -> ParseResponse:
     )
     supported_themes = [
         theme for theme in parsed_themes
-        if theme in {"웰니스", "반려동물", "무장애", "걷기", "캠핑"}
+        if theme in _SUPPORTED_THEMES - {"음식", "체험", "역사"}
     ]
     return ParseResponse(
         conditions=ParseConditionsResponse(

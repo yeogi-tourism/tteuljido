@@ -158,6 +158,27 @@ def test_parse_normalizes_healing_to_wellness_theme() -> None:
     assert response.conditions.flags.food is True
 
 
+@pytest.mark.parametrize(
+    ("alias", "theme"),
+    [("맛집", "음식"), ("산책", "걷기"), ("강아지 동반", "반려동물")],
+)
+def test_parse_maps_taxonomy_aliases(alias: str, theme: str) -> None:
+    """테마 사전에 등록된 다양한 표현을 공식 테마로 변환한다."""
+    db = Mock()
+    db.scalar.return_value = SimpleNamespace(content="조건 추출 규칙")
+    db.scalars.return_value.unique.return_value.all.return_value = [
+        SimpleNamespace(ldong_code="51110", area_name="강원특별자치도", sigungu_name="춘천시")
+    ]
+    client = StubClient(_parsed(theme=[], extraConditions=[alias]))
+
+    response = parse_request_conditions(db, "춘천 당일 여행", client=client)
+
+    if theme in {"음식"}:
+        assert response.conditions.flags.food is True
+    else:
+        assert theme in response.conditions.themes
+
+
 def test_invalid_llm_output_is_never_returned() -> None:
     db = Mock()
     db.scalar.return_value = SimpleNamespace(content="조건 추출 규칙")
