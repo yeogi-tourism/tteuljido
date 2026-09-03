@@ -1,22 +1,6 @@
-"""F-R8 장소별 출처 표시 — **화면이 «왜 이 장소인가»를 말할 수 있게 한다.**
-
-    from app.rag.attribution import attribute_places
-    attribution = attribute_places(verification_result, package, request=request)
-    for item in attribution.places:
-        ...  # item.reasons / item.sources / item.fetchedAt / item.checkNeeded
-
-`screen-design.md` M1(근거 상세 모달)의 여섯 줄(«추천 이유 / 사용 API / 조회일 /
-테마 조건 ☑☐ / 확인 필요 / 원본 요약»)이 `PlaceAttribution` 필드와 1:1 이다 —
-화면에 없는 값은 만들지 않았다.
-
-**DB 를 모르는 순수 함수만.** 필요한 값이 `EvidencePlace`(F-R6)와 `PlaceVerdict`
-(F-R7) 안에 전부 있어 조회할 것이 없다. 세 모듈의 호출 시점이 전부 다르고 의존이
-한쪽으로만 흘러 파일을 나눠 뒀다: 조립(생성 전) → 검증(생성 후) → 표시(검증 후).
-
-추천 이유는 **규칙 기반 조립만** 하고 LLM 문장을 인용하지 않는다. 쓰는 신호는 이미
-계산된 다섯뿐이다 — 검증된 테마 태그 · `isCentralPlace` · `isDispersionCandidate` ·
-리랭킹 순위+`rerankScore` · `dataCompleteness`. 판단 근거와 실측은
-`docs/spec/functional-spec.md` F-R8 절.
+"""F-R8 장소별 출처 표시 — 추천 이유·사용 API·조회일 등 근거 모달(M1)용 값 조립.
+DB를 모르는 순수 함수만 — 필요한 값이 EvidencePlace(F-R6)·PlaceVerdict(F-R7) 안에 전부 있다.
+규칙 기반 조립만 하고 LLM 문장은 인용하지 않는다. 상세: docs/spec/functional-spec.md F-R8.
 """
 
 from __future__ import annotations
@@ -60,20 +44,18 @@ def attribute_places(
     *,
     request: EvidenceRequest | None = None,
 ) -> PlaceAttributionResult:
-    """검증을 통과한 장소들에 **출처와 추천 이유**를 붙인다 (TTJ033).
+    """검증을 통과한 장소들에 출처와 추천 이유를 붙인다 (TTJ033).
 
     Args:
-        result: `verify_generated_places()` 의 결과. `kept`(ok/corrected/replaced)만
-            대상이다 — `removed` 는 일정에 없으므로 표시할 것도 없다.
-        package: **그 검증에 실제로 쓴 근거 패키지.** 다른 패키지를 넘기면 근거를
-            못 찾은 장소가 `unattributed` 로 빠진다.
-        request: 원래 검색 조건. 주면 «요청 테마 충족»을 이유에 쓰고 테마 조건
-            ☑/☐ 목록에 요청 테마를 포함시킨다. 없으면 장소가 가진 테마만 본다.
+        result: `verify_generated_places()`의 결과. `kept`만 대상 — `removed`는
+            일정에 없으므로 표시할 것도 없다.
+        package: 그 검증에 실제로 쓴 근거 패키지(다른 걸 넘기면 못 찾은 장소가
+            `unattributed`로 빠진다).
+        request: 원래 검색 조건. 주면 «요청 테마 충족»을 이유에 쓴다.
 
     Returns:
-        `PlaceAttributionResult` — `places` 는 `kept` 순서 그대로. **`places` 의 모든
-        항목은 출처를 1건 이상 갖는다**(완료 기준). 못 붙은 항목은 `unattributed`.
-        **아무것도 저장하지 않는다.**
+        `PlaceAttributionResult` — `places`는 `kept` 순서 그대로, 전부 출처 1건
+        이상(완료 기준). 못 붙은 항목은 `unattributed`. 아무것도 저장하지 않는다.
     """
     by_content_id: dict[str, tuple[EvidencePlace, int]] = {
         place.contentId: (place, rank)
@@ -125,11 +107,8 @@ def build_place_attribution(
     total: int | None = None,
 ) -> PlaceAttribution:
     """장소 1건의 출처 표시를 만든다. 단독으로도 쓸 수 있게 공개해 둔다.
-
-    `place` 는 **이 판정이 실제로 가리키는 장소의 근거**여야 한다 —
-    `replaced` 면 `verdict.replacement` 다 — `attribute_places()` 가 그 분기를
-    대신 해 준다.
-    """
+    `place`는 이 판정이 실제로 가리키는 장소의 근거여야 한다(`replaced`면
+    `verdict.replacement` — `attribute_places()`가 그 분기를 대신 해 준다)."""
     sources = [
         AttributionSource(
             sourceApi=ev.sourceApi,
@@ -165,11 +144,8 @@ def build_reasons(
     rank: int | None = None,
     total: int | None = None,
 ) -> list[str]:
-    """«추천 이유» 문장 목록 — **규칙 기반 조립만.**
-
-    새 값을 계산하지 않는다. 이미 있는 다섯 신호를 순서대로 문장으로 만들 뿐이라,
-    같은 입력이면 언제나 같은 문장이 나온다(재현성).
-    """
+    """«추천 이유» 문장 목록 — 규칙 기반 조립만, 새 값을 계산하지 않는다. 이미
+    있는 다섯 신호를 순서대로 문장으로 만들 뿐이라 재현성이 있다."""
     reasons: list[str] = []
     requested = [t for t in THEME_ORDER if request and t in request.themes]
     place_themes = set(place.themes)
@@ -214,11 +190,8 @@ def _resolve_evidence(
     verdict: PlaceVerdict,
     by_content_id: dict[str, tuple[EvidencePlace, int]],
 ) -> tuple[EvidencePlace | None, int | None, str | None]:
-    """이 판정이 가리키는 장소의 **근거**를 찾는다.
-
-    Returns:
-        `(place, rank, failure)`. `rank` 는 근거 패키지 안에서의 순위(없으면 `None`).
-    """
+    """이 판정이 가리키는 장소의 근거를 찾는다.
+    Returns: `(place, rank, failure)`. `rank`는 패키지 안 순위(없으면 `None`)."""
     if verdict.status == "replaced":
         # 원래 LLM 이 말한 장소는 실재하지 않는다 — 그 근거를 실재 장소에 붙이면
         # 거짓말이 된다. `package` 를 보지 않고 대체 장소 자신의 근거만 쓴다.
