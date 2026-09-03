@@ -63,6 +63,7 @@ function NewProposal() {
       ? `요청이 너무 깁니다(최대 ${MAX}자)`
       : null;
 
+  /** 실제 파싱 API를 호출하고 로딩·실패·성공 상태를 화면 상태로 반영한다. */
   async function analyze() {
     setParsing(true);
     setError(null);
@@ -181,7 +182,7 @@ function NewProposal() {
             </p>
           )}
           <ConditionForm
-            key={conditions.conditions.regionLabel}
+            key={conditions.conditions.regionLabel ?? "unresolved-region"}
             initial={conditions.conditions}
             unresolved={conditions.unresolvedFields}
             onSubmit={create}

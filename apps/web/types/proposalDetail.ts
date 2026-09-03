@@ -29,8 +29,25 @@ export interface Conditions {
   flags: Record<string, boolean>;
 }
 
+/**
+ * POST /api/proposals/parse가 반환하는 확정 전 조건.
+ * LLM이 원문에서 찾지 못했거나 REGION DB에서 검증하지 못한 값은 null이며,
+ * 실제 상품 생성 요청의 Conditions와 구분해 센티넬 기본값 사용을 막는다.
+ */
+export interface ParsedConditions {
+  ldongCode: string | null;
+  regionLabel: string | null;
+  nights: number | null;
+  days: number | null;
+  themes: string[];
+  audience: string | null;
+  mustPlaces: string[];
+  excludePlaces: string[];
+  flags: Record<string, boolean>;
+}
+
 export interface ParseResponse {
-  conditions: Conditions;
+  conditions: ParsedConditions;
   /** 임의 확정값을 채우지 않은 필드. 노란 테두리 + "확인 못 했어요" (TTJ035) */
   unresolvedFields: string[];
 }

@@ -10,6 +10,7 @@ export type ApiErrorCode =
   | "VALIDATION_FAILED"
   | "UPSTREAM_API_ERROR"
   | "LLM_GENERATION_FAILED"
+  | "LLM_RATE_LIMITED"
   | "NOT_FOUND"
   | "UNAUTHENTICATED"
   | "FORBIDDEN"
@@ -26,6 +27,7 @@ export const API_ERROR_MESSAGE: Record<ApiErrorCode, string> = {
     "관광공사 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
   LLM_GENERATION_FAILED:
     "생성에 실패했습니다. 조건을 조금 바꿔 다시 시도해 주세요.",
+  LLM_RATE_LIMITED: "AI 요청이 잠시 많습니다. 1분 후 다시 시도해 주세요.",
   NOT_FOUND: "찾을 수 없는 기획입니다.",
   UNAUTHENTICATED: "로그인이 필요합니다.",
   FORBIDDEN: "권한이 없습니다.",
@@ -69,6 +71,8 @@ export async function fetchJson<T>(
   init?: RequestInit,
 ): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
+    // 로컬에서는 프론트(3000)와 API(8000)가 교차 출처다. 모든 인증 API가
+    // HttpOnly 세션 쿠키를 주고받을 수 있도록 공통 계층에서 항상 포함한다.
     credentials: "include",
     headers: { "Content-Type": "application/json", ...init?.headers },
     ...init,

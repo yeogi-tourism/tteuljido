@@ -18,5 +18,15 @@ const mockRegions: RegionsResponse = {
 
 export async function getRegions(): Promise<RegionsResponse> {
   if (USE_MOCK) return mockRegions;
-  return fetchJson<RegionsResponse>("/api/regions");
+  return getActualRegions();
+}
+
+/**
+ * 조건 편집처럼 실제 REGION 검증값이 필요한 화면에서 사용하는 지역 조회다.
+ * 전역 mock 설정과 무관하게 서버의 지역 마스터를 읽고 세션 쿠키를 전달한다.
+ */
+export async function getActualRegions(): Promise<RegionsResponse> {
+  return fetchJson<RegionsResponse>("/api/regions", {
+    credentials: "include",
+  });
 }

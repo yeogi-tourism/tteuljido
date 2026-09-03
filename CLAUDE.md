@@ -31,6 +31,7 @@
 **변경 이력:**
 | 날짜 | 변경 내용 | 대상 | 사유 |
 |------|----------|------|------|
+| 2026-09-03 | **이슈 #15(T2-P2 자연어 조건 파싱) 구현 완료** — `POST /api/proposals/parse`, `CurrentUser`, 실제 Gemini, REGION 정본 매핑, nullable 미확인 조건, `PROMPT_TEMPLATE` 버전·롤백, 상세 조건 편집과 parse 전용 실API 연결. 로컬 `.venv` 및 `requirements-dev.txt` 추가 | apps/api/app/{proposals,shared/exceptions.py,main.py}, apps/api/migrations/, apps/api/tests/proposals/, apps/web/{app,components,lib,types}/, docs/checklist-team2.md, _workspace/issue15_qa_report.md | 전체 화면을 mock으로 유지하지 않고 #15부터 완성 API를 연결한다는 합의를 실제 코드로 옮겼다. LLM이 만든 지역 코드를 신뢰하지 않고 REGION으로 검증하며, 미확인 값을 `00000`·빈 문자열로 꾸미지 않고 null로 유지한다. 자동 테스트는 고정 provider를 쓰고 실제 Gemini는 별도 스모크로 검증해 재현성과 실연결을 함께 확보한다. |
 | 2026-08-07 | 초기 구성 (frontend-developer, backend-developer, qa-inspector + 4개 스킬 + 오케스트레이터) | 전체 | 과제7 웹 개발 착수 |
 | 2026-08-07 | product-planner 에이전트 + service-planning 스킬 추가 | agents/product-planner.md, skills/service-planning/ | 기획 담당 부재 지적 — 개발팀과 별도로 기획/차별화/심사기준 대조를 전담할 역할 필요 |
 | 2026-08-07 | 백엔드/프론트 폴더 구조를 도메인별(팀원1: trends/opportunities/rag, 팀원2: proposals/documents) 최상위 분리로 변경. fastapi-backend-build·nextjs-frontend-build·integration-qa 스킬, qa-inspector·frontend-developer 에이전트 동기화 | skills/fastapi-backend-build/, skills/nextjs-frontend-build/, skills/integration-qa/, agents/qa-inspector.md, agents/frontend-developer.md, docs/spec/backend-structure.md, docs/spec/frontend-structure.md | 팀원 2명이 각자 다른 환경에서 병행 개발 — 담당자별 폴더 소유를 명확히 해 동시 수정 충돌 최소화 |

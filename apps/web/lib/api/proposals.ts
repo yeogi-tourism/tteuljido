@@ -1,6 +1,6 @@
 import { fetchJson, USE_MOCK } from "../fetchJson";
 import { mockProposals } from "../mocks/proposals";
-import { buildTitle, mockParse, mockProposal } from "../mocks/proposalDetail";
+import { buildTitle, mockProposal } from "../mocks/proposalDetail";
 import {
   addCreated,
   createdAsListItems,
@@ -46,14 +46,18 @@ export async function listProposals(opts: {
 
 /* ── S4~S6 ─────────────────────────────────────────── */
 
-/** 자연어 → 구조화 조건. unresolvedFields 는 임의로 채우지 않는다 (TTJ035) */
+/**
+ * 사용자의 자연어 요청을 실제 백엔드와 Gemini 파이프라인으로 구조화한다.
+ *
+ * 이슈 #15부터 이 기능만 먼저 실제 API로 전환한다. 다른 기획 기능은 후속
+ * 엔드포인트가 완성될 때까지 `USE_MOCK` 분기를 유지해야 하므로 여기에서는
+ * 전역 데이터 소스 설정을 확인하지 않는다. 세션은 HttpOnly 쿠키로 인증하므로
+ * 로컬의 교차 출처 요청에도 쿠키가 전달되도록 credentials를 명시한다.
+ */
 export async function parseRequest(text: string): Promise<ParseResponse> {
-  if (USE_MOCK) {
-    await new Promise((r) => setTimeout(r, 900));
-    return mockParse(text);
-  }
   return fetchJson<ParseResponse>("/api/proposals/parse", {
     method: "POST",
+    credentials: "include",
     body: JSON.stringify({ text }),
   });
 }

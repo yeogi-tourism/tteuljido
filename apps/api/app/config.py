@@ -5,13 +5,21 @@
 """
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# 실행 위치가 프로젝트 루트이거나 PyCharm이어도 API의 .env를 동일하게 읽는다.
+API_ROOT = Path(__file__).resolve().parents[1]
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=API_ROOT / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
     # ---- 앱 ----
     APP_ENV: Literal["local", "demo"] = "local"
