@@ -84,6 +84,13 @@ class UpstreamApiError(AppError):
     code = "UPSTREAM_API_ERROR"
 
 
+class LlmGenerationFailed(AppError):
+    """LLM 거절·중단 또는 구조 검증 재시도를 모두 소진한 경우다."""
+
+    status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+    code = "LLM_GENERATION_FAILED"
+
+
 def _body(code: str, message: str, field: str | None = None) -> dict:
     error: dict[str, str] = {"code": code, "message": message}
     if field:

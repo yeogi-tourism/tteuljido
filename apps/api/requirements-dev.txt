@@ -1,0 +1,5 @@
+# 로컬 개발·IDE·회귀 테스트용 의존성.
+# 운영 이미지에는 requirements.txt만 설치하고, 개발자는 이 파일 하나로 런타임과 테스트 도구를 함께 설치한다.
+-r requirements.txt
+
+pytest==8.3.5  # tests/ 실행 및 IntelliJ 테스트 탐색

@@ -26,6 +26,7 @@ from app.jobs import models as _jobs_models  # noqa: F401
 # `alembic revision --autogenerate` 를 돌리면 metadata 에 없는 테이블로 보여
 # **DROP TABLE 을 제안한다** — 조용히 데이터를 날릴 수 있는 종류의 누락이다.
 from app.opportunities import models as _opportunities_models  # noqa: F401
+from app.proposals import models as _proposal_models  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)

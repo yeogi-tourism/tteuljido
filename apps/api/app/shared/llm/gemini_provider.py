@@ -95,9 +95,13 @@ class GeminiProvider:
             )
         except Exception as exc:  # noqa: BLE001 — 프로바이더 실패로 배치를 세우지 않는다
             logger.warning("Gemini 호출 실패 (%s): %s", model, exc)
+            # 무료 티어 429는 출력 오류가 아니며 즉시 재호출해도 같은 분 한도를
+            # 다시 소모한다. 호출부가 재시도하지 않고 정확한 안내를 내보내게 구분한다.
+            error_code = getattr(exc, "code", None)
+            rate_limited = error_code == 429 or "429" in str(exc)
             return LLMResult(
                 text="", parsed=None, input_tokens=0, output_tokens=0,
-                stop_reason="error", model=model,
+                stop_reason="rate_limited" if rate_limited else "error", model=model,
                 latency_ms=int((time.monotonic() - started) * 1000),
             )
 
