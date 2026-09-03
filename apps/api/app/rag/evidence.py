@@ -1,92 +1,21 @@
-"""근거 패키지 조립 — **팀원1↔팀원2의 유일한 창구** (`functional-spec.md` F-R6, TTJ031).
+"""F-R6 근거 패키지 조립 — **팀원1↔팀원2의 유일한 RAG 창구**.
 
-팀원2는 이 파일의 함수만 부른다. 청킹·임베딩·검색·리랭킹은 몰라도 된다.
+팀원2는 이 파일의 함수만 부른다(청킹·임베딩·검색·리랭킹은 몰라도 된다):
 
     from app.rag.evidence import build_evidence_package
-    package = build_evidence_package(db, EvidenceRequest(regionCode="46720", barrierFree=True))
+    package = build_evidence_package(db, EvidenceRequest(regionCode="12720", barrierFree=True))
 
-**구현보다 시그니처가 먼저다** (`checklist-team1.md` 3장). 실검색(P6)이 끝나기 전에도
-팀원2가 TTJ034~042 를 끝까지 만들 수 있도록, 아래 `build_mock_evidence_package` 가
-같은 타입의 진짜같은 데이터를 돌려준다. 팀원2는 처음부터 `build_evidence_package` 를
-호출하면 되고, P6 완료 시 **호출부 수정 없이** 실데이터로 바뀐다.
+- `build_evidence_package` — F-R3→F-R4→F-R5→F-R6 파이프라인을 순서대로 돌려
+  LLM 에 줄 근거 패키지를 만든다
+- `get_replacement_candidates` / `_by_category` — F-E1 교체 후보, F-R7 대체 후보
+- `build_mock_evidence_package` — 같은 타입의 목업(팀원2가 P6 완료 전에 쓰던 것)
 
-왜 이 경계가 중요한가: 팀원2가 공공API나 `PLACE` 테이블을 직접 만지기 시작하면
-"LLM 생성 장소 금지"(TTJ032, TTJ058)를 보장할 수 없다. 생성에 쓸 수 있는 장소는
-**이 함수가 돌려준 것뿐**이라는 규칙이 곧 심사기준 '데이터 활용 적절성'의 근거다.
+이 경계가 규칙이다: **생성에 쓸 수 있는 장소는 이 함수가 돌려준 것뿐**이다. 팀원2가
+`PLACE`나 공공API를 직접 만지면 "LLM 생성 장소 금지"(F-R7)를 보장할 수 없다.
 
----
-
-# TTJ031 구현 판단 (2026-09-02)
-
-## 판단 1 — `RERANK_LOG` 커밋 책임은 **이 파일**이 진다 (별도 세션 즉시 커밋)
-
-TTJ030이 남긴 Warning(아래 `build_evidence_package` docstring)이 요구한 결정이다.
-두 선택지 중 «호출부(팀원2)가 커밋»은 채택하지 않았다 — 팀원2가 이 함수를 부르는
-자리는 `POST /api/proposals` 핸들러이고, 그 트랜잭션에는 아직 확정되지 않은 도메인
-쓰기(PROPOSAL·COURSE_ITEM …)가 함께 들어 있다. 그 세션을 우리가 커밋하면 **읽기
-함수 하나가 남의 반쯤 만들어진 기획을 확정**시킨다. 반대로 커밋을 안 하고 놔두면
-TTJ030이 경고한 대로 세션이 닫힐 때 로그가 **에러 없이** 사라진다.
-
-그래서 `rerank(..., persist_log=False)`로 부르고, 로그 행은 `SessionLocal()`로 연
-**독립 세션에서 즉시 커밋**한다(`_persist_rerank_log`). 감사 로그의 성질과도 맞는다
-— 바깥 요청이 나중에 실패해 롤백돼도 «그때 이 순서로 리랭킹이 실제로 일어났다»는
-사실 자체는 남아야 한다(TTJ061 입력). 로그 쓰기가 실패해도 패키지 조립은 계속한다
-(로그는 부가 기능이고, 여기서 예외를 올리면 근거 없는 생성이 아니라 «생성 불가»가
-된다).
-
-## 판단 2 — `EvidencePlace.category` 는 `PLACE.category` 가 아니라 `content_type_id` 로 만든다
-
-TTJ030이 실측한 어휘 불일치(`REQUEST_CATEGORY_TO_PLACE`)의 **반대 방향**이다.
-계약 타입 `PlaceCategory`(관광지·문화시설·축제공연행사·숙박·음식점·레포츠·쇼핑)에
-`PLACE.category` 실측값(관광지·음식·체험·숙박)을 그대로 넣으면 «음식»·«체험»이
-**pydantic 검증에서 터진다** — 즉 조용한 오류가 아니라 요청 전체가 죽는다.
-
-`PLACE.category`(4종)를 되돌리면 정보가 손실된다 — `collect_places.py`가
-`contenttypeid` 12·14 를 **둘 다** «관광지»로 접었기 때문에 «문화시설»(14, 실측
-35행)을 복원할 방법이 없어진다. 그래서 **원본 보존 컬럼 `PLACE.content_type_id`**
-(12/14/28/32/39)로 되돌린다 — TTJ009가 그 컬럼에 "원본 보존"이라고 적어 둔 이유가
-여기서 실제로 쓰인다. `PLACE.category` 기준 역매핑은 폴백으로만 남긴다.
-
-## 판단 3 — 좌표를 못 쓰는 장소는 패키지에서 뺀다 (계약이 «좌표 없음»을 표현하지 못한다)
-
-`EvidencePlace.lat`/`lng` 는 **필수 float** 이라 «좌표 없음»을 표현할 자리가 없다.
-그런데 A1 원본에는 지리적으로 불가능한 좌표가 실재한다(춘천 의암수력발전소,
-남중국해 — TTJ030 실측). 원본을 그대로 실으면 지도·이동거리·코스 순서가 전부
-망가지고, 값을 고치면 R2 위반이다. 셋 중 유일하게 남는 선택이 **그 장소를 빼는
-것**이다(현재 435행 중 1행). 계약을 `float | None` 으로 바꾸는 게 옳은 장기 해법이지만
-`schema.py` 는 팀원2와의 계약이라 단독으로 바꾸지 않는다 — 사실만 남긴다.
-
-## 판단 4 — `concentrationRisk` 는 후보 전원이 같은 값이다 (그게 맞다, 그리고 F-P2에 함의가 있다)
-
-`concentration_risk`(F-D4)는 `METRIC_SNAPSHOT`에 **지역 단위로만** 저장된다
-(TTJ008 설계결정 2 → TTJ021 결정 1에서 이미 확인). 그리고 `regionCode`는 F-R3
-필수 필터라 **한 패키지의 후보는 전원 같은 지역**이다 — 따라서 전원이 같은 값을
-갖는 게 데이터 정의상 맞다.
-
-**함의**: F-P2의 «방문 분산형은 집중률 상위 장소를 1곳 이하로 제한» 규칙은 이 값
-하나로는 장소를 가릴 수 없다(전원 동률이라 «상위»가 정의되지 않는다). 장소 단위
-구분이 필요하면 `isCentralPlace`(A4 중심 여부)·`isDispersionCandidate`(F-O3 결과)를
-쓰는 게 맞다 — 그 둘은 실제로 장소마다 갈린다. 팀원2에게 넘기는 사실이다.
-값이 없으면(곡성처럼 A3 미수집) `None` 이고 **0으로 치환하지 않는다**(R4).
-
-## 판단 5 — `fetch_failed` 는 이 경로에서 발생하지 않는다 (실측)
-
-`EvidenceUnavailable.reason` 셋 중 `fetch_failed` 를 낼 자리가 없다. 이 함수는
-공공API를 한 번도 부르지 않고(전부 이미 적재된 `PLACE_CHUNK`·`PLACE`·
-`METRIC_SNAPSHOT` 조회다), 유일한 외부 호출인 쿼리 임베딩은 실패해도 예외가 아니라
-«벡터 채널 없음»으로 흡수된다(`search.py::_embed_query`). TTJ019가 F-O1에서
-`fetch_failed` 차단 조건이 «결코 발동하지 않는 죽은 코드»임을 발견한 것과 같은
-구조다 — 없는 분기를 만들어 두지 않고 사실을 기록한다. 값은 계약에 그대로 남긴다
-(TTJ032·팀원2 경로에서 쓰일 수 있다).
-
-## 판단 6 — «지역 없음»과 «지역 미수집»은 둘 다 `region_not_collected` 다
-
-TTJ028이 구분을 이 함수에 넘겼다(`search.py` 판단 4). 그런데 계약의 `reason` 은
-세 값뿐이라 «없는 코드»에 줄 값이 따로 없고, 사용자 입장에서 둘은 같은 결과다 —
-«그 지역으로는 만들 수 없다». 그래서 `reason` 은 같게 두고 **`message` 로 가른다**
-(오타인지 미수집인지는 운영자가 알아야 하므로 문구에 남긴다). 판정은 셋을 순서대로
-본다: ①`REGION` 행 존재 ②`is_place_collected()`(TTJ014가 정한 노출 범위)
-③그 지역 `PLACE_CHUNK` 실재. 조건 충족 후보가 0이면 그때가 `no_match` 다.
+판단 근거와 실측(로그 커밋 책임 · `category` 어휘 변환 · 좌표 오류 행 제외 ·
+`concentrationRisk` 지역 단위 · `reason` 판정 순서 · 요약 병합/토큰 예산)은
+`docs/spec/functional-spec.md` F-R6 절.
 """
 
 from __future__ import annotations
@@ -143,7 +72,7 @@ __all__ = [
 # 어휘 대응표
 # ---------------------------------------------------------------------------
 
-# 판단 2 — A1 `contenttypeid` → 계약 어휘(`schema.py::PlaceCategory`).
+# A1 `contenttypeid` → 계약 어휘(`schema.py::PlaceCategory`).
 # `collect_places.py::CATEGORY_BY_CONTENT_TYPE` 의 역방향이되, 12·14 를 갈라
 # «문화시설»을 되살린다(`PLACE.category` 만 보면 둘 다 «관광지»로 접혀 있다).
 CATEGORY_BY_CONTENT_TYPE: dict[str, str] = {
@@ -197,37 +126,25 @@ def build_evidence_package(
 ) -> EvidencePackage | EvidenceUnavailable:
     """조건에 맞는 장소를 찾아 근거 패키지로 조립한다. **상품 생성의 유일한 입력.**
 
-    처리 순서 (`functional-spec.md` F-R3 → F-R4 → F-R5 → F-R6):
+    처리 순서 (F-R3 → F-R4 → F-R5 → F-R6):
 
-    1. **필수 조건으로 후보 제한** — 지역·반려동물·무장애·언어를 SQL `WHERE` 로 배제.
-       위반 장소는 결과에 절대 포함되지 않는다 (TTJ028 완료 조건)
-    2. **하이브리드 검색** — 키워드(FTS) + 벡터 유사도를 RRF 결합 (F-R4)
-    3. **리랭킹** — 조건적합도·테마적합도·연결성·데이터충족도 가중합 (F-R5)
-    4. **패키지 조립** — 같은 장소의 여러 청크는 요약 병합, 토큰 예산 초과 시
-       `rerankScore` 하위부터 제거 (F-R6)
+    1. 필수 조건으로 후보 제한 — 지역·반려동물·무장애·언어를 SQL `WHERE`로 배제
+    2. 하이브리드 검색 — 키워드(FTS) + 벡터 유사도를 RRF 결합
+    3. 리랭킹 — 조건적합도·테마적합도·연결성·데이터충족도 가중합
+    4. 패키지 조립 — 같은 장소의 여러 청크는 요약 병합, 토큰 예산 초과 시
+       `rerankScore` 하위부터 제거
 
     Returns:
         `EvidencePackage` — 후보가 1건 이상일 때.
         `EvidenceUnavailable` — 후보가 0건일 때. **빈 패키지를 주지 않는다** —
-        빈 패키지를 받은 LLM은 장소를 지어내기 때문이다.
+        빈 패키지를 받은 LLM 은 장소를 지어낸다.
 
     Note:
-        호출자는 반환 타입을 **반드시 분기**해야 한다. `EvidenceUnavailable` 을
-        받으면 생성을 중단하고 사용자에게 조건 완화를 안내한다 (F-P1 `unresolvedFields` 와 별개).
+        호출자는 반환 타입을 **반드시 분기**해야 한다. `EvidenceUnavailable` 을 받으면
+        생성을 중단하고 사용자에게 조건 완화를 안내한다.
 
-    Warning:
-        ⚠️ **3단계(`search.py::rerank`)가 `RERANK_LOG` 행을 `db.add()`+`db.flush()`
-        까지만 하고 커밋하지 않는다** — 요청 하나의 트랜잭션 경계를 그 함수가 임의로
-        끊지 않기 위해서다. 이 함수는 읽기 전용 흐름이라 **호출부가 아무것도 커밋하지
-        않으면 세션이 닫힐 때 그 로그가 조용히 롤백된다** — 에러도 안 난다. 그러면
-        F-R5 완료 조건("결과 순서와 각 항목 점수를 평가 로그로 저장", TTJ061 입력)이
-        실질적으로 무효가 된다. 이 함수를 구현할 때(TTJ031) **로그 커밋 책임을 어디에
-        둘지 반드시 정할 것** — 호출부가 커밋하게 하거나, 감사 로그이므로 별도 세션에
-        서 독립 커밋하거나 둘 중 하나다.
-
-        → **[2026-09-02 TTJ031 결정] 후자.** 이 함수가 `persist_log=False` 로 부르고
-        `_persist_rerank_log()` 가 독립 세션에서 즉시 커밋한다. 근거는 모듈
-        docstring 판단 1. **호출자(팀원2)는 로그를 위해 아무것도 커밋할 필요가 없다.**
+        `RERANK_LOG` 는 이 함수가 `_persist_rerank_log()` 로 **별도 세션에서 즉시
+        커밋**한다 — 호출자는 로그를 위해 아무것도 커밋할 필요가 없다.
     """
     region = db.scalar(select(Region).where(Region.ldong_code == request.regionCode))
     if region is None:
@@ -272,7 +189,7 @@ def build_evidence_package(
     if not matches:
         return _no_match(db, request)
 
-    # 3단계 — 리랭킹(F-R5). 로그는 우리가 독립 세션에서 커밋한다(판단 1).
+    # 3단계 — 리랭킹(F-R5). 로그는 우리가 독립 세션에서 커밋한다.
     ranked = rerank(db, request, matches, persist_log=False)
     _persist_rerank_log(request, ranked, candidate_count=len(matches))
     if not ranked:
@@ -301,26 +218,21 @@ def get_replacement_candidates(
     request: EvidenceRequest,
     limit: int = 5,
 ) -> list[EvidencePlace]:
-    """코스 편집 시 교체 후보를 돌려준다 (`functional-spec.md` F-E1, TTJ045).
+    """코스 편집 시 교체 후보를 돌려준다 (F-E1).
 
-    규칙은 F-E1 그대로다 — **같은 `category`** 의 장소만, 같은 지역,
-    `rerankScore` 상위 `limit` 개, 현재 코스에 이미 있는 장소는 제외
-    (`request.excludePlaceIds`).
-
-    교체 후보에도 근거·확인사항이 붙는다 (TTJ045 완료 조건) — 그래서 반환 타입이
-    `EvidencePlace` 다. 교체했더니 근거가 사라지는 일이 없어야 한다.
+    같은 `category`·같은 지역에서 `rerankScore` 상위 `limit` 개. 현재 코스에 이미
+    있는 장소는 제외(`request.excludePlaceIds`). 반환 타입이 `EvidencePlace` 인
+    이유는 교체 후보에도 근거·확인사항이 그대로 붙어야 하기 때문이다.
 
     Args:
         place_id: 교체 대상 장소. 이 장소의 `category` 가 후보의 조건이 된다.
-            **`contentId` 와 내부 UUID 를 둘 다 받는다** — 계약이 어느 쪽인지 명시한
-            적이 없고(`build_mock_evidence_package` 는 `contentId` 로 비교하지만
-            `COURSE_ITEM.place_id` 는 UUID다), 둘 중 하나만 받으면 다른 쪽을 넘겼을 때
-            «조용히 빈 목록»이 된다.
+            `contentId` 와 내부 UUID 를 둘 다 받는다 — 계약이 어느 쪽인지 명시한 적이
+            없어, 한쪽만 받으면 «조용히 빈 목록»이 된다.
 
     Returns:
-        빈 목록 — 대상 장소를 못 찾았거나, 같은 유형의 대체 후보가 없을 때.
-        `EvidenceUnavailable` 을 돌려주지 않는다: 교체 후보 0건은 «생성 중단» 사유가
-        아니라 «지금 코스를 그대로 두라»는 정상 결과다.
+        빈 목록 — 대상 장소를 못 찾았거나 같은 유형의 후보가 없을 때.
+        `EvidenceUnavailable` 이 아니다: 교체 후보 0건은 «생성 중단» 사유가 아니라
+        «지금 코스를 그대로 두라»는 정상 결과다.
     """
     target = _find_place(db, place_id)
     if target is None:
@@ -344,16 +256,15 @@ def get_replacement_candidates_by_category(
     exclude: Iterable[str] = (),
     limit: int = 5,
 ) -> list[EvidencePlace]:
-    """«같은 유형» 차순위 후보 — **F-E1(TTJ045)과 F-R7 4단계(TTJ032)의 공용 구현**.
+    """«같은 유형» 차순위 후보 — F-E1 과 F-R7 4단계의 공용 구현.
 
-    `get_replacement_candidates` 는 «교체 대상 장소»의 `PLACE` 행에서 유형을 얻지만,
-    F-R7 이 대체하는 것은 **존재하지 않는 장소**라 되찾을 행 자체가 없다 — 그래서
-    두 경로의 공통분모인 «유형 + 제외 목록»만 받는 이 함수를 갈라 뒀다. 규칙(같은
-    지역·같은 유형·`rerankScore` 상위·이미 쓰인 장소 제외)은 한 곳에만 있다.
+    `get_replacement_candidates` 는 교체 대상의 `PLACE` 행에서 유형을 얻지만, F-R7 이
+    대체하는 것은 존재하지 않는 장소라 되찾을 행이 없다 — 두 경로의 공통분모인
+    «유형 + 제외 목록»만 받게 갈라 뒀다. 규칙이 한 곳에만 있게 하기 위해서다.
 
     Args:
         category: 계약 어휘(`schema.py::PlaceCategory`). `None` 이면 **빈 목록** —
-            «같은 유형»을 정의할 수 없을 때 아무 장소나 끼워 넣지 않는다(R2).
+            «같은 유형»을 정의할 수 없을 때 아무 장소나 끼워 넣지 않는다.
         exclude: `contentId` 또는 내부 UUID. `request.excludePlaceIds` 와 합쳐진다.
     """
     if category is None:
@@ -400,7 +311,7 @@ def _find_place(db: Session, place_id: str) -> Place | None:
 
 
 def api_category(place: Place) -> str | None:
-    """`PLACE` → 계약 어휘(`PlaceCategory`) (판단 2)."""
+    """`PLACE` → 계약 어휘(`PlaceCategory`)."""
     mapped = CATEGORY_BY_CONTENT_TYPE.get(place.content_type_id)
     if mapped:
         return mapped
@@ -416,7 +327,7 @@ def api_category(place: Place) -> str | None:
 def _persist_rerank_log(
     request: EvidenceRequest, ranked: list[RerankedMatch], *, candidate_count: int
 ) -> uuid_mod.UUID | None:
-    """`RERANK_LOG` 1행을 **독립 세션에서 커밋** (판단 1).
+    """`RERANK_LOG` 1행을 독립 세션에서 커밋한다.
 
     호출자 세션(`db`)에는 손대지 않는다 — 그 세션엔 팀원2의 미확정 도메인 쓰기가
     들어 있을 수 있다. 실패해도 예외를 올리지 않는다(로그는 부가 기능이다).
@@ -495,15 +406,11 @@ def _assemble_places(
     request: EvidenceRequest,
     ranked: list[RerankedMatch],
 ) -> list[EvidencePlace]:
-    """F-R6 조립 — 청크 단위 리랭킹 결과를 **장소 단위**로 접는다.
+    """F-R6 조립 — 청크 단위 리랭킹 결과를 장소 단위로 접는다.
 
-    `ranked` 는 이미 `rerank_score` 내림차순이라, 장소별 첫 등장이 그 장소의 대표
-    청크이자 그 장소의 점수다.
-
-    **실측(2026-09-02): 같은 장소의 청크들은 `rerank_score` 가 항상 같다.** F-R5
-    네 성분(조건적합도·theme_fit·연결성·data_completeness)이 전부 장소 속성이라
-    청크마다 달라질 여지가 없다 — 그래서 «어느 청크를 대표로 삼을지»가 점수를
-    바꾸지 않는다(대표 선택은 요약 병합 순서에만 영향을 준다).
+    `ranked` 는 이미 `rerank_score` 내림차순이라 장소별 첫 등장이 그 장소의 대표
+    청크이자 점수다. F-R5 네 성분이 전부 장소 속성이라 같은 장소의 청크는 점수가
+    같다 — 대표 청크 선택은 요약 병합 순서에만 영향을 준다.
     """
     by_place: dict[uuid_mod.UUID, list[RerankedMatch]] = {}
     for item in ranked:
@@ -520,7 +427,7 @@ def _assemble_places(
         place = items[0].place
         coords = usable_coords(place.lat, place.lng)
         if coords is None:
-            # 판단 3 — 계약이 «좌표 없음»을 표현하지 못한다. 지어내지 않고 뺀다.
+            # 계약(`lat`/`lng` 필수)이 «좌표 없음»을 표현하지 못한다 — 지어내지 않고 뺀다.
             logger.warning(
                 "좌표를 쓸 수 없어 근거 패키지에서 제외: %s (%s) lat=%s lng=%s",
                 place.name, place.content_id, place.lat, place.lng,
@@ -573,7 +480,7 @@ def _assemble_places(
 def _verified_themes(
     db: Session, place_ids: set[uuid_mod.UUID]
 ) -> dict[uuid_mod.UUID, set[str]]:
-    """장소별 **검증된**(`verified=true`) 테마 태그 — F-R3 판단 1과 같은 기준."""
+    """장소별 검증된(`verified=true`) 테마 태그 — F-R3 필터와 같은 기준."""
     if not place_ids:
         return {}
     rows = db.execute(
@@ -590,11 +497,10 @@ def _verified_themes(
 def _hub_place_ids(
     db: Session, region_id: uuid_mod.UUID, place_ids: set[uuid_mod.UUID]
 ) -> set[uuid_mod.UUID]:
-    """`isCentralPlace` — 그 지역 `PLACE_HUB`(A4) **최신 `base_ym`** 에 오른 장소.
+    """`isCentralPlace` — 그 지역 `PLACE_HUB`(A4) 최신 `base_ym` 에 오른 장소.
 
-    달마다 쌓이는 테이블이라 최신 한 달만 본다(`opportunities/service.py::
-    _latest_place_hub_rows` 와 같은 기준). 곡성처럼 A4가 0건인 지역은 빈 집합이다
-    — 결함이 아니라 «A4가 소규모 군을 집계 대상으로 보지 않는다»는 사실이다(TTJ009).
+    달마다 쌓이는 테이블이라 최신 한 달만 본다. A4가 0건인 지역(소규모 군)은 빈
+    집합 — 누락이 아니라 A4의 집계 대상이 아니라는 사실이다.
     """
     if not place_ids:
         return set()
@@ -615,15 +521,10 @@ def _hub_place_ids(
 
 
 def _dispersion_place_ids(db: Session, ldong_code: str) -> set[uuid_mod.UUID]:
-    """`isDispersionCandidate` — F-O3(TTJ021) 결과를 **그대로 재사용**한다.
+    """`isDispersionCandidate` — F-O3 결과를 그대로 재사용한다(새 규칙 없음).
 
-    새 규칙을 만들지 않는다. F-O3가 이미 «중심 관광지 → 연관 장소 중 이미 알려진
-    중심이 아닌 곳»을 선정해 뒀고, `EvidencePlace.isDispersionCandidate` 의 계약
-    설명도 "F-O3 방문 분산 후보 여부"다.
-
-    **집중률 게이팅이 그대로 따라온다** — F-O3는 `concentration_risk >= 1.3` 인
-    지역에서만 후보를 낸다. 그래서 곡성(집중률 `no_data`)은 전원 `False` 다. 이건
-    누락이 아니라 «분산이 필요하다는 근거가 없다»는 사실 그대로다.
+    F-O3의 집중률 게이팅(`concentration_risk >= 1.3`)이 그대로 따라온다 — 게이팅에
+    걸린 지역은 전원 `False` 이고, 이는 «분산이 필요하다는 근거가 없다»는 뜻이다.
     """
     result = get_dispersion_opportunities(db, ldong_code)
     if result.gated:
@@ -639,7 +540,7 @@ def _dispersion_place_ids(db: Session, ldong_code: str) -> set[uuid_mod.UUID]:
 def _concentration_risk(
     db: Session, region_id: uuid_mod.UUID
 ) -> tuple[float | None, datetime | None]:
-    """지역 단위 `concentration_risk` 최신값 (판단 4). `status != "ok"` 면 `None`."""
+    """지역 단위 `concentration_risk` 최신값. `status != "ok"` 면 `None`."""
     snapshot = latest_snapshot(db, region_id, MT_CONCENTRATION_RISK)
     if snapshot is None or snapshot.status != "ok" or snapshot.value is None:
         return None, None
