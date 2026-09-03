@@ -137,9 +137,9 @@ apps/api/
 > **`opportunities/{models,scoring,themes,distribution,cards,notifications,service,router,schema}.py`**
 > (TTJ019~025, 2026-08-27~2026-09-01, TTJ024 포함) ·
 > `shared/`(`rag/evidence.py`·`schema.py` 포함) ·
-> **`rag/{chunking,models,collect_chunks,embedding,collect_embeddings,search}.py`**
-> (TTJ026~028, 2026-09-01)까지고, **`proposals/` · `documents/` 전 파일과 `rag/`의 `rerank`·`evidence`
-> 본체(여전히 `NotImplementedError`)는 아직이다.** 파일을 미리 만들어 둔 것은 담당 경계를 먼저
+> **`rag/{chunking,models,collect_chunks,embedding,collect_embeddings,search,rerank,evidence}.py`**
+> (TTJ026~031, 2026-09-01~02 — `rag/`는 이제 TTJ032·033만 남았다)까지고, **`proposals/` ·
+> `documents/` 전 파일은 아직이다.** 파일을 미리 만들어 둔 것은 담당 경계를 먼저
 > 못박기 위해서지 구현됐다는 뜻이 아니다.
 > TTJ022로 `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE` 테이블·`generate_cards()` 배치 함수가 생겼고,
 > TTJ025(2026-08-29)가 `NOTIFICATION` 테이블과 `POST /{id}/read`를 더했다 — 알림 적재는 `generate_cards()`와
@@ -156,9 +156,21 @@ apps/api/
 > + `rag/search.py::rerank(db, request, matches) -> list[RerankedMatch]`(DB 조회·정렬·`RERANK_LOG`
 > 기록). `rag/models.py`에 `RerankLog` 추가(마이그레이션 16번째), `places/{completeness,
 > compute_completeness}.py` 신설(`PLACE.data_completeness`가 그동안 전량 NULL이었다 — F-R5가 그
-> 값을 가중합 입력으로 요구해 계산식을 이번에 처음 정의했다). **F-R6 패키지 조립(TTJ031,
-> `evidence.py::build_evidence_package`)만 여전히 미구현**(`NotImplementedError` 유지) — 다음 세션이
-> TTJ031부터 이어간다. 진행 상태의 원본은 `checklist-team1.md` 0장 · `checklist-team2.md` 0장.
+> 값을 가중합 입력으로 요구해 계산식을 이번에 처음 정의했다).
+> **[2026-09-02, TTJ031 반영] `rag/evidence.py` 본체가 구현됐다 — P6 파이프라인 전 구간(F-R3→F-R4
+> →F-R5→F-R6)이 이어졌다.** `build_evidence_package(db, EvidenceRequest) -> EvidencePackage |
+> EvidenceUnavailable` · `get_replacement_candidates(...)`(F-E1/TTJ045 몫도 같은 파일이라 함께).
+> **새 테이블·마이그레이션 없고 `rag/schema.py`(팀원1↔팀원2 계약)도 안 바꿨다** — 필요한 값은
+> 전부 기존 필드 안에서 풀었다. `rag/search.py`는 두 가지만 바뀌었다: `_log_row`·`_weights`를
+> 공개(`build_rerank_log_row`·`rerank_weights`)로 바꿔 `evidence.py`가 같은 모양의 로그 행을 조립할
+> 수 있게 했고, `apply_hard_filters()`에 `excludePlaceIds` SQL 배제를 더했다(F-E1이 성립하려면
+> 제외 장소가 top-K 자리를 먼저 차지하면 안 된다 — 기본값이 빈 목록이라 TTJ028 동작은 불변).
+> **`RERANK_LOG` 커밋 책임을 «`evidence.py`가 독립 세션에서 즉시 커밋»으로 확정**했다(TTJ030이
+> 남긴 결정 사항 — `data-model.md` RERANK_LOG절 참고). 이로써 **`proposals/`(팀원2)가 mock 없이
+> 실데이터로 붙는다** — `proposals/service.py::get_evidence_package`가 호출부 수정 0줄로 동작함을
+> 실측 확인. 검증은 `scripts/evidence_smoke.py`.
+> 남은 미구현은 **`proposals/` · `documents/` 전 파일(팀원2)과 `rag/`의 TTJ032(F-R7 장소 존재 검증)·
+> TTJ033**이다. 진행 상태의 원본은 `checklist-team1.md` 0장 · `checklist-team2.md` 0장.
 
 ## 설계 이유
 
