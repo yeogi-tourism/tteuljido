@@ -95,6 +95,7 @@ import logging
 import math
 import re
 import uuid as uuid_mod
+from collections.abc import Iterable
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
@@ -130,8 +131,10 @@ from app.shared.evidence_schema import Evidence
 logger = logging.getLogger(__name__)
 
 __all__ = [
+    "api_category",
     "build_evidence_package",
     "get_replacement_candidates",
+    "get_replacement_candidates_by_category",
     "build_mock_evidence_package",
 ]
 
@@ -324,8 +327,39 @@ def get_replacement_candidates(
         logger.warning("교체 대상 장소를 찾을 수 없음: %s", place_id)
         return []
 
-    target_category = _api_category(target)
-    exclude = {*request.excludePlaceIds, target.content_id, str(target.id)}
+    return get_replacement_candidates_by_category(
+        db,
+        api_category(target),
+        request,
+        exclude={target.content_id, str(target.id)},
+        limit=limit,
+    )
+
+
+def get_replacement_candidates_by_category(
+    db: Session,
+    category: str | None,
+    request: EvidenceRequest,
+    *,
+    exclude: Iterable[str] = (),
+    limit: int = 5,
+) -> list[EvidencePlace]:
+    """«같은 유형» 차순위 후보 — **F-E1(TTJ045)과 F-R7 4단계(TTJ032)의 공용 구현**.
+
+    `get_replacement_candidates` 는 «교체 대상 장소»의 `PLACE` 행에서 유형을 얻지만,
+    F-R7 이 대체하는 것은 **존재하지 않는 장소**라 되찾을 행 자체가 없다 — 그래서
+    두 경로의 공통분모인 «유형 + 제외 목록»만 받는 이 함수를 갈라 뒀다. 규칙(같은
+    지역·같은 유형·`rerankScore` 상위·이미 쓰인 장소 제외)은 한 곳에만 있다.
+
+    Args:
+        category: 계약 어휘(`schema.py::PlaceCategory`). `None` 이면 **빈 목록** —
+            «같은 유형»을 정의할 수 없을 때 아무 장소나 끼워 넣지 않는다(R2).
+        exclude: `contentId` 또는 내부 UUID. `request.excludePlaceIds` 와 합쳐진다.
+    """
+    if category is None:
+        return []
+
+    exclude_set = {*request.excludePlaceIds, *exclude}
 
     # 같은 유형만 남길 것이므로 넉넉히 뽑아 온다. 토큰 예산은 여기서 의미가 없다 —
     # 교체 후보는 «프롬프트에 통째로 실리는 패키지»가 아니라 화면에 뿌리는 목록이라,
@@ -334,9 +368,9 @@ def get_replacement_candidates(
         update={
             "limit": min(100, max(limit * 8, 40)),
             "tokenBudget": max(request.tokenBudget * 4, 32_000),
-            "excludePlaceIds": sorted(exclude),
+            "excludePlaceIds": sorted(exclude_set),
             # 같은 유형을 리랭킹 조건적합도에도 반영해 상위로 끌어올린다(배제는 아니다)
-            "categories": [target_category] if target_category else list(request.categories),
+            "categories": [category],
         }
     )
     package = build_evidence_package(db, probe)
@@ -344,9 +378,7 @@ def get_replacement_candidates(
         return []
 
     return [
-        p
-        for p in package.places
-        if p.category == target_category and p.contentId not in exclude
+        p for p in package.places if p.category == category and p.contentId not in exclude_set
     ][:limit]
 
 
@@ -367,7 +399,7 @@ def _find_place(db: Session, place_id: str) -> Place | None:
     return db.scalar(select(Place).where(Place.id == as_uuid))
 
 
-def _api_category(place: Place) -> str | None:
+def api_category(place: Place) -> str | None:
     """`PLACE` → 계약 어휘(`PlaceCategory`) (판단 2)."""
     mapped = CATEGORY_BY_CONTENT_TYPE.get(place.content_type_id)
     if mapped:
@@ -502,7 +534,7 @@ def _assemble_places(
             )
             continue
 
-        category = _api_category(place)
+        category = api_category(place)
         if category is None:
             continue
 
