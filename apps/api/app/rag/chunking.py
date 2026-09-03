@@ -1,16 +1,7 @@
-"""F-R1 관광정보 청킹 — 순수 함수만. DB 세션도 `PlaceChunk` ORM 도 모른다.
-
-배치 진입점은 `app/rag/collect_chunks.py`.
-
-두 종류의 청크를 만든다:
-
-- **소개문** — A1 `detailCommon2` 의 `overview`. TTJ026 이 이 오퍼레이션을 처음
-  호출했다(`PLACE` 는 목록 오퍼레이션만 받아 소개문이 없다)
-- **테마 상세** — DB 의 `PLACE_THEME.detail` 재사용(새 API 호출 없음). 출처마다
-  서술형 필드 유무가 달라, 없는 출처(A6·A11)는 코드값을 문장으로 지어내지 않고
-  테마 사실만 담은 최소 문장 하나로 그친다
-
-출처별 서술형 필드 실측표와 판단 근거는 `docs/spec/functional-spec.md` F-R1 절.
+"""F-R1 관광정보 청킹 — 순수 함수. 소개문(A1 `detailCommon2.overview`)과 테마 상세
+(`PLACE_THEME.detail`)를 청크로 만든다. 배치 진입점은 `app/rag/collect_chunks.py`.
+서술형 필드 없는 출처(A6·A11)는 코드값을 지어내지 않고 최소 문장 하나로 그친다.
+상세: docs/spec/functional-spec.md F-R1.
 """
 
 from __future__ import annotations
@@ -66,12 +57,11 @@ def chunk_text(
 
     규칙:
 
-    1. `target_min`(300자) 미만 — 분할 없이 1청크 (F-R1 "짧은 소개문은 분할 없이 1청크")
-    2. 문단(`\\n\\n`)이 하나뿐이고 `hard_max`(800자) 이하 — 그대로 1청크.
-       **강제로 300~600에 맞추려고 자르지 않는다** — 문장 중간을 억지로 끊는 것보다
-       문단 하나를 통째로 두는 쪽이 "의미 단위"에 더 가깝다.
+    1. `target_min`(300자) 미만 — 분할 없이 1청크
+    2. 문단(`\\n\\n`)이 하나뿐이고 `hard_max`(800자) 이하 — 그대로 1청크(강제로
+       300~600에 맞추려고 자르지 않는다 — 문장 중간을 끊는 것보다 낫다)
     3. 문단이 여럿 — 문단을 최소 단위로 목표(`target_max`)까지 병합
-    4. 어느 단위든 `hard_max` 초과 — 문장 경계로 추가 분할(문단을 자르지 않을 수 없을 때만)
+    4. 어느 단위든 `hard_max` 초과 — 문장 경계로 추가 분할
     """
     normalized = (text or "").strip()
     if not normalized:
@@ -216,12 +206,9 @@ def build_theme_detail_text(
     sub_theme_name: str | None,
     detail: dict[str, Any] | None,
 ) -> str:
-    """`PLACE_THEME` 1행 → 자연어 문장.
-
-    A6·A11 은 서술형 필드가 없어 테마·하위테마 사실만 담은 최소 문장 하나로 그친다
-    (분류코드를 억지로 문장으로 바꿔 쓰지 않는다). A7·A8·A16 은 원문 필드를 그대로
-    옮긴다 — 재작성·요약 없이 원문 그대로여야 F-R1 "원본 복원"이 성립한다.
-    """
+    """`PLACE_THEME` 1행 → 자연어 문장. A6·A11은 서술형 필드가 없어 테마·하위테마
+    사실만 담은 최소 문장 하나로 그친다. A7·A8·A16은 원문 필드를 재작성 없이 그대로
+    옮긴다(그래야 F-R1 "원본 복원"이 성립한다)."""
     detail = detail or {}
     fields = _THEME_NARRATIVE_FIELDS.get(source_api, [])
     parts: list[str] = []
@@ -257,15 +244,12 @@ def build_theme_chunks(
     fetched_at: datetime,
     lang: str = "ko",
 ) -> list[ChunkDraft]:
-    """테마 상세정보 1행(`PLACE_THEME`) → 청크 목록.
-
-    결과 텍스트가 짧아 거의 항상 1건이지만 `chunk_text()`를 그대로 통과시켜 소개문과
-    같은 규칙을 쓴다 — 특수 케이스를 만들지 않는다.
+    """테마 상세정보 1행(`PLACE_THEME`) → 청크 목록. 결과가 짧아 거의 항상 1건이지만
+    `chunk_text()`를 그대로 통과시켜 소개문과 같은 규칙을 쓴다.
 
     Args:
-        api_operation: `ApiFetchLog.source_api` 표기(`f"{ApiCode}:{operation}"`)를
-            맞추기 위한 값. 이 함수는 어느 오퍼레이션으로 받았는지 모르므로 호출부
-            (`collect_chunks.py`)가 넘긴다 — 예: `"A7:basedList"`.
+        api_operation: `ApiFetchLog.source_api` 표기(`f"{ApiCode}:{operation}"`).
+            호출부(`collect_chunks.py`)가 넘긴다 — 예: `"A7:basedList"`.
     """
     text = build_theme_detail_text(
         source_api=source_api, theme=theme, sub_theme_name=sub_theme_name, detail=detail,
