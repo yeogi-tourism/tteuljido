@@ -175,7 +175,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 
-from sqlalchemy import Select, exists, false, func, select
+from sqlalchemy import Select, exists, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -194,9 +194,11 @@ from app.shared.llm.factory import get_embedding_client
 
 __all__ = [
     "apply_hard_filters",
+    "build_rerank_log_row",
     "filter_chunks",
     "hybrid_search",
     "rerank",
+    "rerank_weights",
     "RerankedMatch",
     "SearchMatch",
     "THEME_BARRIER_FREE",
@@ -218,6 +220,13 @@ def apply_hard_filters(db: Session, request: EvidenceRequest) -> Select:
     테마(`request.themes`)·관광 유형(`request.categories`)은 F-R3 선호(soft)
     조건이라 여기서 배제하지 않는다 — F-R5 리랭킹(TTJ030) 가산점 몫으로 그대로
     둔다.
+
+    **`request.excludePlaceIds`는 TTJ031이 추가했다.** F-R3 원문의 필수 조건 넷에는
+    없지만 성질이 같다 — "이미 코스에 있으니 빼라"는 배제이지 가산점이 아니고,
+    F-E1(교체 후보)은 **제외한 장소가 후보에 다시 나오면 기능 자체가 성립하지
+    않는다.** 사후 필터링으로 풀면 `hybrid_search`의 top-K 자리를 제외 대상이
+    먼저 차지해 실제 후보가 줄어든다(제외 장소가 상위권일수록 그렇다) — 그래서
+    SQL 배제로 둔다. 기본값이 빈 목록이라 TTJ028 시점의 동작은 그대로다.
     """
     stmt: Select = select(PlaceChunk).where(PlaceChunk.deleted_at.is_(None))
 
@@ -233,7 +242,33 @@ def apply_hard_filters(db: Session, request: EvidenceRequest) -> Select:
     if request.petAllowed:
         stmt = stmt.where(_verified_theme_exists(THEME_PET_ALLOWED))
 
+    excluded = _exclude_predicate(request.excludePlaceIds)
+    if excluded is not None:
+        stmt = stmt.where(~excluded)
+
     return stmt
+
+
+def _exclude_predicate(exclude_ids: list[str]):
+    """`excludePlaceIds` 배제 조건. 없으면 `None`.
+
+    **`contentId`와 내부 UUID 를 둘 다 받는다.** 계약(`schema.py`)은 이 목록이 무엇의
+    id인지 명시하지 않았고, `build_mock_evidence_package`는 `contentId` 로 비교하는
+    반면 `COURSE_ITEM.place_id`(팀원2 DB)는 내부 UUID다 — 어느 쪽이 오든 조용히
+    "아무것도 제외되지 않는" 실패가 나지 않도록 둘 다 본다.
+    """
+    if not exclude_ids:
+        return None
+    predicate = PlaceChunk.content_id.in_(exclude_ids)
+    uuids: list[uuid.UUID] = []
+    for raw in exclude_ids:
+        try:
+            uuids.append(uuid.UUID(raw))
+        except (ValueError, AttributeError, TypeError):
+            continue
+    if uuids:
+        predicate = or_(predicate, PlaceChunk.place_id.in_(uuids))
+    return predicate
 
 
 def _verified_theme_exists(theme_name: str):
@@ -477,7 +512,13 @@ def _load_place_context(
     return places, {pid: frozenset(v) for pid, v in themes.items()}
 
 
-def _weights() -> RerankWeights:
+def rerank_weights() -> RerankWeights:
+    """설정(`RERANK_WEIGHT_*`) 원본값 4개.
+
+    **TTJ031이 공개(private `_weights` → public)로 바꿨다** — `build_evidence_package`
+    가 로그 행을 **자기 세션에서** 만들어 커밋하기 때문에(아래 `rerank()` Note),
+    같은 가중치로 행을 조립할 수단이 필요하다.
+    """
     return RerankWeights(
         condition=settings.RERANK_WEIGHT_CONDITION,
         theme=settings.RERANK_WEIGHT_THEME,
@@ -486,12 +527,18 @@ def _weights() -> RerankWeights:
     )
 
 
-def _log_row(
+def build_rerank_log_row(
     request: EvidenceRequest,
     weights: RerankWeights,
     ranked: list[RerankedMatch],
     candidate_count: int,
 ) -> RerankLog:
+    """`RERANK_LOG` 행 1개를 **조립만** 한다 — 세션에 넣지도, 커밋하지도 않는다.
+
+    TTJ031이 공개로 바꿨다(구 `_log_row`). 커밋 책임을 `build_evidence_package` 가
+    가져가면서(`evidence.py` 판단 1) 그쪽에서 같은 모양의 행을 만들어야 하는데,
+    조립 규칙이 두 벌이 되면 로그 형식이 조용히 갈린다.
+    """
     limit = settings.RERANK_LOG_MAX_RESULTS
     results = [
         {
@@ -552,13 +599,20 @@ def rerank(
             `db.flush()` 까지만 한다 — **커밋은 호출부 몫**이다(요청 하나의 트랜잭션
             경계를 이 함수가 임의로 끊지 않는다).
 
+    Note:
+        **커밋 책임은 TTJ031이 정했다 — `build_evidence_package`는 이 함수를
+        `persist_log=False`로 부르고, 로그를 자기 손으로 «별도 세션에서 즉시 커밋»
+        한다**(`evidence.py::_persist_rerank_log`, 판단 1). 그래서 F-R6 경로에서는
+        여기 `flush()` 분기가 아예 타지 않는다. 이 분기는 `rerank()`를 단독으로
+        부르는 쪽(검증 스크립트 `rerank_smoke.py` 등)을 위해 그대로 남는다.
+
     Returns:
         `rerank_score` 내림차순 `RerankedMatch` 목록.
     """
     if not matches:
         return []
 
-    weights = _weights()
+    weights = rerank_weights()
     place_ids = {m.chunk.place_id for m in matches}
     places, verified_themes = _load_place_context(db, place_ids)
 
@@ -615,7 +669,7 @@ def rerank(
     if not should_log or not ranked:
         return ranked
 
-    row = _log_row(request, weights, ranked, candidate_count=len(matches))
+    row = build_rerank_log_row(request, weights, ranked, candidate_count=len(matches))
     db.add(row)
     db.flush()  # id 확보 — 커밋은 호출부(문서화된 계약)
     return [
