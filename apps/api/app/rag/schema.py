@@ -1,13 +1,14 @@
 """RAG 근거 패키지 스키마 — **팀원1↔팀원2 계약** (`functional-spec.md` F-R6, TTJ031
-+ F-R7 생성 장소 존재 검증, TTJ032).
++ F-R7 생성 장소 존재 검증, TTJ032 + 장소별 출처 표시, TTJ033).
 
 팀원2는 RAG 내부(청킹·임베딩·검색·리랭킹)를 알 필요가 없다.
-`evidence.py`(생성 **전** 근거 조립) · `verification.py`(생성 **후** 장소 검증) 의
-함수를 부르고 **여기 정의된 객체만** 받는다.
+`evidence.py`(생성 **전** 근거 조립) · `verification.py`(생성 **후** 장소 검증) ·
+`attribution.py`(검증 **후** 화면 표시용 출처 조립) 의 함수를 부르고 **여기 정의된
+객체만** 받는다.
 
 > 이 파일을 바꾸면 팀원2의 코드가 깨진다. 변경은 합의 후.
-> TTJ032 는 아래 F-R7 블록(`GeneratedPlaceRef` 이하)만 **추가**했고 기존 정의는
-> 한 글자도 바꾸지 않았다.
+> TTJ032 는 F-R7 블록(`GeneratedPlaceRef` 이하)만, TTJ033 은 그 아래 TTJ033 블록
+> (`AttributionSource` 이하)만 **추가**했고 기존 정의는 한 글자도 바꾸지 않았다.
 """
 
 from datetime import datetime
@@ -329,5 +330,186 @@ class PlaceVerificationResult(BaseModel):
                     "note": v.note,
                 }
                 for v in self.verdicts
+            ],
+        }
+
+
+# ---------------------------------------------------------------------------
+# 장소별 출처 표시 (TTJ033) — `attribution.py` 가 쓰는 타입
+#
+# 화면 대응은 `screen-design.md` M1(근거 상세 모달)이다:
+#   추천 이유 / 사용 API / 조회일 / 테마 조건 ☑☐ / 확인 필요 / 원본 요약
+# 그 여섯 줄이 아래 필드와 1:1 로 대응한다 — 화면에 없는 필드는 만들지 않았다.
+# ---------------------------------------------------------------------------
+
+AttributionSelection = Literal["ai_selected", "ai_corrected", "system_replaced"]
+"""이 장소가 **어떻게 일정에 들어왔는가**. `PlaceVerdict.status` 셋과 1:1 이다.
+
+- `ai_selected`    — LLM 이 고른 그대로 (`ok`)
+- `ai_corrected`   — LLM 이 고른 장소가 맞고 `contentId` 만 보정했다 (`corrected`)
+- `system_replaced`— **LLM 이 고른 장소가 아니다.** 그것이 실재하지 않아 우리가 같은
+  유형 차순위 후보로 갈아 끼웠다 (`replaced`). 이 값을 «AI 추천»으로 표시하면
+  거짓말이 된다 — 그래서 상태를 따로 남긴다
+"""
+
+
+class AttributionSource(BaseModel):
+    """출처 1건 — M1 «사용 API»·«조회일» 한 줄.
+
+    `Evidence`(`shared/evidence_schema.py`)를 화면 어휘로 옮긴 것이라 필드가 같다.
+    새 값을 만들지 않는다 — `EvidencePlace.evidences` 를 그대로 옮겨 담는다.
+    """
+
+    sourceApi: str = Field(description="사람이 읽는 출처명. 예: '국문 관광정보'")
+    fetchedAt: datetime = Field(description="그 출처를 조회한 시각")
+    evidenceId: str = Field(description="`PLACE_CHUNK` 행까지 되짚을 수 있는 근거 id (F-R6)")
+    note: str | None = Field(default=None, description="그 출처에 붙은 단서. 예: '예측값 — 실제와 다를 수 있음'")
+
+
+class ThemeCheck(BaseModel):
+    """M1 «테마 조건 ☑웰니스 ☐반려동물(미확인)» 한 칸.
+
+    **`confirmed=False` 는 «아니다»가 아니라 «확인하지 못했다»다** (R2) —
+    `evidence.py::_build_constraints` 가 세운 것과 같은 원칙이다.
+    """
+
+    theme: ThemeName
+    confirmed: bool = Field(description="`PLACE_THEME.verified=true` 로 확인된 테마인가")
+    note: str | None = Field(default=None, description="`confirmed=False` 일 때의 사유")
+
+
+class PlaceAttribution(BaseModel):
+    """추천 장소 1건의 출처 표시 (TTJ033). **`sources` 가 비면 만들어지지 않는다.**
+
+    완료 기준 «모든 추천 장소에 출처 1개 이상»을 스키마로 못 박은 것이 `sources` 의
+    `min_length=1` 이다. 근거를 못 찾은 장소는 이 타입이 되지 못하고
+    `PlaceAttributionResult.unattributed` 로 빠진다 — 즉 «출처 없는 장소»는 화면에
+    올라갈 목록에 **구조적으로 들어오지 못한다** (R1).
+    """
+
+    # --- 무엇인가 ---
+    contentId: str
+    name: str
+    category: PlaceCategory
+    slotKey: str | None = Field(default=None, description="입력이 준 슬롯 식별자 그대로")
+    index: int = Field(description="검증 입력에서 몇 번째였는지 (`PlaceVerdict.index`)")
+
+    # --- 어떻게 들어왔는가 ---
+    selection: AttributionSelection
+    selectionNote: str | None = Field(
+        default=None,
+        description=(
+            "`system_replaced` 면 **LLM 이 원래 지목했던 이름**과 교체 사실. "
+            "`ai_corrected` 면 어느 경로로 보정했는지. 화면이 «AI 추천»으로 뭉뚱그리지 "
+            "않게 하려고 있다"
+        ),
+    )
+
+    # --- M1 여섯 줄 ---
+    reasons: list[str] = Field(
+        min_length=1,
+        description=(
+            "«추천 이유». **전부 규칙 기반 조립**이고 LLM 문장을 인용하지 않는다 "
+            "(`opportunities/cards.py::build_theme_card` 와 같은 원칙). 이미 계산된 "
+            "값(테마 태그·중심 관광지·분산 후보·리랭킹 순위·데이터 충족도)만 문장으로 만든다"
+        ),
+    )
+    sources: list[AttributionSource] = Field(
+        min_length=1, description="«사용 API». **완료 기준: 최소 1건**"
+    )
+    fetchedAt: datetime = Field(description="«조회일» — `sources` 중 가장 최근")
+    themeChecks: list[ThemeCheck] = Field(
+        default_factory=list, description="«테마 조건» ☑/☐"
+    )
+    checkNeeded: list[str] = Field(
+        default_factory=list,
+        description="«확인 필요» — `EvidencePlace.constraints` 그대로 (TTJ048 이 문서 말미로 옮긴다)",
+    )
+    summary: str = Field(description="«원본 요약» — `EvidencePlace.summary` 그대로")
+
+    evidenceIds: list[str] = Field(
+        default_factory=list,
+        description="`sources` 의 `evidenceId` 목록. `LLM_RUN_LOG.evidence_ids` 대조용",
+    )
+
+
+class UnattributedPlace(BaseModel):
+    """출처를 붙이지 못해 **표시 목록에서 빠진** 장소.
+
+    비어 있는 게 정상이다. 값이 있으면 «검증에 쓴 근거 패키지와 출처 조립에 넘긴
+    근거 패키지가 다르다»는 뜻이다 — 조용히 넘어가면 근거 없는 장소가 화면에 오르므로
+    사실을 남긴다.
+    """
+
+    index: int
+    slotKey: str | None = None
+    contentId: str | None = None
+    name: str | None = None
+    reason: Literal["not_in_package", "no_evidence"] = Field(
+        description=(
+            "- `not_in_package` — 확정된 `contentId` 가 넘겨받은 근거 패키지에 없다\n"
+            "- `no_evidence` — 확정된 `contentId` 자체가 없다(`removed` 가 아닌데도)"
+        )
+    )
+
+
+class PlaceAttributionResult(BaseModel):
+    """출처 표시 1회의 결과 전체 (TTJ033). **아무것도 저장하지 않는다.**
+
+    `PlaceVerificationResult` 와 같은 성격이다 — 영속화는 호출부 책임(TTJ064).
+    """
+
+    places: list[PlaceAttribution] = Field(
+        default_factory=list, description="검증 결과의 `kept` 순서 그대로"
+    )
+    unattributed: list[UnattributedPlace] = Field(default_factory=list)
+
+    sourceApis: list[str] = Field(
+        default_factory=list,
+        description=(
+            "이 일정 전체가 쓴 출처(중복 없음, 가나다순). **라벨 집합이라 같은 장소가 "
+            "`PLACE` 에 두 행으로 남아 있어도 부풀지 않는다** (TTJ013 병합 회귀 대비)"
+        ),
+    )
+    duplicateNames: list[str] = Field(
+        default_factory=list,
+        description=(
+            "**같은 이름인데 `contentId` 가 다른 장소가 결과에 둘 이상 있다.** "
+            "TTJ013 병합을 재수집이 되돌린 흔적일 수 있다(`data-model.md` PLACE 절). "
+            "임의로 합치지 않고 사실만 드러낸다 — 동일성 판정 규칙을 여기서 새로 만들면 "
+            "`verification.py`(TTJ013 기록을 읽는 쪽)와 두 벌이 된다"
+        ),
+    )
+
+    def counts(self) -> dict[str, int]:
+        out = {"ai_selected": 0, "ai_corrected": 0, "system_replaced": 0}
+        for place in self.places:
+            out[place.selection] += 1
+        return out
+
+    def log_payload(self) -> dict:
+        """`LLM_RUN_LOG` 의 jsonb 컬럼에 그대로 넣을 수 있는 형태 (TTJ064).
+
+        `summary`·`reasons` 원문은 화면용이라 로그로는 과하다 — «몇 개였는지»와
+        추적 키(`evidenceIds`)만 남긴다.
+        """
+        return {
+            "counts": self.counts(),
+            "sourceApis": self.sourceApis,
+            "duplicateNames": self.duplicateNames,
+            "unattributed": [u.model_dump() for u in self.unattributed],
+            "places": [
+                {
+                    "index": p.index,
+                    "slotKey": p.slotKey,
+                    "contentId": p.contentId,
+                    "name": p.name,
+                    "selection": p.selection,
+                    "sourceCount": len(p.sources),
+                    "reasonCount": len(p.reasons),
+                    "evidenceIds": p.evidenceIds,
+                    "fetchedAt": p.fetchedAt.isoformat(),
+                }
+                for p in self.places
             ],
         }
