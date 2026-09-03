@@ -234,7 +234,23 @@ TTJ009~011, TTJ013. `content_id`가 중복 제거 1순위 기준. **A1(국문 �
 | `first_image` / `cpyrht_div_cd` | varchar null | 목록이 주는 **대표 이미지 1장**과 그 저작권 구분. 사진 세트 전체는 `PLACE_MEDIA`(TTJ011) |
 | `lcls_systm1~3` | varchar null | 신분류체계. 구 `cat1~3`은 26년 폐기 예정이라 저장 안 함 |
 | `modified_time` | varchar(14) | 원본 문자열 그대로 — TTJ016 증분 갱신(`areaBasedSyncList2`)에 되돌려 보낼 값 |
-| `merged_from_ids` | jsonb | 병합으로 흡수된 쪽의 `content_id` 목록 (TTJ013). **GIN 인덱스가 걸려 있고 TTJ032가 이 컬럼도 함께 봐야 한다** — 병합된 ID를 "존재하지 않는 장소"로 판정하면 실재하는 장소를 거부하게 된다 |
+| `merged_from_ids` | jsonb | 병합으로 흡수된 쪽의 `content_id` 목록 (TTJ013). **GIN 인덱스가 걸려 있고 TTJ032가 이 컬럼도 함께 봐야 한다** — 병합된 ID를 "존재하지 않는 장소"로 판정하면 실재하는 장소를 거부하게 된다. 🚨 **다만 실측(TTJ032, 2026-09-03)으로 재수집이 병합을 되돌린다는 것이 드러났다** — 아래 참고 |
+
+> 🚨 **[TTJ032 실측 2026-09-03] 재수집이 TTJ013 병합을 조용히 되돌린다.**
+> `dedupe.py`는 흡수된 행을 실제로 `db.delete()` 하지만, 그 뒤 `collect_places`가
+> 다시 돌면 A1이 같은 `contentId`를 다시 주므로 **행이 재삽입된다** — 대표 쪽
+> `merged_from_ids`엔 병합 기록만 남은 채로. 실측: `2787559`·`3353336` 두 행이
+> `created_at` **2026-08-24**(TTJ016 스케줄러 실행일)로 살아 있다. 병합은
+> 2026-08-19였다.
+>
+> **드러나는 증상 두 가지.** ①`PLACE` 중복이 되살아난다(435행 중 `name_normalized`
+> 중복 2쌍 = 정확히 이 두 쌍). ②TTJ032의 병합 이력 조회 분기가 «죽은 코드»처럼
+> 보인다 — 옛 ID가 1단계(`content_id` 직접 조회)에서 그냥 걸리기 때문인데, 그건
+> 병합 이력을 봐서가 아니라 병합이 무효라서다.
+>
+> 고치려면 `collect_places`가 «이 `content_id`는 이미 병합으로 흡수됐다»를 보고
+> 재삽입을 건너뛰거나, 매 수집 후 `dedupe`를 다시 돌려야 한다(`app/jobs/collect.py`
+> 순서 문제). **`places/`(TTJ013·016) 소유라 TTJ032에서 고치지 않았다.**
 | `data_completeness` | numeric | 결측 정도 (TTJ014) |
 | `last_fetched_at` | timestamptz | 최신성 점수 산출 입력 + 같은 날 재수집 스킵 판정 |
 

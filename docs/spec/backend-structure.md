@@ -99,8 +99,9 @@ apps/api/
 │   │   ├── collect_embeddings.py  # 배치 진입점 `python -m app.rag.collect_embeddings` (TTJ027)
 │   │   ├── search.py              # TTJ028·029·030 완료 — F-R3 필터 + F-R4 하이브리드검색 + F-R5 리랭킹 진입점(DB·로그)
 │   │   ├── rerank.py              # TTJ030 완료(2026-09-02) — F-R5 4항목 가중합(순수 함수, DB 모름)
-│   │   ├── evidence.py            # 근거패키지 조립 + 장소존재검증 (TTJ031,032) — 팀원2가 여기 인터페이스만 알면 됨
-│   │   └── schema.py
+│   │   ├── evidence.py            # TTJ031 완료(2026-09-02) — F-R6 근거패키지 조립(생성 **전**) + F-E1 교체후보
+│   │   ├── verification.py        # TTJ032 완료(2026-09-03) — F-R7 생성 장소 존재 검증(생성 **후**)
+│   │   └── schema.py              # 팀원1↔팀원2 계약 — 위 두 파일이 주고받는 타입 전부
 │   │
 │   └── shared/                    # 진짜 여러 도메인이 같이 쓰는 것만
 │       ├── tour_api.py            # 공공API 클라이언트 (전 도메인 공용)
@@ -137,8 +138,8 @@ apps/api/
 > **`opportunities/{models,scoring,themes,distribution,cards,notifications,service,router,schema}.py`**
 > (TTJ019~025, 2026-08-27~2026-09-01, TTJ024 포함) ·
 > `shared/`(`rag/evidence.py`·`schema.py` 포함) ·
-> **`rag/{chunking,models,collect_chunks,embedding,collect_embeddings,search,rerank,evidence}.py`**
-> (TTJ026~031, 2026-09-01~02 — `rag/`는 이제 TTJ032·033만 남았다)까지고, **`proposals/` ·
+> **`rag/{chunking,models,collect_chunks,embedding,collect_embeddings,search,rerank,evidence,verification}.py`**
+> (TTJ026~032, 2026-09-01~03 — `rag/`는 이제 TTJ033만 남았다)까지고, **`proposals/` ·
 > `documents/` 전 파일은 아직이다.** 파일을 미리 만들어 둔 것은 담당 경계를 먼저
 > 못박기 위해서지 구현됐다는 뜻이 아니다.
 > TTJ022로 `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE` 테이블·`generate_cards()` 배치 함수가 생겼고,
@@ -169,13 +170,28 @@ apps/api/
 > 남긴 결정 사항 — `data-model.md` RERANK_LOG절 참고). 이로써 **`proposals/`(팀원2)가 mock 없이
 > 실데이터로 붙는다** — `proposals/service.py::get_evidence_package`가 호출부 수정 0줄로 동작함을
 > 실측 확인. 검증은 `scripts/evidence_smoke.py`.
-> 남은 미구현은 **`proposals/` · `documents/` 전 파일(팀원2)과 `rag/`의 TTJ032(F-R7 장소 존재 검증)·
-> TTJ033**이다. 진행 상태의 원본은 `checklist-team1.md` 0장 · `checklist-team2.md` 0장.
+> **[2026-09-03, TTJ032 반영] `rag/verification.py` 신설 — F-R7 생성 장소 존재 검증.**
+> `verify_generated_places(db, [GeneratedPlaceRef...], request=, package=) ->
+> PlaceVerificationResult`. **`evidence.py`가 아니라 별도 파일로 뒀다** — 의존이 한쪽으로만
+> 흐르고(검증→조립), 호출 시점이 반대다(생성 **전** ↔ **후**). re-export로 한 파일처럼
+> 보이게 하면 순환 import를 규칙으로 아슬아슬하게 피하는 구조가 된다. 팀원2의 표면은 두 모듈
+> 합쳐 함수 셋(`build_evidence_package`·`get_replacement_candidates`·`verify_generated_places`).
+> **새 테이블·마이그레이션 없다** — `LLM_RUN_LOG`(F-R7 3단계가 요구)는 TTJ064 소유라 만들지
+> 않았고, 대신 `PlaceVerificationResult.log_payload()`가 그 테이블 jsonb에 그대로 넣을 모양을
+> 돌려준다(영속화는 호출부 책임 — TTJ030이 `RERANK_LOG`를 넘긴 방식과 같다).
+> `rag/schema.py`는 F-R7 타입 5종을 **추가**만 했다(기존 정의 불변).
+> `rag/evidence.py`는 두 가지: `_api_category`→`api_category` 공개, 그리고
+> `get_replacement_candidates`에서 «유형+제외목록»만 받는
+> `get_replacement_candidates_by_category`를 갈라냈다 — F-R7 4단계가 **존재하지 않는 장소**를
+> 대체하므로 유형을 얻을 `PLACE` 행이 없기 때문이다. 기존 시그니처·동작은 불변
+> (`evidence_smoke.py` 재실행으로 회귀 없음 확인). 검증은 `scripts/place_verification_smoke.py`.
+> 남은 미구현은 **`proposals/` · `documents/` 전 파일(팀원2)과 `rag/`의 TTJ033**이다.
+> 진행 상태의 원본은 `checklist-team1.md` 0장 · `checklist-team2.md` 0장.
 
 ## 설계 이유
 
 - **도메인 최상위 분리 = 담당자별 폴더 소유.** 팀원1은 `trends/`, `opportunities/`, `rag/`, 팀원2는 `proposals/`, `documents/`만 건드림. "두 명이 따로 개발"이라는 팀 구조에 맞춰 git 충돌을 코드 레벨에서 줄이는 게 목적.
-- **`rag/`는 독립 모듈.** 팀원1이 만들고 팀원2가 쓰지만 어느 한쪽 소유로 보기엔 비중이 큼(TTJ026~033, 6개 항목). `evidence.py`가 두 사람 사이 계약 지점 — 팀원2는 이 파일 함수 시그니처만 알면 내부 구현(임베딩·벡터DB)은 몰라도 됨.
+- **`rag/`는 독립 모듈.** 팀원1이 만들고 팀원2가 쓰지만 어느 한쪽 소유로 보기엔 비중이 큼(TTJ026~033, 6개 항목). `evidence.py`(생성 전 근거 조립)와 `verification.py`(생성 후 장소 검증)가 두 사람 사이 계약 지점 — 팀원2는 이 두 파일의 함수 시그니처와 `schema.py` 타입만 알면 내부 구현(임베딩·벡터DB·리랭킹)은 몰라도 됨. **파일이 둘인 이유는 호출 시점이 반대이고 의존이 한쪽(검증→조립)으로만 흐르기 때문**이다(TTJ032 판단 1).
 - **`auth/`는 도메인이자 횡단 관심사.** 엔드포인트가 있으니 도메인 폴더로 두되, `deps.py`의 `CurrentUser`·`CurrentAdmin`은 전 도메인이 쓴다. **팀원2는 `deps.py`만 알면 되고 나머지 파일은 안 봐도 된다** — `rag/evidence.py`와 같은 구조다.
 - **수집 모듈(`regions/`·`metrics/`·`places/`)은 라우터가 없어도 도메인 폴더다** *(2026-08-18 추가 — 실제 구현을 문서에 반영)*.
   공공API 적재는 화면이 아니라 **테이블 단위**로 나뉘고, `collect_*.py`는 `python -m app.{도메인}.collect_*`로

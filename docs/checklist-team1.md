@@ -5,7 +5,7 @@
 > 담당 구분의 근거는 `requirements.md` 1장 각 항목의 "담당" 표기다.
 >
 > 짝 문서: `checklist-team2.md` · 문서 전체 안내: `README.md`
-> 최종 갱신: 2026-09-01
+> 최종 갱신: 2026-09-03
 
 ---
 
@@ -61,7 +61,7 @@
 | 영역 | 상태 |
 |---|---|
 | 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
-| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5는 팀원1 몫 전부 완료(TTJ017~025 전부, TTJ024는 팀원1 몫만), P6 진행 중(TTJ026·TTJ027·TTJ028·TTJ029·TTJ030·**TTJ031** 완료, TTJ032부터 다음 세션).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·**`rag/evidence`**(F-R6 근거 패키지 조립 — TTJ031로 실구현 완료, mock 아님)·`rag/chunking`·`rag/embedding`·**`rag/search`**(F-R3 필터+F-R4 하이브리드검색+F-R5 리랭킹 진입점)·**`rag/rerank`**(F-R5 4항목 가중합, 순수함수)·`regions`·`metrics`·`places`·`jobs`·`trends`·**`opportunities`** 동작. `shared/llm/`도 완료(생성+임베딩 둘 다, 아래 LLM 행) — TTJ020이 생성 첫 실사용(`generate()` 호출 실측 확인), TTJ021은 LLM 미사용(순수 규칙 기반), TTJ022는 `reason`에 LLM 텍스트를 아예 인용하지 않음(카드 생성 자체는 LLM 실패와 무관하게 동작, 실측 확인), TTJ027이 임베딩 첫 실사용. 도메인 라우터는 `auth`·`org`·`regions`·`trends`·**`opportunities`**(`GET /api/opportunities`+`POST /{id}/read`(TTJ025)+`POST /{id}/to-proposal`(TTJ024), 엔드포인트 3개 전부 등록 완료) 등록됨 — `proposals`·`documents`는 아직 빈 파일(TTJ024도 `POST /api/proposals`가 `sourceCardId`를 받는 쪽은 팀원2 몫으로 남아 있음). `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`(TTJ022)·`NOTIFICATION`(TTJ025)·**`PLACE_CHUNK`**(TTJ026, 이번 브랜치 rebase로 develop에 합류·TTJ027이 `embedding` 컬럼 확정)·**`RERANK_LOG`**(TTJ030) 테이블 — DB 테이블 총 21개(아래 DB 행). **`PLACE.data_completeness`가 그동안 전량 NULL이었던 것을 TTJ030이 발견·적재**(`places/{completeness,compute_completeness}.py` 신설). **TTJ031로 팀원1↔팀원2 RAG 경계가 실데이터로 이어졌다** — `app/proposals/service.py::get_evidence_package`가 mock 대신 실구현을 부르며 **호출부 수정 0줄**(실측 확인). TTJ031은 새 테이블 없음 |
+| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5는 팀원1 몫 전부 완료(TTJ017~025 전부, TTJ024는 팀원1 몫만), P6 진행 중(TTJ026·TTJ027·TTJ028·TTJ029·TTJ030·TTJ031·**TTJ032** 완료, TTJ033부터 다음 세션 — P6 마지막 항목).** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·**`rag/evidence`**(F-R6 근거 패키지 조립 — TTJ031로 실구현 완료, mock 아님)·**`rag/verification`**(F-R7 생성 장소 존재 검증 — TTJ032, 생성 **후** 호출이라 `evidence.py`와 파일을 나눴다)·`rag/chunking`·`rag/embedding`·**`rag/search`**(F-R3 필터+F-R4 하이브리드검색+F-R5 리랭킹 진입점)·**`rag/rerank`**(F-R5 4항목 가중합, 순수함수)·`regions`·`metrics`·`places`·`jobs`·`trends`·**`opportunities`** 동작. `shared/llm/`도 완료(생성+임베딩 둘 다, 아래 LLM 행) — TTJ020이 생성 첫 실사용(`generate()` 호출 실측 확인), TTJ021은 LLM 미사용(순수 규칙 기반), TTJ022는 `reason`에 LLM 텍스트를 아예 인용하지 않음(카드 생성 자체는 LLM 실패와 무관하게 동작, 실측 확인), TTJ027이 임베딩 첫 실사용. 도메인 라우터는 `auth`·`org`·`regions`·`trends`·**`opportunities`**(`GET /api/opportunities`+`POST /{id}/read`(TTJ025)+`POST /{id}/to-proposal`(TTJ024), 엔드포인트 3개 전부 등록 완료) 등록됨 — `proposals`·`documents`는 아직 빈 파일(TTJ024도 `POST /api/proposals`가 `sourceCardId`를 받는 쪽은 팀원2 몫으로 남아 있음). `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`(TTJ022)·`NOTIFICATION`(TTJ025)·**`PLACE_CHUNK`**(TTJ026, 이번 브랜치 rebase로 develop에 합류·TTJ027이 `embedding` 컬럼 확정)·**`RERANK_LOG`**(TTJ030) 테이블 — DB 테이블 총 21개(아래 DB 행). **`PLACE.data_completeness`가 그동안 전량 NULL이었던 것을 TTJ030이 발견·적재**(`places/{completeness,compute_completeness}.py` 신설). **TTJ031로 팀원1↔팀원2 RAG 경계가 실데이터로 이어졌다** — `app/proposals/service.py::get_evidence_package`가 mock 대신 실구현을 부르며 **호출부 수정 0줄**(실측 확인). TTJ031·TTJ032 둘 다 새 테이블 없음 — **`LLM_RUN_LOG`는 TTJ064 소유라 TTJ032가 만들지 않았고**, 검증 결과를 그 테이블 jsonb에 바로 넣을 모양(`log_payload()`)으로 돌려주는 데서 그쳤다. 🚨 **TTJ032가 TTJ013 회귀를 발견했다 — 재수집(`collect_places`)이 병합을 되돌려 흡수됐던 `PLACE` 행 2개가 되살아나 있다**(`data-model.md` PLACE절, `places/` 소유라 미수정) |
 | DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **16개** 적용됨(이 브랜치, P5 머지분 13개+P6분 3개 합산). 테이블 21개(TTJ027은 새 테이블 없이 `place_chunk`에 컬럼만 추가) — `organization`·`app_user`·`app_session`·`login_attempt`·`region`·`region_alias`·`region_legacy_code`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·`place_match_log`·`job_run`·`opportunity_card`·`opportunity_place`·`notification`·`place_chunk`·**`rerank_log`**. [2026-08-28 TTJ022가 12번째(`opportunity_card`/`opportunity_place`). 2026-08-29 TTJ025가 13번째(`notification`). **2026-09-01 TTJ026이 14번째**(`place_chunk`, `CREATE EXTENSION vector` 이번에 처음 활성화). **2026-09-01 TTJ027이 15번째**(`place_chunk.embedding`을 `vector(768)`로 확정 + `embedded_content_hash`·`deleted_at` 컬럼 + HNSW 부분 인덱스) — 이 브랜치(`feat/p6-ttj026-chunking`)를 P5 머지 후 `develop`(PR #23) 위로 rebase하면서 마이그레이션 체인을 job_run→opportunity_card→notification→place_chunk→embedding_dim 순으로 다시 이어붙였다. **2026-09-02 TTJ030이 16번째**(`rerank_log`) — autogenerate가 함께 제안한 `ix_place_merged_from_ids` DROP은 삭제했다(모델에 선언 안 된 손수 만든 GIN 인덱스일 뿐 실제로 쓰인다)] |
 | REGION | **269개 시군구 실시간 시드 완료** (2026-08-18, `ldongCode2` API). 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 걸 이때 발견 — 곡성 데모 코드 `46720`→`12720`. **별칭에 시도 17종 약칭 추가**(2026-08-19, A8이 약칭만 쓰기 때문 — TTJ010). **옛 코드 대응표(`region_legacy_code`) 27건 시드 완료**(2026-08-24, TTJ014 — `app/regions/seed_legacy_codes.py`) |
 | 공공API | **대상 16종(A1~A16) 확정·포털 ID 확보**(2026-08-16) + **매뉴얼 16종 반영**(2026-08-17) + **첫 연동 점검 완료**(2026-08-17, Decoding 키 확정). `API_REGISTRY` 확정. **수집: 16종 전량 완료(TTJ006~011, 2026-08-19).** **2026-08-24부터 `app.jobs.collect`로 스케줄 실행**(아래 TTJ016 행) |
@@ -1050,17 +1050,29 @@ TTJ 번호가 없는 항목은 요구사항에는 없지만, 없으면 아래가
 > **RAG란** — AI에게 답을 지어내게 하는 대신, 우리 DB에서 실제 관광지 정보를 먼저 검색해 그것만 근거로 주는 방식이다. 이 서비스가 "AI가 지어낸 장소"를 막는 핵심 장치다.
 
 **다음 세션이 바로 이어갈 것 (P6, 이 브랜치 `feat/p6-ttj026-chunking` 기준)**: TTJ026~
-**TTJ031 전부 완료로 TTJ032(장소 존재 검증, F-R7)부터 시작한다.** F-R3→F-R4→F-R5→F-R6
-파이프라인 전 구간이 동작하고, **팀원2의 진입점(`proposals/service.py::
+**TTJ032 전부 완료로 TTJ033(장소별 출처 표시)부터 시작한다 — P6 마지막 항목이다.**
+F-R3→F-R4→F-R5→F-R6→F-R7 전 구간이 동작하고, **팀원2의 진입점(`proposals/service.py::
 get_evidence_package`)이 이미 실데이터로 붙어 있다**(mock 교체 시 호출부 수정 0줄이었음을
-실측 확인). 남은 P6 항목은 TTJ032(F-R7 장소 존재 검증)·TTJ033이다.
+실측 확인).
+
+**TTJ033이 먼저 알아야 할 것 셋 (TTJ032가 실측으로 확인한 것).**
+① **출처 표시에 필요한 값은 이미 `EvidencePlace`에 다 있다** — `sourceApi`·`fetchedAt`·
+`constraints`·`evidences[]`(`evidenceId`/`sourceApi`/`fetchedAt`/`note`). TTJ033이 새로
+만들 것은 «추천 이유»(reason)뿐일 가능성이 높으니, 새 필드를 만들기 전에 기존 계약부터
+확인할 것. `EvidencePlace.constraints`는 **지금 모든 장소에 최소 1건 붙는다**(운영시간·
+휴무일·연락처 미수집, TTJ031 ⑨) — «확인 필요 없음» 분기는 도달 불가다.
+② **`PlaceVerdict.status`가 `replaced`인 항목은 LLM이 고른 장소가 아니다** — 우리가
+차순위 후보로 갈아 끼운 것이라 «AI가 추천한 이유»를 그대로 쓰면 거짓말이 된다.
+`replacement`(`EvidencePlace`)의 근거를 써야 한다.
+③ 🚨 **재수집이 TTJ013 병합을 되돌린다**(위 TTJ032 항목·`data-model.md` PLACE절) —
+`PLACE`에 같은 장소가 두 행으로 있을 수 있다. 출처를 장소별로 집계할 때 중복이 생긴다.
 
     stmt    = apply_hard_filters(db, request)              # F-R3, 실행 안 함(Select)
     matches = hybrid_search(db, request, top_k=None)       # F-R4 -> list[SearchMatch]
     ranked  = rerank(db, request, matches)                 # F-R5 -> list[RerankedMatch]
     package = build_evidence_package(db, request)          # F-R6 -> EvidencePackage | EvidenceUnavailable
 
-**TTJ032가 먼저 알아야 할 것 넷 (TTJ031이 실측으로 확인한 것).**
+**TTJ031이 TTJ032 앞으로 남겼던 것 넷 (전부 처리됨, 기록으로 남긴다).**
 ① **`RERANK_LOG` 커밋 문제는 해결됐다** — `evidence.py::_persist_rerank_log()`가
 독립 세션(`SessionLocal()`)에서 즉시 커밋한다. **호출부는 로그를 위해 아무것도
 커밋할 필요가 없다.** F-R6 경로는 `rerank(persist_log=False)`로 부르므로 이중 기록도
@@ -1311,8 +1323,35 @@ P5의 13번째(`notification`)를 순서대로 이어붙여야 함 — 어느 �
       상세는 `functional-spec.md` F-R5 "TTJ030 구현 정정", `data-model.md` RERANK_LOG절.
       **다음은 TTJ031(F-R6 근거 패키지 조립)** — P8 절의 «TTJ031 · LLM 컨텍스트 구성»과
       같은 작업이다(팀원2와의 계약 지점이라 그 절에 있다).
-- [ ] **TTJ032 · 생성 장소 존재 검증** — AI가 답한 장소를 콘텐츠ID 또는 정규화 명칭으로 원본 DB와 대조.
+- [x] **TTJ032 · 생성 장소 존재 검증** — AI가 답한 장소를 콘텐츠ID 또는 정규화 명칭으로 원본 DB와 대조.
       완료 기준: **존재하지 않는 장소가 최종 일정에 저장되지 않음**
+      **완료 2026-09-03** (브랜치 `feat/p6-ttj026-chunking`). `app/rag/verification.py` 신규
+      (`verify_generated_places(db, [GeneratedPlaceRef...], request=, package=) ->
+      PlaceVerificationResult`) + `app/rag/schema.py`에 F-R7 타입 5종 **추가**(기존 정의 불변).
+      **새 테이블·마이그레이션 없음.**
+      **`evidence.py`가 아니라 별도 파일**로 뒀다 — 의존이 한쪽(검증→조립)으로만 흐르고
+      호출 시점이 반대(생성 전 ↔ 후)다. re-export로 한 파일처럼 보이게 하면 순환 import를
+      규칙으로 아슬아슬하게 피하는 구조가 된다. 팀원2 표면은 두 모듈 합쳐 함수 셋.
+      **`get_replacement_candidates`를 재사용했다** — F-R7 4단계는 **존재하지 않는** 장소를
+      대체하므로 유형을 얻을 `PLACE` 행이 없어, «유형+제외목록»만 받는
+      `get_replacement_candidates_by_category`를 갈라내 F-E1과 공유한다(기존 시그니처 불변,
+      `evidence_smoke.py` 재실행으로 회귀 없음 확인).
+      **`LLM_RUN_LOG`는 안 만들었다**(TTJ064 소유) — `log_payload()`가 그 테이블 jsonb에
+      그대로 넣을 모양을 돌려주고 영속화는 호출부 책임(TTJ030이 `RERANK_LOG`를 넘긴 방식).
+      🚨 **실측으로 TTJ013 회귀를 발견했다 — 재수집이 병합을 되돌린다**: 병합으로 지워졌어야 할
+      `2787559`·`3353336`이 `created_at` 2026-08-24(TTJ016 스케줄러 실행일)로 되살아나 있다
+      (병합은 2026-08-19). `merged_from_ids`엔 기록만 남았다. 그래서 `PLACE`의
+      `name_normalized` 중복 2쌍이 부활했고, 병합 이력 조회 분기가 «죽은 코드»처럼 보인다
+      (1단계에서 그냥 걸리기 때문 — 이력을 봐서가 아니라 병합이 무효라서다).
+      **`places/`(TTJ013·016) 소유라 고치지 않았다** — `data-model.md` PLACE절에 남겼다.
+      실측(로컬 DB, 춘천·곡성, `scripts/place_verification_smoke.py` **20항목 전부 통과**):
+      4상태(`ok`/`corrected`/`replaced`/`removed`) · 병합 옛 ID 인식 + 그 분기 격리 검증
+      (트랜잭션 롤백으로 가짜 옛 ID 주입) · 근거 패키지 밖 장소는 `out_of_evidence`로 별도
+      제거(`package` 없이 부르면 F-R7 원문대로 통과) · 동명 병합 쌍은 대표 선택 ·
+      **타 지역 동명 장소로 보정되지 않음**(곡성 요청에 춘천 «의암공원») · 유형 모르면
+      대체 안 함 · 대체 후보가 기존·다른 대체와 안 겹침(2패스) · 재현성 · 완료 기준.
+      상세는 `functional-spec.md` F-R7 "TTJ032 구현 정정".
+      **다음은 TTJ033(장소별 출처 표시)** — P6 마지막 항목이다.
 - [ ] **TTJ033 · 장소별 출처 표시** — 추천 이유·사용 API·조회일·확인 필요사항. 완료 기준: 모든 추천 장소에 출처 1개 이상
 
 ### P7 · 매칭 · 품질
