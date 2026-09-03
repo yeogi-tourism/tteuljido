@@ -7,7 +7,9 @@
 
 ## 지금 상태
 
-**프론트 화면 전체가 mock 으로 동작. 백엔드 미연결.**
+**팀원2 화면은 현재 mock 경로가 남아 있으나, 백엔드 전체가 미연결인 상태는 아니다.**
+인증·지역·트렌드·기회카드는 실제 API가 구현됐다. 요청형은 이슈 #15부터 완성된 엔드포인트별로
+실제 API에 연결하고, #18까지 전체 화면을 mock으로 유지하지 않는다.
 결정: 프론트는 여기서 멈추고 백엔드 개발로 전환. 화면·디자인은 백엔드 만들며 보완.
 
 | 경로 | 화면 | 담당 | 상태 |
@@ -73,7 +75,12 @@
 - [ ] `useSession().owner` 를 기획 생성·저장에 연결 — 지금은 세션만 있고 `owner` 가 안 실린다 (TTJ003)
 - [ ] `useSession().docPreset` 을 문서 탭 기본값에 연결 — 지자체는 보고서, 여행사는 운영기획서·홍보 (팀원2)
 
-### API 연결 (백엔드 나온 뒤)
+### API 연결 (엔드포인트별 점진 전환)
+
+- [ ] **이슈 #15:** `POST /api/proposals/parse` 구현 즉시 `parseRequest()` 실제 연결 + Gemini 수동 검증
+- [ ] **이슈 #16:** 목록·상세·저장·이력 API를 실제 PostgreSQL에 연결
+- [ ] **이슈 #17:** `POST /api/proposals` 실제 연결. 이때까지는 RAG 근거만 fixture 허용
+- [ ] **이슈 #18:** 실제 RAG·기회카드 연결 후 운영 경로의 fixture 제거
 - [ ] `apps/web/lib/api/*.ts` 의 `USE_MOCK` 분기 제거
 - [ ] `apps/web/lib/mocks/` 폴더 통째로 삭제
 - [ ] `apps/web/lib/api/proposals.ts` 의 "데모 전용" 블록(`CAN_RESET_DEMO`·`resetDemoData`) + `components/proposals/ResetDemoData.tsx` 삭제
