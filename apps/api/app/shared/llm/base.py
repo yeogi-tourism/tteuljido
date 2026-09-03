@@ -11,7 +11,9 @@ from typing import Literal, Protocol
 
 # "complete" — 정상 종료. "max_tokens" — max_output_tokens 에 걸려 잘림(F-Q2 재시도 대상).
 # "refusal" — 프로바이더가 안전 등의 이유로 거부. "error" — 그 외 실패(네트워크·파싱 등).
-StopReason = Literal["complete", "max_tokens", "refusal", "error"]
+StopReason = Literal[
+    "complete", "max_tokens", "refusal", "rate_limited", "error"
+]
 
 # "strict" — 근거 검증·구조화 출력 위주. "balanced" — 기획서 본문. "creative" — 홍보 카피.
 # 프로필→모델 매핑은 프로바이더 어댑터 책임 (`config.py` LLM_MODEL_STRICT/_BALANCED/_CREATIVE).

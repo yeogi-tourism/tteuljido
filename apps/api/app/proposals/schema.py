@@ -31,6 +31,10 @@ ThemeName = Literal[
     "캠핑",
 ]
 
+ParsedThemeName = Literal[
+    "웰니스", "반려동물", "무장애", "걷기", "캠핑", "음식", "체험", "역사"
+]
+
 CandidateType = Literal[
     "대표 관광지형",
     "체류시간 연장형",
@@ -183,14 +187,54 @@ class Conditions(StrictModel):
 
 
 # 4. 자연어 파싱 응답
-class ParseResponse(StrictModel):
-    """POST /api/proposals/parse 응답."""
+class ParseConditionsResponse(StrictModel):
+    """확정 전 화면에 표시하므로 찾지 못한 값은 null을 허용하는 조건이다."""
 
-    conditions: Conditions
+    ldongCode: str | None = Field(default=None, pattern=r"^\d{5}$")
+    regionLabel: str | None = Field(default=None, max_length=100)
+    nights: int | None = Field(default=None, ge=0, le=14)
+    days: int | None = Field(default=None, ge=1, le=15)
+    themes: list[ThemeName] = Field(default_factory=list)
+    audience: str | None = Field(default=None, max_length=100)
+    mustPlaces: list[str] = Field(default_factory=list)
+    excludePlaces: list[str] = Field(default_factory=list)
+    flags: ConditionFlags = Field(default_factory=ConditionFlags)
+
+
+class ParseResponse(StrictModel):
+    """POST /api/proposals/parse 응답. 미확인 필드는 null과 목록으로 함께 알린다."""
+
+    conditions: ParseConditionsResponse
     unresolvedFields: list[str] = Field(
         default_factory=list,
         description="자연어에서 확인하지 못한 조건 필드",
     )
+
+
+class ParsedPeriod(StrictModel):
+    """LLM이 원문에서 명시적으로 찾은 숙박·여행 일수다."""
+
+    nights: int = Field(ge=0, le=14)
+    days: int = Field(ge=1, le=15)
+
+    @model_validator(mode="after")
+    def validate_period(self) -> "ParsedPeriod":
+        if self.days != self.nights + 1:
+            raise ValueError("여행 일수는 숙박 일수보다 1일 많아야 합니다.")
+        return self
+
+
+class ParsedConditions(StrictModel):
+    """PRM-01의 구조화 출력을 신뢰하기 전에 검증하는 내부 스키마다."""
+
+    regionText: str | None
+    period: ParsedPeriod | None
+    theme: list[ParsedThemeName]
+    target: str | None = Field(max_length=50)
+    mustInclude: list[str]
+    mustExclude: list[str]
+    extraConditions: list[str]
+    unresolvedFields: list[str]
 
 
 # 5. 상품 생성 요청
