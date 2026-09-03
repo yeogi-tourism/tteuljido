@@ -1,21 +1,6 @@
-"""F-R7 생성 장소 존재 검증 — **LLM 이 지어낸 장소를 일정에서 걷어낸다.**
-
-    from app.rag.verification import verify_generated_places
-    result = verify_generated_places(db, refs, request=request, package=package)
-    for verdict in result.kept:
-        ...  # verdict.contentId 는 PLACE 에 실재하는 장소다
-
-`evidence.py`(F-R6)와 짝이지만 **호출 시점이 반대**다 — 그쪽은 LLM 을 부르기 **전**에
-«무엇을 줄까»를 정하고, 여기는 부른 **뒤**에 «무엇을 지울까»를 정한다. 의존도 한쪽으로만
-흐른다(검증 → 조립). 팀원2가 아는 표면은 두 모듈 합쳐 함수 셋이다.
-
-판정 순서: `contentId` → 병합 이력(`PLACE.merged_from_ids`) → 요청 지역 안에서 명칭
-일치. 못 찾으면 제거하고, 유형(`category`)을 알면 같은 유형 차순위 후보로 대체한다.
-근거 패키지를 함께 주면 «패키지 밖 장소»도 제거한다(`out_of_evidence`).
-
-**아무것도 저장하지 않는다** — `LLM_RUN_LOG` 는 TTJ064 소유라 여기서 만들지 않고,
-`log_payload()` 가 그 jsonb 컬럼에 그대로 넣을 모양을 준다. 판단 근거와 실측은
-`docs/spec/functional-spec.md` F-R7 절.
+"""F-R7 생성 장소 존재 검증 — LLM이 지어낸 장소를 일정에서 걷어낸다.
+판정 순서: contentId → 병합 이력 → 요청 지역 내 명칭 일치. 못 찾으면 제거, 유형을 알면 같은 유형 차순위로 대체.
+아무것도 저장하지 않는다(`LLM_RUN_LOG`는 TTJ064 소유). 상세: docs/spec/functional-spec.md F-R7.
 """
 
 from __future__ import annotations
@@ -57,23 +42,21 @@ def verify_generated_places(
     package: EvidencePackage | None = None,
     replace: bool = True,
 ) -> PlaceVerificationResult:
-    """LLM 이 생성한 장소들이 **실재하는지** 검증하고, 없는 것은 제거·대체한다 (F-R7).
+    """LLM이 생성한 장소들이 실재하는지 검증하고, 없는 것은 제거·대체한다 (F-R7).
 
     Args:
         places: LLM 응답에서 뽑은 장소 참조. 순서가 곧 일정 순서다.
-        request: 대체 후보를 찾을 때 쓰는 원래 검색 조건(지역·필수 조건).
-            **없으면 대체를 하지 않는다**(`replacementFailure="no_request"`) —
-            지역을 모르면 «같은 지역 차순위 후보»가 성립하지 않는다.
-            명칭 매칭을 그 지역으로 한정하는 데도 쓰인다.
-        package: LLM 에게 실제로 준 근거 패키지. 주면 **패키지 밖 장소도 제거**한다
-            안 주면 F-R7 원문 그대로 «`PLACE` 존재»만 본다.
-        replace: `False` 면 제거만 하고 대체하지 않는다(대체 후보 조회가 검색을
-            다시 돌리므로, 미리보기처럼 비용을 아껴야 하는 경로용).
+        request: 대체 후보 조회용 원래 검색 조건(지역·필수 조건). 없으면 대체를
+            하지 않는다(`replacementFailure="no_request"`) — 명칭 매칭도 이 지역으로
+            한정한다.
+        package: LLM에게 실제로 준 근거 패키지. 주면 패키지 밖 장소도 제거한다
+            (`out_of_evidence`). 안 주면 F-R7 원문 그대로 `PLACE` 존재만 본다.
+        replace: `False`면 제거만 하고 대체하지 않는다(검색을 다시 돌리는 비용을
+            아껴야 하는 미리보기 경로용).
 
     Returns:
-        `PlaceVerificationResult` — 입력 순서 그대로의 판정 목록. 제거된 항목도
-        빠지지 않고 남는다(어느 슬롯이 왜 비었는지 호출자가 알아야 한다).
-        **아무것도 저장하지 않는다.**
+        `PlaceVerificationResult` — 입력 순서 그대로. 제거된 항목도 남는다(어느
+        슬롯이 왜 비었는지 알아야 한다). 아무것도 저장하지 않는다.
     """
     region_id = _region_id(db, request)
     allowed = (
@@ -102,11 +85,11 @@ def resolve_place(
     name: str = "",
     region_id: uuid_mod.UUID | None = None,
 ) -> tuple[Place | None, str | None, str | None]:
-    """F-R7 1~2단계 — `PLACE` 를 되찾는다. 단독으로도 쓸 수 있게 공개해 둔다.
+    """F-R7 1~2단계 — `PLACE`를 되찾는다. 단독으로도 쓸 수 있게 공개해 둔다.
 
     Returns:
-        `(place, matched_by, failure)`.
-        `place` 가 `None` 이면 `failure` 는 `"not_found"` 또는 `"ambiguous_name"`.
+        `(place, matched_by, failure)`. `place`가 `None`이면 `failure`는
+        `"not_found"` 또는 `"ambiguous_name"`.
     """
     # 1단계 — contentId 정확 일치. 전역 유일이라 지역을 좁히지 않는다.
     if content_id:
@@ -164,11 +147,8 @@ def _region_id(db: Session, request: EvidenceRequest | None) -> uuid_mod.UUID | 
 
 
 def _canonical_of_merged_group(candidates: list[Place]) -> Place | None:
-    """동명 후보들이 이미 병합 판정된 같은 장소면 대표를 고른다. 아니면 `None`.
-
-    근거는 «대표의 `merged_from_ids` 가 나머지 후보의 `content_id` 를 전부 담고
-    있는가»다 — 동일성을 여기서 새로 판단하지 않고 기록된 결론만 읽는다.
-    """
+    """동명 후보들이 이미 병합 판정된 같은 장소면 대표를 고른다(아니면 `None`).
+    대표의 `merged_from_ids`가 나머지 `content_id`를 전부 담고 있는지로 판단한다."""
     with_history = [p for p in candidates if p.merged_from_ids]
     if len(with_history) != 1:
         return None
@@ -245,12 +225,9 @@ def _assign_replacements(
     request: EvidenceRequest | None,
     replace: bool,
 ) -> None:
-    """제거된 슬롯을 «같은 유형 차순위 후보»로 대체한다 (F-R7 4단계).
-
-    `verdicts` 를 **제자리에서** 고친다. 유형별로 한 번씩만 후보를 조회한다 —
-    후보 조회 1회가 검색 파이프라인 전체(F-R3~F-R6)를 다시 돌리므로 슬롯마다
-    부르면 그만큼 비싸진다.
-    """
+    """제거된 슬롯을 «같은 유형 차순위 후보»로 대체한다 (F-R7 4단계). `verdicts`를
+    제자리에서 고친다. 후보 조회 1회가 F-R3~F-R6 전체를 다시 돌리므로 유형별로
+    한 번씩만 조회한다(슬롯마다 부르면 그만큼 비싸진다)."""
     holes = [v for v in verdicts if v.status == "removed"]
     if not holes:
         return
