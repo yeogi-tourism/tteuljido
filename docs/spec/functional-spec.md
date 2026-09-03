@@ -818,7 +818,33 @@ to_proposal_smoke.py`): F-O2 카드 `theme == [card.theme]` 확인, F-O3 카드
    단 A6·A11은 이 필드가 주소·이미지URL·분류코드뿐이라 서술형 텍스트가 없다(실측),
    그래서 이 둘은 "이 장소는 '{테마}' 테마로 소개된 장소다" 같은 최소 사실 문장 하나로
    그친다. A7·A8·A16은 서술형 필드(`lineIntro`·`crsSummary`·`acmpyPsblCpam` 등)를
-   그대로 옮긴다. 상세 근거표는 `app/rag/chunking.py` 모듈 docstring.
+   그대로 옮긴다.
+
+   **출처별 서술형 필드 실측표** *(2026-09-03 `app/rag/chunking.py` 모듈 docstring에서
+   이관 — 코드 주석은 실무 스타일로 줄이고 판단 근거는 정본에만 둔다는 규칙 적용)*:
+
+   | 출처 | 서술형 필드 | 비고 |
+   |---|---|---|
+   | A7 캠핑 | `lineIntro`(소개문) · `sbrsCl`(편의시설) · `animalCmgCl` · `themaEnvrnCl` 등 | 가장 풍부하다 |
+   | A16 반려동물 | `acmpyPsblCpam` · `acmpyNeedMtr` · `etcAcmpyInfo` | 동반 조건 실질 정보 |
+   | A8 걷기 | `crsSummary`(코스 설명) · `crsDstnc` · `crsLevel` | 대상 지역(춘천·곡성) 실측 0건이라 이번엔 안 쓰임 |
+   | A6 무장애 | 없음 — 주소 · 이미지URL · 분류코드뿐 | |
+   | A11 웰니스 | 없음 — 주소 · 이미지URL · 분류코드뿐 | `sub_theme_name`(예: "힐링 명상")만 유일한 텍스트 |
+
+   A6·A11에서 코드값을 억지로 문장으로 풀어 쓰는 것(`lclsSystm3=VE030500` → "이 장소는
+   VE030500이다")은 원본에 없는 서술을 지어내는 것과 다르지 않아, 테마·하위테마 사실만
+   담은 최소 문장 하나로 그친다(`build_theme_detail_text`).
+
+   ⚠️ **다만 지금 이 DB의 실행 결과만 보고 "테마 청크는 다 비슷하다"고 일반화하면 안
+   된다 — 위 표대로 안 나오는 이유가 출처마다 따로 있다.** A16은 서술형 필드가 API엔
+   있지만 그걸 채우는 `collect_themes.py::_attach_pet_detail`(장소당 1콜 추가)이 설계
+   결정 6에 따라 **기본 비활성**이라 이 DB의 A16 75행은 전량 `sub_theme_name`이 `NULL`
+   이다(실측) — 즉 A16 청크도 지금은 항상 최소 문장이다. A7은 반대로 서술형 필드는
+   풍부하지만 `place_id` 매칭이 이 DB엔 **0건**(춘천·곡성 캠핑장 전체)이라 청크를 만들
+   "장소" 자체가 없다(`collect_chunks.py`는 `place_id IS NOT NULL`인 테마 행만 쓴다).
+   그래서 실제로 만들어진 테마 청크는 A6·A11·A16 셋 다 사실상 최소 문장이다.
+   `build_theme_detail_text()`는 A7·A8의 풍부한 필드를 지원하도록 그대로 두었다 —
+   매칭·`_attach_pet_detail`이 개선되면 재실행만으로 반영된다.
 2. **"의미 단락 기준 분할"의 알고리즘이 원문에 없었다.** `app/rag/chunking.py::
    chunk_text()`(순수 함수)가 구현했다 — 문단(`\n\n`) 우선 분할, 문단이 하나뿐이고
    800자 이하면 **강제로 300~600에 맞추지 않고 그대로 1청크**(실측 표본 16건 중
