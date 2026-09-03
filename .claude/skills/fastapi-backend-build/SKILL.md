@@ -78,7 +78,8 @@ apps/api/
 │   │   ├── rerank.py              # TTJ030
 │   │   ├── evidence.py            # F-R6 근거패키지 조립 + F-E1 교체후보 (TTJ031) — 생성 **전**
 │   │   ├── verification.py        # F-R7 생성 장소 존재 검증 (TTJ032) — 생성 **후**. 의존이 evidence.py 한쪽으로만 흘러 파일을 나눴다
-│   │   └── schema.py              # 팀원2가 아는 타입 전부 (F-R6·F-R7)
+│   │   ├── attribution.py         # 장소별 출처 표시 (TTJ033) — 검증 **후**. 순수 함수(DB 모름), 화면 M1 근거 모달과 1:1
+│   │   └── schema.py              # 팀원2가 아는 타입 전부 (F-R6·F-R7·TTJ033) — 추가만 하고 기존 정의는 안 바꾼다
 │   │
 │   └── shared/                    # 진짜 여러 도메인이 같이 쓰는 것만 — 도메인 로직 금지
 │       ├── db.py                  # SQLAlchemy 세션·엔진 (PostgreSQL + pgvector, 확정 2026-08-14)

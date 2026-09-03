@@ -101,7 +101,8 @@ apps/api/
 │   │   ├── rerank.py              # TTJ030 완료(2026-09-02) — F-R5 4항목 가중합(순수 함수, DB 모름)
 │   │   ├── evidence.py            # TTJ031 완료(2026-09-02) — F-R6 근거패키지 조립(생성 **전**) + F-E1 교체후보
 │   │   ├── verification.py        # TTJ032 완료(2026-09-03) — F-R7 생성 장소 존재 검증(생성 **후**)
-│   │   └── schema.py              # 팀원1↔팀원2 계약 — 위 두 파일이 주고받는 타입 전부
+│   │   ├── attribution.py         # TTJ033 완료(2026-09-03) — 장소별 출처 표시(검증 **후**, 순수 함수)
+│   │   └── schema.py              # 팀원1↔팀원2 계약 — 위 세 파일이 주고받는 타입 전부
 │   │
 │   └── shared/                    # 진짜 여러 도메인이 같이 쓰는 것만
 │       ├── tour_api.py            # 공공API 클라이언트 (전 도메인 공용)
@@ -180,6 +181,17 @@ apps/api/
 > 않았고, 대신 `PlaceVerificationResult.log_payload()`가 그 테이블 jsonb에 그대로 넣을 모양을
 > 돌려준다(영속화는 호출부 책임 — TTJ030이 `RERANK_LOG`를 넘긴 방식과 같다).
 > `rag/schema.py`는 F-R7 타입 5종을 **추가**만 했다(기존 정의 불변).
+>
+> **[2026-09-03, TTJ033 반영] `rag/attribution.py` 신설 — 장소별 출처 표시. P6 마지막 항목.**
+> `attribute_places(result, package, request=) -> PlaceAttributionResult`. **DB를 모르는 순수
+> 함수만** 있다(`metrics/derive.py`·`opportunities/scoring.py`·`places/completeness.py`·
+> `rag/rerank.py`와 같은 분리) — 필요한 값이 이미 `EvidencePlace`·`PlaceVerdict` 안에 전부
+> 있어 조회할 것이 없었다. **또 파일을 나눈 기준은 TTJ032가 세운 것 그대로다** — 이 모듈은
+> `verification.py`·`evidence.py`의 결과를 읽기만 하고 어느 쪽도 이 모듈을 부르지 않으며,
+> 호출 시점이 셋 다 다르다(생성 **전** 조립 → 생성 **후** 검증 → 검증 **후** 표시).
+> 출력 형태는 `screen-design.md` M1(근거 상세 모달)의 여섯 줄과 1:1이다. **새 테이블·
+> 마이그레이션 없고 아무것도 저장하지 않는다**(`log_payload()`로 TTJ064에 넘긴다).
+> `rag/schema.py`는 TTJ033 타입 6종을 **추가**만 했다(기존 정의 불변).
 > `rag/evidence.py`는 두 가지: `_api_category`→`api_category` 공개, 그리고
 > `get_replacement_candidates`에서 «유형+제외목록»만 받는
 > `get_replacement_candidates_by_category`를 갈라냈다 — F-R7 4단계가 **존재하지 않는 장소**를
@@ -191,7 +203,7 @@ apps/api/
 ## 설계 이유
 
 - **도메인 최상위 분리 = 담당자별 폴더 소유.** 팀원1은 `trends/`, `opportunities/`, `rag/`, 팀원2는 `proposals/`, `documents/`만 건드림. "두 명이 따로 개발"이라는 팀 구조에 맞춰 git 충돌을 코드 레벨에서 줄이는 게 목적.
-- **`rag/`는 독립 모듈.** 팀원1이 만들고 팀원2가 쓰지만 어느 한쪽 소유로 보기엔 비중이 큼(TTJ026~033, 6개 항목). `evidence.py`(생성 전 근거 조립)와 `verification.py`(생성 후 장소 검증)가 두 사람 사이 계약 지점 — 팀원2는 이 두 파일의 함수 시그니처와 `schema.py` 타입만 알면 내부 구현(임베딩·벡터DB·리랭킹)은 몰라도 됨. **파일이 둘인 이유는 호출 시점이 반대이고 의존이 한쪽(검증→조립)으로만 흐르기 때문**이다(TTJ032 판단 1).
+- **`rag/`는 독립 모듈.** 팀원1이 만들고 팀원2가 쓰지만 어느 한쪽 소유로 보기엔 비중이 큼(TTJ026~033, 6개 항목). `evidence.py`(생성 전 근거 조립)·`verification.py`(생성 후 장소 검증)·`attribution.py`(검증 후 출처 표시)가 두 사람 사이 계약 지점 — 팀원2는 이 세 파일의 함수 시그니처와 `schema.py` 타입만 알면 내부 구현(임베딩·벡터DB·리랭킹)은 몰라도 됨. **파일이 셋인 이유는 호출 시점이 전부 다르고 의존이 한쪽(표시→검증→조립)으로만 흐르기 때문**이다(TTJ032 판단 1 · TTJ033 판단 1).
 - **`auth/`는 도메인이자 횡단 관심사.** 엔드포인트가 있으니 도메인 폴더로 두되, `deps.py`의 `CurrentUser`·`CurrentAdmin`은 전 도메인이 쓴다. **팀원2는 `deps.py`만 알면 되고 나머지 파일은 안 봐도 된다** — `rag/evidence.py`와 같은 구조다.
 - **수집 모듈(`regions/`·`metrics/`·`places/`)은 라우터가 없어도 도메인 폴더다** *(2026-08-18 추가 — 실제 구현을 문서에 반영)*.
   공공API 적재는 화면이 아니라 **테이블 단위**로 나뉘고, `collect_*.py`는 `python -m app.{도메인}.collect_*`로
