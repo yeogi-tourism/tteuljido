@@ -53,6 +53,11 @@
 | 통합 정합성 검증(API↔프론트 경계면) | `qa-inspector` |
 | 요구사항 명확한 풀스택 수정(기획 불필요) | planner 생략, backend/frontend를 바로 병렬 호출 |
 
+**subagent가 새 브랜치를 만드는 작업(TTJ 구현 등)이면 `isolation: "worktree"`를
+반드시 걸 것** — 안 걸면 main과 같은 작업 디렉토리를 공유해 subagent의
+`git checkout -b`가 main이 보고 있는 브랜치까지 바꿔버린다(2026-09-04 실제로
+발생, 다행히 데이터 손실은 없었음).
+
 ### Subagent 모델 — 기본 `sonnet`, `opus`는 예외
 > 이 절은 **subagent** 모델만 정한다. Main(이 세션) 자체가 무슨 모델로
 > 도는지는 세션 시작 시 사용자가 고르는 것(`/model`)이라 이 파일이 못
