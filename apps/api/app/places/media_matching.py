@@ -36,7 +36,8 @@ __all__ = [
 ]
 
 # F-G3 는 «사진»만 다룬다. A10(`multilingual`)은 사진이 아니라 다국어 본문이라
-# TTJ056 몫이다 — 판정 규칙은 공유하되 후보 목록에는 넣지 않는다.
+# `lang_content.py`(TTJ056) 몫이다 — 판정 규칙(`resolve_media_matches`·
+# `judge_relevance`)은 그대로 재사용하되 후보 목록에는 넣지 않는다.
 PHOTO_MEDIA_TYPES: tuple[str, ...] = ("photo", "award_photo")
 
 # 후보 정렬 시 판정 단계의 강도(작을수록 강함). `matching.py` 4단계 순서 그대로.
