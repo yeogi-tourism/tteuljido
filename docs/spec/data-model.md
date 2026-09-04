@@ -377,7 +377,7 @@ TTJ011, TTJ055, TTJ056. **구현 완료 2026-08-19** (`app/places/models.py::Pla
 | `cpyrht_div_cd` | varchar(10) null | `Type3`는 크롭·합성 금지. **A9는 이 필드가 없어 항상 NULL** |
 | `source_area_name` / `source_sigungu_name` | varchar(50) null | 지역 매칭 실패해도 원본 표기 보존 |
 | `match_method` | varchar(20) null | **값이 두 계열 섞인다(의도적).** TTJ011 수집기 = 어느 **필드**로 붙였나(`title`/`korean_in_parens`/`shot_location`) · TTJ013 재매칭 = 어느 **규칙**으로 붙였나(`exact_name`/`alias_name`/`token_subset`/`similarity`). 한쪽으로 통일하면 반대쪽 정보가 사라진다 |
-| `relevance_verified` | bool | **기본 false이고 true로 만드는 경로가 없다** — 자동 선택 금지 (TTJ055) |
+| `relevance_verified` | bool | 자동 선택 가능 여부. **TTJ055가 판정 기준과 채우는 배치를 만들었다**(2026-09-04, `app/places/verify_media.py`) — 「제목·촬영지 경로 + 명칭 완전일치(`exact_name`/`alias_name`) + 출처 촬영지역 일치」 셋을 다 채울 때만 `true`. 실측 507/7,261행. **`collect_media` 재수집이 이 값을 `False`로 되돌리므로 수집 뒤 배치를 다시 돌려야 한다** |
 | `detail` | JSONB null | 출처별 고유 속성(A12 수상내역, A10 영문 개요·관광타입 등) |
 
 유니크: `(media_type, source_api, source_content_id)` — `PLACE_THEME`과 같은 형태다.
@@ -394,6 +394,15 @@ TTJ011, TTJ055, TTJ056. **구현 완료 2026-08-19** (`app/places/models.py::Pla
 > 그래서 `place_id`는 **확정이 아니라 후보 링크**다. 무엇으로 붙였는지를 `match_method`에
 > 남기고, "이 사진이 정말 그 장소의 것인가"는 `relevance_verified`가 따로 들고 있다 —
 > **TTJ055의 "관련성 미확인 사진 자동 선택 금지"가 정책이 아니라 이 스키마의 기본값이다.**
+
+> 🚨 **`place_id`도 재수집이 되돌린다** [실측 2026-09-04]. TTJ032가 `PLACE` 병합에서
+> 발견한 회귀가 이 FK에서도 일어난다 — `PLACE_MATCH_LOG`에 TTJ013이 남긴 `place_media`
+> 링크 **163건**(`alias_name` 144 · `token_subset` 19)이 기록돼 있는데 그 행들의
+> `place_id`는 지금 전부 NULL이다. `collect_media.Upserter`가 갱신 시 `place_id`·
+> `match_method`·`relevance_verified`를 통째로 덮어쓰기 때문이다. **고치지 않았다** —
+> FK를 다시 쓰는 건 `PLACE_MATCH_LOG` 기록이 따라와야 하는 `dedupe.py`의 계약이고,
+> TTJ055의 후보 조회는 저장된 `place_id`를 읽지 않고 출처 필드로 매번 다시 찾으므로
+> 이 상태에서도 조용히 틀리지 않는다(`functional-spec.md` F-G3 구현 정정 8).
 
 > **A9·A12는 `COLLECT_TARGET_REGIONS`를 무시하고 전국을 적재한다. A10은 지킨다.**
 > A9는 지역 파라미터가 아예 없고 A12는 시도 2자리뿐이며, 전국 총량이 6,118건(7콜)·95건(1콜)이라

@@ -41,7 +41,7 @@ apps/api/
 │   │                               # + latest_snapshot()·national_values() (2026-08-27 TTJ019 착수 시
 │   │                               #   trends/service.py 에서 이동 — trends·opportunities 공용 조회)
 │   │
-│   ├── places/                    # 팀원1 — 장소 수집·전처리 (TTJ009~011,013)
+│   ├── places/                    # 팀원1 — 장소 수집·전처리 (TTJ009~011,013,030,055)
 │   │   ├── models.py              # PLACE, PLACE_HUB, PLACE_RELATION, PLACE_THEME, PLACE_MEDIA, PLACE_MATCH_LOG
 │   │   ├── naming.py              # 명칭 정규화 — A1 과 ID 가 조인되지 않는 API 가 절반이다
 │   │   ├── matching.py            # 이름으로 PLACE 를 찾는 4단계 판정기 (TTJ013) — 좌표는 기록·거부만
@@ -51,7 +51,10 @@ apps/api/
 │   │   ├── collect_places.py      # A1·A4·A5
 │   │   ├── collect_themes.py      # A6·A7·A8·A11·A16 — 테마 태그
 │   │   ├── collect_media.py       # A9·A12·A10 — 사진·수상작·다국어
-│   │   └── dedupe.py              # TTJ013 배치 — PLACE 병합 + 미매칭 FK 재매칭
+│   │   ├── dedupe.py              # TTJ013 배치 — PLACE 병합 + 미매칭 FK 재매칭
+│   │   ├── media_relevance.py     # TTJ055 — 사진 관련성 판정(F-G3, 순수 함수, DB 모름)
+│   │   ├── media_matching.py      # TTJ055 — 사진 후보 조회. **팀원2(코스 편집·홍보물) 진입점**
+│   │   └── verify_media.py        # 배치 진입점 `python -m app.places.verify_media` (TTJ055)
 │   │
 │   ├── jobs/                      # 팀원1 — 수집 작업 스케줄링 (TTJ016)
 │   │   ├── models.py              # JOB_RUN — job(=collect_*.run() 1회) 단위 실행 이력

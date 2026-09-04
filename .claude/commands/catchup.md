@@ -18,7 +18,9 @@ description: 이어받기 — 새로 켰을 때 어디까지 했는지 레포 �
 ### 1. 무엇이 왜 바뀌었나
 
 ```bash
-tail -8 docs/change-log.md
+# 마지막 날짜 2개의 행 전부를 가져온다(하루에 몇 개가 쌓였든 안 잘림)
+last2=$(grep -oE '^\| [0-9]{4}-[0-9]{2}-[0-9]{2}' docs/change-log.md | sed 's/| //' | sort -u | tail -2 | tr '\n' '|' | sed 's/|$//')
+grep -E "^\| ($last2)" docs/change-log.md
 ```
 
 최근 항목의 **사유 칸**을 본다. 여기에 "어떤 가정이 틀렸는지"가 적혀 있다.
