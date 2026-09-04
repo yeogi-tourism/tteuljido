@@ -55,6 +55,11 @@ Subagent를 새로 띄우면 그 에이전트가 컨텍스트를 처음부터 �
 | 통합 정합성 검증(API↔프론트 경계면) | `qa-inspector` |
 | 요구사항 명확한 풀스택 수정(기획 불필요) | planner 생략, backend/frontend를 바로 병렬 호출 |
 
+**subagent가 새 브랜치를 만드는 작업(TTJ 구현 등)이면 `isolation: "worktree"`를
+반드시 걸 것** — 안 걸면 main과 같은 작업 디렉토리를 공유해 subagent의
+`git checkout -b`가 main이 보고 있는 브랜치까지 바꿔버린다(2026-09-04 실제로
+발생, 다행히 데이터 손실은 없었음).
+
 ### 모델 — 기본 `sonnet`, `opus`는 예외
 Main(오케스트레이터)은 opus를 유지한다 — 압축된 히스토리를 읽고 다음 할 일을
 정하고, 애매한 판단을 미리 좁혀 서브에이전트 프롬프트에 명시하는 게 Main의
