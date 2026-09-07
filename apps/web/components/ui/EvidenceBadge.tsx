@@ -57,6 +57,12 @@ function formatDate(iso: string) {
   return iso.slice(0, 10).replace(/-/g, ".");
 }
 
-function formatFetchedAt(iso: string) {
-  return `${formatDate(iso)} ${iso.slice(11, 16)}`;
+/**
+ * 시각까지 오는 값(`computedAt`)과 날짜만 오는 값(지표 `asOf`)이 섞여 있다.
+ * 없는 시각을 " 00:00" 처럼 만들어 붙이지 않는다.
+ */
+export function formatFetchedAt(iso: string) {
+  if (!iso) return "기준일 미상";
+  const time = iso.slice(11, 16);
+  return time ? `${formatDate(iso)} ${time}` : formatDate(iso);
 }

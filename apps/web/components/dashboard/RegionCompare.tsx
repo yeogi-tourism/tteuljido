@@ -1,19 +1,32 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { PlusIcon, XIcon } from "@phosphor-icons/react/dist/ssr";
+import { InfoIcon, PlusIcon, XIcon } from "@phosphor-icons/react/dist/ssr";
 import { getTrendsCompare } from "@/lib/api/trends";
 import { useRegion } from "@/lib/regionContext";
 import { useAsync } from "@/lib/useAsync";
 import { AsOf } from "@/components/ui/EvidenceBadge";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
+import {
+  formatMetricValue,
+  latestAsOf,
+  TREND_METRICS,
+  TREND_METRIC_KEYS,
+} from "@/lib/trendMetrics";
+import type {
+  CompareRegion,
+  NormalizationRange,
+  TrendMetricKey,
+} from "@/types/trends";
 
 const MAX_COMPARE = 3;
 
 /**
- * S3. 지역 비교 — 최대 3개 지역 정규화 점수 (TTJ018).
- * S2 안의 모드가 아니라 옆에 붙는 섹션으로 뒀다. 지역을 바꾸면 기준 지역이 따라 바뀌고,
- * 비교 대상은 사용자가 직접 고른다.
+ * S3. 지역 비교 — 최대 3개 지역, 전국 백분위 순위(TTJ018).
+ *
+ * 서버는 지표마다 `normalized`(0~100)를 주는데, 전국 표본이 2곳 미만이면 null 이다.
+ * 그 경우 막대를 그리지 않고 "비교 기준 부족"으로 표시한다 — 지금 `concentrationRisk`
+ * 가 그 상태다(A3 를 대상 지역만 수집해 전국 표본이 1곳뿐).
  */
 export function RegionCompare() {
   const { ldongCode: base, regions } = useRegion();
@@ -31,14 +44,21 @@ export function RegionCompare() {
   const candidates = regions.filter((r) => !codes.includes(r.ldongCode));
   const full = codes.length >= MAX_COMPARE;
 
+  const asOf =
+    status === "ready"
+      ? latestAsOf(
+          data.regions.flatMap((r) => TREND_METRIC_KEYS.map((k) => r[k])),
+        )
+      : null;
+
   return (
     <section className="flex h-fit flex-col gap-3 rounded-lg border border-line bg-surface p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold text-fg">지역 강점 비교</h2>
-        {status === "ready" && <AsOf date={data.asOf} />}
+        {asOf && <AsOf date={asOf} />}
       </div>
       <p className="text-xs text-fg-subtle">
-        인근 지역과 정규화 점수로 비교합니다. 최대 {MAX_COMPARE}곳.
+        전국 지역 분포에서의 순위(백분위)로 비교합니다. 최대 {MAX_COMPARE}곳.
       </p>
 
       <div className="flex flex-wrap items-center gap-1.5">
@@ -102,54 +122,115 @@ export function RegionCompare() {
       {status === "error" && <ErrorState message={error} onRetry={retry} />}
 
       {status === "ready" && (
-        <ol className="flex flex-col gap-2.5">
-          {data.regions.map((r, i) => {
-            const isBase = r.ldongCode === base;
-            return (
-              <li key={r.ldongCode} className="flex flex-col gap-1">
-                <div className="flex items-baseline gap-2">
-                  <span
-                    className="tabular flex size-5 shrink-0 items-center justify-center rounded-full bg-unverified-bg text-[11px] font-semibold text-fg-muted"
-                    data-numeric
-                  >
-                    {i + 1}
-                  </span>
-                  <span
-                    className={`text-sm ${isBase ? "font-semibold text-primary" : "text-fg"}`}
-                  >
-                    {r.name}
-                    {isBase && (
-                      <span className="ml-1 text-xs font-normal text-fg-subtle">
-                        기준
-                      </span>
-                    )}
-                  </span>
-                  <span
-                    className="tabular ml-auto text-sm font-semibold text-fg"
-                    data-numeric
-                  >
-                    {r.normalizedScore}
-                  </span>
-                </div>
+        <>
+          <div className="flex flex-col gap-4">
+            {TREND_METRIC_KEYS.map((key) => (
+              <MetricRow
+                key={key}
+                metricKey={key}
+                base={base}
+                regions={data.regions}
+                range={data.normalizationRanges.find((r) => r.metric === key)}
+              />
+            ))}
+          </div>
+
+          <details className="text-xs text-fg-subtle">
+            <summary className="flex w-fit cursor-pointer items-center gap-1 font-medium text-fg-muted">
+              <InfoIcon size={13} weight="fill" aria-hidden />
+              비교 기준 도움말
+            </summary>
+            <p className="mt-2 leading-relaxed">{data.comparisonBasis}</p>
+            <p className="mt-2 leading-relaxed">{data.normalizationNote}</p>
+          </details>
+        </>
+      )}
+    </section>
+  );
+}
+
+function MetricRow({
+  metricKey,
+  base,
+  regions,
+  range,
+}: {
+  metricKey: TrendMetricKey;
+  base: string;
+  regions: CompareRegion[];
+  range?: NormalizationRange;
+}) {
+  const meta = TREND_METRICS[metricKey];
+  // 표본이 2곳 미만이면 서버가 normalized 를 전부 null 로 준다 — 순위 자체가 없다
+  const comparable = (range?.nationalCount ?? 0) >= 2;
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <h3 className="text-xs font-semibold text-fg">{meta.label}</h3>
+        {!comparable && (
+          <span className="rounded-full bg-unverified-bg px-2 py-0.5 text-[11px] font-medium text-unverified">
+            비교 기준 부족 — 전국 표본 {range?.nationalCount ?? 0}곳
+          </span>
+        )}
+      </div>
+
+      <ol className="flex flex-col gap-1.5">
+        {regions.map((r) => {
+          const metric = r[metricKey];
+          const isBase = r.region.ldongCode === base;
+          const raw = formatMetricValue(metricKey, metric);
+          const pct = metric.normalized;
+
+          return (
+            <li key={r.region.ldongCode} className="flex flex-col gap-0.5">
+              <div className="flex items-baseline gap-2">
+                <span
+                  className={`text-[13px] ${isBase ? "font-semibold text-primary" : "text-fg"}`}
+                >
+                  {r.region.name}
+                  {isBase && (
+                    <span className="ml-1 text-[11px] font-normal text-fg-subtle">
+                      기준
+                    </span>
+                  )}
+                </span>
+                <span
+                  className="tabular ml-auto text-[13px] text-fg-muted"
+                  data-numeric
+                >
+                  {raw === null
+                    ? metric.statusLabel
+                    : `${raw}${meta.suffix}`}
+                  {pct !== null && (
+                    <span className="ml-1.5 font-semibold text-fg">
+                      전국 {Math.round(pct)}%
+                    </span>
+                  )}
+                </span>
+              </div>
+
+              {pct !== null ? (
                 <div
                   className="h-1.5 w-full overflow-hidden rounded-full bg-unverified-bg"
                   aria-hidden
                 >
                   <div
                     className={`h-full rounded-full ${isBase ? "bg-primary" : "bg-chart-2"}`}
-                    style={{ width: `${r.normalizedScore}%` }}
+                    style={{ width: `${pct}%` }}
                   />
                 </div>
-                <p className="text-xs text-fg-subtle">
-                  수요 {r.demandScore} · 다양성 {r.diversityScore} · 방문자{" "}
-                  {r.visitorChangeRate > 0 ? "+" : ""}
-                  {r.visitorChangeRate}%
+              ) : (
+                <p className="text-[11px] text-fg-subtle">
+                  {comparable
+                    ? "이 지역은 이 지표가 없어 비교에서 제외됩니다."
+                    : "전국 비교 기준이 없어 순위를 낼 수 없습니다."}
                 </p>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </section>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }

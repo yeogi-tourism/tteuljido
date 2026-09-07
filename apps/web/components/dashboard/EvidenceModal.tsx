@@ -1,7 +1,7 @@
 "use client";
 
 import { Modal } from "@/components/ui/Modal";
-import { UnverifiedTag } from "@/components/ui/EvidenceBadge";
+import { formatFetchedAt, UnverifiedTag } from "@/components/ui/EvidenceBadge";
 import type { Evidence } from "@/types/evidence";
 
 /**
@@ -28,10 +28,9 @@ export function EvidenceModal({
           {evidence.reason && <Row label="추천 이유">{evidence.reason}</Row>}
           {evidence.role && <Row label="장소 역할">{evidence.role}</Row>}
           <Row label="사용 API">{evidence.sourceApi}</Row>
-          <Row label="조회일">
+          <Row label="기준일">
             <span className="tabular" data-numeric>
-              {evidence.fetchedAt.slice(0, 10).replace(/-/g, ".")}{" "}
-              {evidence.fetchedAt.slice(11, 16)}
+              {formatFetchedAt(evidence.fetchedAt)}
             </span>
           </Row>
           {evidence.themeFit && (
