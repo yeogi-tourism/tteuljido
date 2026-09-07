@@ -46,9 +46,15 @@ export function RegionProvider({ children }: { children: React.ReactNode }) {
       setRegions(res.regions);
 
       const saved = sessionStorage.getItem(STORAGE_KEY);
-      const area = new URLSearchParams(window.location.search).get("area");
+      const params = new URLSearchParams(window.location.search);
+      const area = params.get("area");
+      // `?region=` 은 시군구를 정확히 지목한다 — 기회 알림에서 그 카드의 지역으로
+      // 바로 넘어올 때 쓴다. `?area=` 는 지도에서 시도만 넘어온 경우다
+      const region = params.get("region");
 
-      if (area) {
+      if (region && res.regions.some((r) => r.ldongCode === region)) {
+        setLdongCode(region);
+      } else if (area) {
         const first = res.regions.find((r) => areaCodeOf(r.ldongCode) === area);
         if (first) setLdongCode(first.ldongCode);
       } else if (saved && res.regions.some((r) => r.ldongCode === saved)) {
