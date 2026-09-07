@@ -19,11 +19,3 @@ export interface Evidence {
   /** 미확인 항목 안내. 값이 있으면 화면에 "확인 필요"로 노출한다 */
   note?: string;
 }
-
-/** 기회 카드의 근거 장소 */
-export interface EvidencePlace {
-  contentId: string;
-  name: string;
-  /** 예: "중심 관광지" */
-  role: string;
-}
