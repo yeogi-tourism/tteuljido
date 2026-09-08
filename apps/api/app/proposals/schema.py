@@ -333,6 +333,14 @@ class ProposalCreateRequest(StrictModel):
     """POST /api/proposals 요청 본문"""
 
     conditions: Conditions
+    sourceCardId: str | None = Field(
+        default=None,
+        description="기회 카드에서 시작한 경우 원본 카드 ID",
+    )
+
+
+class ProposalCreateResponse(StrictModel):
+    id: str
 
 
 # 6. 장소 근거

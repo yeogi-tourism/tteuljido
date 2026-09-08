@@ -101,6 +101,24 @@ class Settings(BaseSettings):
     LLM_DAILY_CALL_BUDGET: int = 300  # deployment-spec.md 374행
     LLM_RETRY_MAX: int = 2
 
+    CANDIDATE_HINT_REPRESENTATIVE: str = (
+        "지역을 대표하는 중심 관광지 위주로 구성한다. 장소 수 7~9곳."
+    )
+    CANDIDATE_HINT_STAY_EXTENSION: str = (
+        "한 권역에 머무는 시간을 늘린다. 체험·숙박 비중을 높이고 장소 수는 4~6곳으로 줄인다."
+    )
+    CANDIDATE_HINT_DISPERSION: str = (
+        "방문이 집중되지 않은 장소 위주로 구성한다. 집중률이 높은 장소는 1곳 이하로 제한한다."
+    )
+
+    @property
+    def candidate_type_hints(self) -> dict[str, str]:
+        return {
+            "대표 관광지형": self.CANDIDATE_HINT_REPRESENTATIVE,
+            "체류시간 연장형": self.CANDIDATE_HINT_STAY_EXTENSION,
+            "방문 분산형": self.CANDIDATE_HINT_DISPERSION,
+        }
+
     # ---- 기회 시그널 (TTJ019, F-O1) ----
     # score = Σ weight_i × percentile(metric_i) → 0~100 (`app/opportunities/scoring.py`).
     # 4개 가중치 합은 1.0 이어야 정상 범위(0~100)가 나온다 — F-O1 초기값 그대로.

@@ -7,11 +7,13 @@
 """
 
 from collections.abc import Callable
+from datetime import date
 from html import escape
 import json
 from pathlib import Path
 import re
 from typing import NoReturn
+import uuid
 
 from pydantic import ValidationError
 from sqlalchemy import delete, func, or_, select
@@ -26,6 +28,7 @@ from app.proposals.schema import (
     ParseConditionsResponse,
     ParsedConditions,
     ProposalDetail,
+    ProposalCreateRequest,
     ProposalHistoryItem,
     ProposalListItem,
     ProposalUpdateRequest,
@@ -47,6 +50,9 @@ from app.rag.schema import (
     EvidenceRequest,
     EvidenceUnavailable,
 )
+from app.proposals.candidate_generation import generate_candidate_set
+from app.proposals.candidate_planning import plan_candidate_set
+from app.opportunities.models import OpportunityCard
 from app.shared.exceptions import (
     UpstreamApiError,
     ValidationFailed,
@@ -408,6 +414,72 @@ def get_evidence_package(
     return _validate_evidence_package(result)
 
 
+def create_proposal(
+    db: Session,
+    payload: ProposalCreateRequest,
+    org_id,
+    user_id,
+) -> ProposalDetail:
+    """근거 조회부터 후보 생성·일정 계산·초안 저장까지 한 트랜잭션으로 처리한다."""
+
+    conditions = payload.conditions
+    region = db.scalar(select(Region).where(Region.ldong_code == conditions.ldongCode))
+    if region is None:
+        raise ValidationFailed("존재하지 않는 지역 코드입니다.", field="ldongCode")
+
+    source_card_id = None
+    if payload.sourceCardId:
+        try:
+            source_card_id = uuid.UUID(payload.sourceCardId)
+        except ValueError:
+            raise ValidationFailed("기회 카드 ID 형식이 올바르지 않습니다.", field="sourceCardId") from None
+        card = db.scalar(select(OpportunityCard).where(OpportunityCard.id == source_card_id))
+        if card is None or card.region_id != region.id:
+            raise ValidationFailed("지역과 일치하는 기회 카드를 찾을 수 없습니다.", field="sourceCardId")
+
+    package = get_evidence_package(db, conditions)
+    generated = generate_candidate_set(db, conditions, package=package)
+    candidates = plan_candidate_set(generated.candidates, package, conditions)
+    recommended = next((candidate for candidate in candidates if candidate.recommended), candidates[0])
+
+    proposal_id = uuid.uuid4()
+    doc_no = f"TTJ-{date.today():%Y%m%d}-{proposal_id.hex[:6].upper()}"
+    detail = ProposalDetail(
+        id=str(proposal_id),
+        docNo=doc_no,
+        title=recommended.label,
+        status="draft",
+        conditions=conditions,
+        candidates=candidates,
+        selectedCandidateId=None,
+        course=[],
+        validation={"themeOk": True, "warnings": []},
+    )
+    stored_detail = detail.model_dump(
+        mode="json", exclude={"id", "docNo", "title", "status"}
+    )
+    row = Proposal(
+        id=proposal_id,
+        doc_no=doc_no,
+        org_id=org_id,
+        owner_user_id=user_id,
+        region_id=region.id,
+        source_card_id=source_card_id,
+        title=detail.title,
+        status="draft",
+        conditions=conditions.model_dump(mode="json", by_alias=True),
+        detail=stored_detail,
+        unresolved_fields=[],
+    )
+    db.add(row)
+    db.flush()
+    _sync_normalized_storage(db, row, detail)
+    _append_version(db, row, user_id, summary="상품 후보 3안 생성", diff={"created": True})
+    db.commit()
+    db.refresh(row)
+    return _detail(row)
+
+
 def _owned_proposal(db: Session, proposal_id: str, org_id, *, for_update: bool = False) -> Proposal:
     try:
         proposal_uuid = __import__("uuid").UUID(proposal_id)
@@ -575,6 +647,70 @@ def _sync_normalized_storage(db: Session, row: Proposal, detail: ProposalDetail)
                 )
             )
 
+        # 비교 화면의 세 후보 일정도 모두 COURSE_ITEM으로 저장한다.
+        old_preview_ids = db.scalars(
+            select(ProposalCourseItem.id).where(
+                ProposalCourseItem.candidate_id == candidate_row.id
+            )
+        ).all()
+        if old_preview_ids:
+            db.execute(
+                delete(ProposalEvidence).where(
+                    ProposalEvidence.owner_type == "course_item",
+                    ProposalEvidence.owner_id.in_(old_preview_ids),
+                )
+            )
+        db.execute(
+            delete(ProposalCourseItem).where(
+                ProposalCourseItem.candidate_id == candidate_row.id
+            )
+        )
+        content_ids = {item.contentId for item in candidate.preview}
+        places = {
+            place.content_id: place
+            for place in db.scalars(
+                select(Place).where(Place.content_id.in_(content_ids))
+            ).all()
+        }
+        missing = sorted(content_ids - set(places))
+        if missing:
+            raise ValidationFailed(
+                "등록되지 않은 장소가 후보 일정에 포함되어 있습니다.",
+                field="candidates",
+                details={"unknownContentIds": missing},
+            )
+        order_by_slot: dict[tuple[int, str], int] = {}
+        preview_rows: list[tuple[ProposalCourseItem, object]] = []
+        for item in candidate.preview:
+            key = (item.day, item.slot)
+            order_by_slot[key] = order_by_slot.get(key, 0) + 1
+            course_row = ProposalCourseItem(
+                candidate_id=candidate_row.id,
+                place_id=places[item.contentId].id,
+                item_key=item.id,
+                day=item.day,
+                slot=item.slot,
+                order_in_slot=order_by_slot[key],
+                is_pinned=item.placeName in detail.conditions.mustPlaces,
+                operation_note=", ".join(item.unverified) or item.evidence.note,
+                payload=item.model_dump(mode="json"),
+            )
+            db.add(course_row)
+            preview_rows.append((course_row, item.evidence))
+        db.flush()
+        for course_row, evidence in preview_rows:
+            db.add(
+                ProposalEvidence(
+                    owner_type="course_item",
+                    owner_id=course_row.id,
+                    evidence_key=evidence.evidenceId,
+                    source_api=evidence.sourceApi,
+                    fetched_at=evidence.fetchedAt,
+                    note=evidence.note,
+                    payload=evidence.model_dump(mode="json"),
+                )
+            )
+
     selected_key = detail.selectedCandidateId
     if selected_key is None:
         row.selected_candidate_id = None
@@ -656,6 +792,11 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
     if selected_id is not None and selected_id not in {item.get("id") for item in detail.get("candidates", [])}:
         raise ValidationFailed("존재하지 않는 후보입니다.", field="selectedCandidateId")
     _validate_status_transition(row, changes)
+    if selected_id is not None and "course" not in changes:
+        selected_candidate = next(
+            item for item in detail.get("candidates", []) if item.get("id") == selected_id
+        )
+        changes["course"] = selected_candidate.get("preview", [])
     if changes.get("status") == "confirmed":
         validation = changes.get("validation", detail.get("validation", {}))
         warning_ids = {warning.get("id") for warning in validation.get("warnings", [])}

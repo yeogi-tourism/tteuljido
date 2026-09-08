@@ -11,6 +11,7 @@ from app.proposals.candidate_rules import (
     CANDIDATE_TYPES,
     select_places_for_candidate,
 )
+from app.proposals import prompt_service
 from app.proposals.schema import (
     CandidateType,
     Conditions,
@@ -18,7 +19,6 @@ from app.proposals.schema import (
     GeneratedCandidateResult,
     GeneratedCandidateSet,
 )
-from app.proposals.service import get_evidence_package
 from app.rag.schema import EvidencePackage, EvidencePlace
 from app.shared.exceptions import (
     LlmGenerationFailed,
@@ -29,33 +29,15 @@ from app.shared.llm.factory import get_llm_client
 from app.shared.llm.preamble import SP_CORE
 
 MAX_OUTPUT_TOKENS = 2500
+PROMPT_NAME = "generate_candidate"
 
-TYPE_INSTRUCTIONS: dict[CandidateType, str] = {
-    "대표 관광지형": (
-        "지역의 중심 관광지를 우선으로 구성하라. "
-        "처음 방문하는 여행자가 지역의 대표성을 쉽게 느낄 수 있어야 한다."
-    ),
-    "체류시간 연장형": (
-        "관광지만 나열하지 말고 숙박, 음식, 문화시설, 체험 또는 레포츠를 "
-        "적절히 포함해 지역 체류시간이 늘어나도록 구성하라."
-    ),
-    "방문 분산형": (
-        "중심 관광지에 일정이 집중되지 않도록 분산 후보 장소를 우선 활용하라. "
-        "집중 위험도가 높은 장소는 최대 1곳만 사용하라."
-    ),
-}
-
-
-def _place_count_range(conditions: Conditions, available: int) -> tuple[int, int]:
-    """하루 2~3곳 규칙을 실제 근거 수 범위 안에서 계산한다."""
-
-    minimum = conditions.days * 2
-    maximum = conditions.days * 3
-    if available < minimum:
-        raise ValidationFailed(
-            f"{conditions.days}일 일정을 만들려면 최소 {minimum}곳의 근거 장소가 필요합니다.",
-            field="conditions",
-        )
+def _place_count_range(candidate_type: CandidateType, available: int) -> tuple[int, int]:
+    configured = {
+        "대표 관광지형": (7, 9),
+        "체류시간 연장형": (4, 6),
+        "방문 분산형": (4, 9),
+    }
+    minimum, maximum = configured[candidate_type]
     return minimum, min(maximum, available)
 
 def _serialize_place(place: EvidencePlace) -> dict:
@@ -105,14 +87,14 @@ def _build_user_prompt(
         quote=False,
     )
 
-    minimum_places, maximum_places = _place_count_range(conditions, len(places))
+    minimum_places, maximum_places = _place_count_range(candidate_type, len(places))
 
     return f"""
 다음 확정 조건과 관광 근거만 사용하여
 '{candidate_type}' 상품 후보 하나를 생성하라.
 
 후보 유형 규칙:
-{TYPE_INSTRUCTIONS[candidate_type]}
+{settings.candidate_type_hints[candidate_type]}
 
 반드시 지켜야 할 규칙:
 1. places에 존재하는 contentId만 사용한다.
@@ -141,6 +123,7 @@ def _validate_grounding(
     draft: GeneratedCandidateDraft,
     allowed_places: list[EvidencePlace],
     conditions: Conditions,
+    candidate_type: CandidateType,
 ) -> None:
     """Gemini가 근거에 없는 장소를 생성했는지 검사"""
     allowed_content_ids = {
@@ -180,9 +163,7 @@ def _validate_grounding(
             "필수 장소가 후보에서 누락됐습니다: " + ", ".join(missing_must_places)
         )
 
-    minimum_places, maximum_places = _place_count_range(
-        conditions, len(allowed_places)
-    )
+    minimum_places, maximum_places = _place_count_range(candidate_type, len(allowed_places))
     if not minimum_places <= len(draft.places) <= maximum_places:
         raise LlmGenerationFailed(
             f"장소는 {minimum_places}~{maximum_places}곳이어야 합니다."
@@ -197,6 +178,11 @@ def _validate_grounding(
         place.category == "음식점" for place in generated_places
     ):
         raise LlmGenerationFailed("음식 포함 조건인데 음식점이 없습니다.")
+
+    if conditions.flags.experience and not any(
+        place.category in {"문화시설", "레포츠"} for place in generated_places
+    ):
+        raise LlmGenerationFailed("체험 포함 조건인데 체험 가능한 장소가 없습니다.")
 
 def _validate_dispersion_rule(
     draft: GeneratedCandidateDraft,
@@ -233,6 +219,7 @@ def _generate_one_candidate(
     package: EvidencePackage,
     candidate_type: CandidateType,
     llm_client: LLMClient,
+    system_prompt: str | None = None,
 ) -> GeneratedCandidateResult:
     """후보 유형 하나를 Gemini로 생성하고 검증합니다."""
 
@@ -256,8 +243,8 @@ def _generate_one_candidate(
         result = llm_client.generate(
             system=(
                 SP_CORE
-                + "\n너는 지방 관광상품을 설계하는 전문 기획자다."
-                + "\n제공된 근거 밖의 장소나 사실을 절대 만들지 않는다."
+                + "\n"
+                + (system_prompt or "제공된 근거 밖의 장소나 사실을 절대 만들지 않는다.")
             ),
             user=user_prompt,
             schema=schema,
@@ -285,6 +272,7 @@ def _generate_one_candidate(
                 draft,
                 allowed_places,
                 conditions,
+                candidate_type,
             )
 
             if candidate_type == "방문 분산형":
@@ -317,24 +305,26 @@ def generate_candidate_set(
     conditions: Conditions,
     *,
     llm_client: LLMClient | None = None,
+    package: EvidencePackage | None = None,
 ) -> GeneratedCandidateSet:
     """실제 RAG와 Gemini를 이용해 서로 다른 후보 3안을 만듭니다."""
 
     # provider를 넘기지 않으므로 fixture가 아니라
     # 실제 build_evidence_package()가 호출됩니다.
-    package = get_evidence_package(
-        db,
-        conditions,
-    )
+    if package is None:
+        # 지역 서비스와 생성기를 서로 import하는 순환을 피하려고 경계 호출만 지연 import한다.
+        from app.proposals.service import get_evidence_package
 
-    minimum_places = conditions.days * 2
-    if len(package.places) < minimum_places:
+        package = get_evidence_package(db, conditions)
+
+    if len(package.places) < 7:
         raise ValidationFailed(
-            f"{conditions.days}일 상품을 만들려면 근거 장소가 최소 {minimum_places}곳 필요합니다.",
+            "대표 관광지형 상품을 만들려면 근거 장소가 최소 7곳 필요합니다.",
             field="conditions",
         )
 
     client = llm_client or get_llm_client()
+    template = prompt_service.get_active_prompt(db, PROMPT_NAME)
 
     candidates = [
         _generate_one_candidate(
@@ -342,6 +332,7 @@ def generate_candidate_set(
             package,
             candidate_type,
             client,
+            template.content,
         )
         for candidate_type in CANDIDATE_TYPES
     ]

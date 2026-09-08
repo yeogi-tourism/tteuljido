@@ -2,6 +2,7 @@
 from app.proposals.schema import CandidateType, Conditions
 from app.rag.schema import EvidencePackage, EvidencePlace
 from app.shared.exceptions import ValidationFailed
+from math import asin, cos, radians, sin, sqrt
 
 CANDIDATE_TYPES: tuple[CandidateType, ...] = (
     "대표 관광지형",
@@ -13,6 +14,15 @@ CANDIDATE_TYPES: tuple[CandidateType, ...] = (
 def _is_must_place(place: EvidencePlace, conditions: Conditions) -> bool:
     return place.name in conditions.mustPlaces or place.contentId in conditions.mustPlaces
 
+
+def _distance_km(left: EvidencePlace, right: EvidencePlace) -> float:
+    lat1, lon1, lat2, lon2 = map(
+        radians, (left.lat, left.lng, right.lat, right.lng)
+    )
+    dlat, dlon = lat2 - lat1, lon2 - lon1
+    value = sin(dlat / 2) ** 2 + cos(lat1) * cos(lat2) * sin(dlon / 2) ** 2
+    return 6371.0088 * 2 * asin(sqrt(value))
+
 def _matches_required_conditions(
         place: EvidencePlace,
         conditions: Conditions,
@@ -23,6 +33,9 @@ def _matches_required_conditions(
         return False
 
     if conditions.flags.barrierFree and "무장애" not in place.themes:
+        return False
+
+    if conditions.themes and not set(conditions.themes).intersection(place.themes):
         return False
 
     if (
@@ -118,6 +131,8 @@ def select_places_for_candidate(
             key=_dispersion_sort_key,
             reverse=True,
         )
+        anchor = ordered[0]
+        ordered = [place for place in ordered if _distance_km(anchor, place) <= 15]
 
     must_places = [place for place in ordered if _is_must_place(place, conditions)]
     missing_must_places = [
@@ -134,5 +149,16 @@ def select_places_for_candidate(
     # 상위 15개를 자르기 전에 필수 장소를 앞으로 이동시켜 LLM 입력에서 빠지지 않게 한다.
     ordered = must_places + [place for place in ordered if place not in must_places]
 
-    # Gemini에 전체 DB 장소를 넘기지 않고 상위 근거만 전달
-    return ordered[:15]
+    limits = {
+        "대표 관광지형": (7, 9),
+        "체류시간 연장형": (4, 6),
+        "방문 분산형": (4, 9),
+    }
+    minimum, maximum = limits[candidate_type]
+    if len(ordered) < minimum:
+        raise ValidationFailed(
+            f"{candidate_type} 후보를 만들려면 근거 장소가 최소 {minimum}곳 필요합니다.",
+            field="conditions",
+        )
+
+    return ordered[:maximum]

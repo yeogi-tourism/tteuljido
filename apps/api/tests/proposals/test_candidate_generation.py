@@ -5,7 +5,8 @@ from app.proposals.candidate_generation import (
     _validate_grounding,
 )
 from app.proposals.candidate_rules import select_places_for_candidate
-from app.proposals.schema import GeneratedCandidateDraft
+from app.proposals.candidate_planning import TRAVEL_NOTE, plan_candidate
+from app.proposals.schema import GeneratedCandidateDraft, GeneratedCandidateResult
 from app.rag.schema import EvidencePackage
 from app.shared.exceptions import LlmGenerationFailed, ValidationFailed
 from app.shared.llm.base import LLMResult
@@ -31,6 +32,9 @@ def _package_with_six_places() -> EvidencePackage:
                 ("곡성 식당", "음식점"),
                 ("곡성 문화관", "문화시설"),
                 ("곡성 레포츠", "레포츠"),
+                ("곡성 정원", "관광지"),
+                ("곡성 박물관", "문화시설"),
+                ("곡성 산책길", "관광지"),
             ]
         )
     ]
@@ -91,7 +95,7 @@ def test_grounding_rejects_place_outside_evidence():
 
     with pytest.raises(LlmGenerationFailed, match="근거 패키지에 없는"):
         _validate_grounding(
-            draft, _package_with_six_places().places, conditions_fixture()
+            draft, _package_with_six_places().places, conditions_fixture(), "체류시간 연장형"
         )
 
 
@@ -102,13 +106,13 @@ def test_required_food_must_be_in_generated_places():
         title="음식 없는 후보",
         concept="필수 음식 조건 누락",
         places=[
-            {"contentId": place.contentId, "reason": "근거 장소"}
-            for place in package.places[:2]
+            {"contentId": value, "reason": "근거 장소"}
+            for value in ["2733967", "2612345", "3000", "3002"]
         ],
     )
 
     with pytest.raises(LlmGenerationFailed, match="음식점이 없습니다"):
-        _validate_grounding(draft, package.places, conditions)
+        _validate_grounding(draft, package.places, conditions, "체류시간 연장형")
 
 
 def test_candidate_generation_accepts_grounded_required_places():
@@ -118,15 +122,39 @@ def test_candidate_generation_accepts_grounded_required_places():
         "title": "곡성 대표 여행",
         "concept": "대표 장소와 음식을 연결한 여행",
         "places": [
-            {"contentId": "2733967", "reason": "필수 대표 장소"},
-            {"contentId": "3001", "reason": "지역 음식"},
+            {"contentId": value, "reason": "근거 장소"}
+            for value in ["2733967", "3000", "3001", "3002"]
         ],
         "checkPoints": ["운영시간 확인"],
     }
 
     result = _generate_one_candidate(
-        conditions, package, "대표 관광지형", FixedClient(parsed)
+        conditions, package, "체류시간 연장형", FixedClient(parsed)
     )
 
-    assert result.type == "대표 관광지형"
-    assert [place.contentId for place in result.places] == ["2733967", "3001"]
+    assert result.type == "체류시간 연장형"
+    assert len(result.places) == 4
+
+
+def test_planning_builds_slots_evidence_and_metrics():
+    package = _package_with_six_places()
+    conditions = conditions_fixture()
+    draft = GeneratedCandidateResult(
+        type="체류시간 연장형",
+        title="곡성 체류 여행",
+        concept="관광과 음식을 연결한다.",
+        places=[
+            {"contentId": value, "reason": "검증된 근거"}
+            for value in ["2733967", "3001", "3002", "3003"]
+        ],
+        checkPoints=["운영시간 확인"],
+    )
+
+    candidate = plan_candidate(draft, package, conditions)
+
+    assert candidate.placeCount == 4
+    assert all(sum(item.slot == slot for item in candidate.preview) <= 2 for slot in ("오전", "오후"))
+    assert all(item.slot != "오전" for item in candidate.preview if item.category == "음식점")
+    assert all(TRAVEL_NOTE in item.unverified for item in candidate.preview)
+    assert all(item.evidence.evidenceId in item.evidenceIds for item in candidate.preview)
+    assert 0 <= candidate.dataCoverage <= 100
