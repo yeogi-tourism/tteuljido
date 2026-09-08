@@ -28,7 +28,7 @@
 | 영역 | 상태 |
 |---|---|
 | 프론트 (`apps/web`) | **이슈 #15 파싱과 #16 목록·상세·저장·이력·복원은 실제 API에 연결됐다.** 후보 생성만 #17 전까지 mock을 유지한다 |
-| 백엔드 (`apps/api`) | **이슈 #16 완료:** `PROPOSAL`·`PROPOSAL_VERSION`, 회사 격리 목록/상세/PATCH, append-only 이력·복원 API가 있다. `documents/`와 #17 후보 생성은 아직 미구현이다 |
+| 백엔드 (`apps/api`) | **이슈 #16 완료:** `PROPOSAL`·`PROPOSAL_CANDIDATE`·`COURSE_ITEM`·`EVIDENCE`·`PROPOSAL_VERSION`, 회사 격리 목록/상세/PATCH, append-only 이력·복원 API가 있다. `documents/`와 #17 후보 생성은 아직 미구현이다 |
 | **LLM** ✅ | **Google Gemini 확정·구현 완료 (2026-08-18).** `shared/llm/`의 `base.py`(계약)·`factory.py`·`mock_provider.py`·`gemini_provider.py`·`preamble.py`(SP-CORE)가 전부 있고 실키 스모크 테스트를 통과했다. **`LLM_PROVIDER=mock`이 기본값이라 키 없이 바로 개발 가능** — Q1의 앞 두 항목은 이미 끝난 것이다 |
 | **인증** ✅ | 팀원1의 `app/auth/` 완료. 라우터에 `CurrentUser` 의존성만 붙이면 된다 (`app/auth/deps.py`) |
 | **근거 패키지** ✅ | `app/rag/evidence.py`(261행)·`app/rag/schema.py`(153행) 구현됨. **2장의 최우선 대기 항목이던 "`evidence.py` 시그니처"가 해소됐다** |

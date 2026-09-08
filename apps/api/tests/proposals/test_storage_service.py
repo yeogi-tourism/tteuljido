@@ -128,6 +128,8 @@ class StorageSession:
         sql = str(statement)
         if "FROM proposal_version" in sql:
             return _Rows(self.versions)
+        if "FROM proposal_candidate" in sql:
+            return _Rows([])
         raise AssertionError(f"예상하지 못한 scalars 쿼리: {sql}")
 
     def add(self, value):

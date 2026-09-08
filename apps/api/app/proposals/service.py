@@ -14,7 +14,7 @@ import re
 from typing import NoReturn
 
 from pydantic import ValidationError
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import settings
@@ -30,7 +30,14 @@ from app.proposals.schema import (
     ProposalListItem,
     ProposalUpdateRequest,
 )
-from app.proposals.models import Proposal, ProposalVersion
+from app.places.models import Place
+from app.proposals.models import (
+    Proposal,
+    ProposalCandidate,
+    ProposalCourseItem,
+    ProposalEvidence,
+    ProposalVersion,
+)
 from app.shared.exceptions import NotFound
 from app.regions.models import Region, RegionAlias
 from app.regions.service import resolve_by_name, sigungu_stem
@@ -501,11 +508,147 @@ def _build_diff(before: dict, after: dict, fields: set[str]) -> dict:
     return {"added": added, "removed": removed, "changed": changed}
 
 
+def _sync_normalized_storage(db: Session, row: Proposal, detail: ProposalDetail) -> None:
+    """JSON 응답 정본과 후보·일정·근거 무결성 테이블을 한 트랜잭션에서 맞춘다."""
+    existing = {
+        item.candidate_key: item
+        for item in db.scalars(
+            select(ProposalCandidate).where(ProposalCandidate.proposal_id == row.id)
+        ).all()
+    }
+    active_keys: set[str] = set()
+    for candidate in detail.candidates:
+        active_keys.add(candidate.id)
+        payload = candidate.model_dump(mode="json")
+        candidate_row = existing.get(candidate.id)
+        if candidate_row is None:
+            candidate_row = ProposalCandidate(
+                proposal_id=row.id,
+                candidate_key=candidate.id,
+            )
+            db.add(candidate_row)
+            existing[candidate.id] = candidate_row
+        candidate_row.type = candidate.type
+        candidate_row.title = candidate.label
+        candidate_row.concept = candidate.concept
+        candidate_row.evidence_completeness = candidate.dataCoverage
+        candidate_row.dispersion_level = candidate.dispersion
+        candidate_row.dispersion_score = candidate.dispersionScore
+        candidate_row.has_accommodation = candidate.staysIncluded
+        candidate_row.payload = payload
+
+    stale_ids = [item.id for key, item in existing.items() if key not in active_keys]
+    if stale_ids:
+        db.execute(
+            delete(ProposalEvidence).where(
+                ProposalEvidence.owner_type == "proposal_candidate",
+                ProposalEvidence.owner_id.in_(stale_ids),
+            )
+        )
+        db.execute(delete(ProposalCandidate).where(ProposalCandidate.id.in_(stale_ids)))
+    db.flush()
+
+    # 후보 미리보기에 표시한 대표 근거도 후보 소유 근거로 추적한다.
+    for candidate in detail.candidates:
+        candidate_row = existing[candidate.id]
+        db.execute(
+            delete(ProposalEvidence).where(
+                ProposalEvidence.owner_type == "proposal_candidate",
+                ProposalEvidence.owner_id == candidate_row.id,
+            )
+        )
+        seen: set[str] = set()
+        for preview in candidate.preview:
+            evidence = preview.evidence
+            if evidence.evidenceId in seen:
+                continue
+            seen.add(evidence.evidenceId)
+            db.add(
+                ProposalEvidence(
+                    owner_type="proposal_candidate",
+                    owner_id=candidate_row.id,
+                    evidence_key=evidence.evidenceId,
+                    source_api=evidence.sourceApi,
+                    fetched_at=evidence.fetchedAt,
+                    note=evidence.note,
+                    payload=evidence.model_dump(mode="json"),
+                )
+            )
+
+    selected_key = detail.selectedCandidateId
+    if selected_key is None:
+        row.selected_candidate_id = None
+        return
+    selected = existing.get(selected_key)
+    if selected is None:
+        # 이 상태는 후보 ID 검증에서 차단돼야 하지만 DB 무결성 직전에도 방어한다.
+        raise ValidationFailed("존재하지 않는 후보입니다.", field="selectedCandidateId")
+    row.selected_candidate_id = selected.id
+
+    old_item_ids = db.scalars(
+        select(ProposalCourseItem.id).where(ProposalCourseItem.candidate_id == selected.id)
+    ).all()
+    if old_item_ids:
+        db.execute(
+            delete(ProposalEvidence).where(
+                ProposalEvidence.owner_type == "course_item",
+                ProposalEvidence.owner_id.in_(old_item_ids),
+            )
+        )
+    db.execute(delete(ProposalCourseItem).where(ProposalCourseItem.candidate_id == selected.id))
+
+    content_ids = {item.contentId for item in detail.course}
+    places = {
+        place.content_id: place
+        for place in db.scalars(select(Place).where(Place.content_id.in_(content_ids))).all()
+    } if content_ids else {}
+    missing = sorted(content_ids - set(places))
+    if missing:
+        raise ValidationFailed(
+            "등록되지 않은 장소가 일정에 포함되어 있습니다.",
+            field="course",
+            details={"unknownContentIds": missing},
+        )
+
+    order_by_slot: dict[tuple[int, str], int] = {}
+    course_rows: list[tuple[ProposalCourseItem, object]] = []
+    for item in detail.course:
+        key = (item.day, item.slot)
+        order_by_slot[key] = order_by_slot.get(key, 0) + 1
+        course_row = ProposalCourseItem(
+            candidate_id=selected.id,
+            place_id=places[item.contentId].id,
+            item_key=item.id,
+            day=item.day,
+            slot=item.slot,
+            order_in_slot=order_by_slot[key],
+            is_pinned=item.placeName in detail.conditions.mustPlaces,
+            operation_note=", ".join(item.unverified) or item.evidence.note,
+            payload=item.model_dump(mode="json"),
+        )
+        db.add(course_row)
+        course_rows.append((course_row, item.evidence))
+    db.flush()
+    for course_row, evidence in course_rows:
+        db.add(
+            ProposalEvidence(
+                owner_type="course_item",
+                owner_id=course_row.id,
+                evidence_key=evidence.evidenceId,
+                source_api=evidence.sourceApi,
+                fetched_at=evidence.fetchedAt,
+                note=evidence.note,
+                payload=evidence.model_dump(mode="json"),
+            )
+        )
+
+
 def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: ProposalUpdateRequest):
     row = _owned_proposal(db, proposal_id, org_id, for_update=True)
     before = _snapshot(row)
     detail = dict(row.detail)
     changes = payload.model_dump(
+        mode="json",
         exclude_none=True,
         exclude={"summary", "acknowledgedWarningIds", "saveMode"},
     )
@@ -531,6 +674,8 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
     row.updated_at = func.now()
     db.flush()
     after = _snapshot(row)
+    if {"selectedCandidateId", "course"} & set(changes):
+        _sync_normalized_storage(db, row, ProposalDetail.model_validate(after))
     changed = [key for key in changes if before.get(key) != after.get(key)]
     if not changed:
         if payload.saveMode == "manual":
@@ -590,6 +735,7 @@ def restore_version(db: Session, proposal_id: str, version_no: int, org_id, user
     row.detail = snapshot.model_dump(mode="json", exclude={"id", "docNo", "title", "status"})
     row.updated_at = func.now()
     db.flush()
+    _sync_normalized_storage(db, row, snapshot)
     after = _snapshot(row)
     diff = _build_diff(before, after, set(before) | set(after))
     diff["restoredFrom"] = version_no
