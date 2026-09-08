@@ -236,6 +236,97 @@ class ParsedConditions(StrictModel):
     extraConditions: list[str]
     unresolvedFields: list[str]
 
+# 상품 후보 생성 과정에서 llm이 반환하는 장소
+class GeneratedPlace(StrictModel):
+    contentId: str = Field(
+        min_length=1,
+        description="RAG 근거 패키지에 포함된 한국관광공사 콘텐츠 ID",
+    )
+    reason: str = Field(
+        min_length=1,
+        max_length=300,
+        description="이 후보에 장소를 포함한 이유",
+    )
+
+# LLM이 후보 유형 하나를 생성했을 때 반환하는 구조
+class GeneratedCandidateDraft(StrictModel):
+    title: str = Field(
+        min_length=1,
+        max_length=100,
+        description="상품 후보 제목",
+    )
+    concept: str = Field(
+        min_length=1,
+        max_length=1000,
+        description="상품 후보의 핵심 콘셉트",
+    )
+    places: list[GeneratedPlace] = Field(
+        min_length=1,
+        max_length=30,
+        description="후보에 포함할 장소",
+    )
+    checkPoints: list[str] = Field(
+        default_factory=list, #값이 안 들어오면 자동으로 빈 List []를 만들어라
+        description="운영시간, 예약, 요금 등 확인이 필요한 항목",
+    )
+
+    @field_validator("places")
+    @classmethod
+    def validate_duplicate_places(
+        cls,
+        value: list[GeneratedPlace],
+    ) -> list[GeneratedPlace]:
+        content_ids = [
+            place.contentId
+            for place in value
+        ]
+
+        if len(content_ids) != len(set(content_ids)):
+            raise ValueError(
+                "하나의 후보 안에서 같은 장소를 중복할 수 없습니다."
+            )
+
+        return value
+
+# 유형 정보까지 붙인 서버 내부 후보 구조
+class GeneratedCandidateResult(StrictModel):
+    type: CandidateType
+    title: str
+    concept: str
+    places: list[GeneratedPlace]
+    checkPoints: list[str] = Field(default_factory=list)
+
+# 세 유형이 모두 생성됐는지 검증하는 구조
+class GeneratedCandidateSet(StrictModel):
+    candidates: list[GeneratedCandidateResult] = Field(
+        min_length=3,
+        max_length=3,
+    )
+
+    @field_validator("candidates")
+    @classmethod
+    def validate_candidate_types(
+        cls,
+        value: list[GeneratedCandidateResult],
+    ) -> list[GeneratedCandidateResult]:
+        expected_types = {
+            "대표 관광지형",
+            "체류시간 연장형",
+            "방문 분산형",
+        }
+
+        actual_types = {
+            candidate.type
+            for candidate in value
+        }
+
+        if actual_types != expected_types:
+            raise ValueError(
+                "대표 관광지형, 체류시간 연장형, 방문 분산형이 "
+                "각각 하나씩 필요합니다."
+            )
+
+        return value
 
 # 5. 상품 생성 요청
 class ProposalCreateRequest(StrictModel):
