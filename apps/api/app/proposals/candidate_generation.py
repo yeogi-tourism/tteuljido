@@ -31,14 +31,24 @@ from app.shared.llm.preamble import SP_CORE
 MAX_OUTPUT_TOKENS = 2500
 PROMPT_NAME = "generate_candidate"
 
-def _place_count_range(candidate_type: CandidateType, available: int) -> tuple[int, int]:
+def _place_count_range(
+    candidate_type: CandidateType,
+    conditions: Conditions,
+    available: int,
+) -> tuple[int, int]:
     configured = {
         "대표 관광지형": (7, 9),
         "체류시간 연장형": (4, 6),
         "방문 분산형": (4, 9),
     }
-    minimum, maximum = configured[candidate_type]
-    return minimum, min(maximum, available)
+    configured_minimum, configured_maximum = configured[candidate_type]
+    slots_per_day = 2 if conditions.nights == 0 else 3
+    schedule_capacity = conditions.days * slots_per_day * 2
+    maximum = min(configured_maximum, available, schedule_capacity)
+    # 당일 일정은 슬롯당 최대 2곳이라 대표형의 기본 7곳을 담을 수 없다.
+    # 이 경우 슬롯 규칙을 깨지 않고 가능한 최대 장소 수로 축소한다.
+    minimum = min(configured_minimum, maximum)
+    return minimum, maximum
 
 def _serialize_place(place: EvidencePlace) -> dict:
     """Gemini에 제공할 장소 데이터를 필요한 정보만 남겨 직렬화"""
@@ -87,7 +97,9 @@ def _build_user_prompt(
         quote=False,
     )
 
-    minimum_places, maximum_places = _place_count_range(candidate_type, len(places))
+    minimum_places, maximum_places = _place_count_range(
+        candidate_type, conditions, len(places)
+    )
 
     return f"""
 다음 확정 조건과 관광 근거만 사용하여
@@ -163,7 +175,9 @@ def _validate_grounding(
             "필수 장소가 후보에서 누락됐습니다: " + ", ".join(missing_must_places)
         )
 
-    minimum_places, maximum_places = _place_count_range(candidate_type, len(allowed_places))
+    minimum_places, maximum_places = _place_count_range(
+        candidate_type, conditions, len(allowed_places)
+    )
     if not minimum_places <= len(draft.places) <= maximum_places:
         raise LlmGenerationFailed(
             f"장소는 {minimum_places}~{maximum_places}곳이어야 합니다."

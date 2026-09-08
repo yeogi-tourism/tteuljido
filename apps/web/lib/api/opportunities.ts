@@ -55,11 +55,18 @@ function delay(ms: number) {
  */
 export async function opportunityToProposal(
   id: string,
-): Promise<{ conditions: Conditions; evidenceCount: number; regionName: string; theme: string }> {
+): Promise<{
+  sourceCardId: string;
+  conditions: Conditions;
+  evidenceCount: number;
+  regionName: string;
+  theme: string;
+}> {
   if (USE_MOCK) {
     await delay(500);
     const card = mockOpportunities.cards.find((c) => c.id === id);
     return {
+      sourceCardId: id,
       conditions: {
         ...DEFAULT_CONDITIONS,
         regionLabel: card?.regionName ?? DEFAULT_CONDITIONS.regionLabel,
@@ -70,5 +77,20 @@ export async function opportunityToProposal(
       theme: card?.theme ?? "",
     };
   }
-  return fetchJson(`/api/opportunities/${id}/to-proposal`, { method: "POST" });
+  const result = await fetchJson<{
+    sourceCardId: string;
+    conditions: Conditions;
+    sourceCard: {
+      regionName: string;
+      theme: string | null;
+      evidencePlaceCount: number;
+    };
+  }>(`/api/opportunities/${id}/to-proposal`, { method: "POST" });
+  return {
+    sourceCardId: result.sourceCardId,
+    conditions: result.conditions,
+    evidenceCount: result.sourceCard.evidencePlaceCount,
+    regionName: result.sourceCard.regionName,
+    theme: result.sourceCard.theme ?? "방문 분산",
+  };
 }

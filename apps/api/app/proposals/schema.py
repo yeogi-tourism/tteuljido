@@ -252,12 +252,12 @@ class GeneratedPlace(StrictModel):
 class GeneratedCandidateDraft(StrictModel):
     title: str = Field(
         min_length=1,
-        max_length=100,
+        max_length=40,
         description="상품 후보 제목",
     )
     concept: str = Field(
         min_length=1,
-        max_length=1000,
+        max_length=300,
         description="상품 후보의 핵심 콘셉트",
     )
     places: list[GeneratedPlace] = Field(

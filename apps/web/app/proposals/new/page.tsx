@@ -82,7 +82,10 @@ function NewProposal() {
     setCreating(true);
     setError(null);
     try {
-      const { id } = await createProposal(conditions);
+      const { id } = await createProposal(
+        conditions,
+        card.status === "ready" ? card.data?.sourceCardId : undefined,
+      );
       router.push(`/proposals/${id}`);
     } catch (e) {
       setError(
@@ -200,12 +203,11 @@ function GeneratingScreen() {
       <h1 className="text-lg font-semibold text-fg">
         관광정보를 검색하고 상품 3안을 만들고 있어요
       </h1>
-      <ul className="flex flex-col gap-2 text-sm text-fg-muted" aria-live="polite">
-        <li>▸ 관광지 검색 완료 (12곳)</li>
-        <li>▸ 일정 구성 중…</li>
-      </ul>
+      <p className="text-sm text-fg-muted" aria-live="polite">
+        관광지 근거를 확인하고 후보별 일정을 구성하고 있습니다.
+      </p>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-unverified-bg">
-        <div className="h-full w-1/3 animate-pulse rounded-full bg-primary" />
+        <div className="h-full w-1/2 animate-pulse rounded-full bg-primary" />
       </div>
       <p className="text-xs text-fg-subtle">약 10초</p>
     </div>

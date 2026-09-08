@@ -42,11 +42,12 @@ export async function parseRequest(text: string): Promise<ParseResponse> {
 /** 생성은 3~10초 걸린다 → 호출부에서 진행 표시 필수 (TTJ066) */
 export async function createProposal(
   conditions: Conditions,
+  sourceCardId?: string,
 ): Promise<{ id: string }> {
   return fetchJson<{ id: string }>("/api/proposals", {
     method: "POST",
     credentials: "include",
-    body: JSON.stringify({ conditions }),
+    body: JSON.stringify({ conditions, sourceCardId }),
   });
 }
 

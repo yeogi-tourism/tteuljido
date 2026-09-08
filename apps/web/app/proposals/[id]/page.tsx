@@ -108,7 +108,9 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
           candidates={proposal.candidates}
           selectedId={selectedId}
           onSelect={(candId) => {
+            const selected = proposal.candidates.find((candidate) => candidate.id === candId);
             setSelectedId(candId);
+            if (selected) setCourse(selected.preview);
             enqueueSave({
               selectedCandidateId: candId,
               status: "selected",

@@ -79,7 +79,7 @@
 
 - [ ] **이슈 #15:** `POST /api/proposals/parse` 구현 즉시 `parseRequest()` 실제 연결 + Gemini 수동 검증
 - [x] **이슈 #16:** 목록·상세·자동/수동저장·실제값 diff·상태 전이·이력·복원 API를 실제 PostgreSQL에 연결하고 실제 DB 종단 테스트 추가
-- [ ] **이슈 #17:** `POST /api/proposals` 실제 연결. 이때까지는 RAG 근거만 fixture 허용
+- [x] **이슈 #17:** `POST /api/proposals` 실제 연결. 실제 TourAPI·RAG·Gemini와 후보 비교 화면 연결 완료
 - [ ] **이슈 #18:** 실제 RAG·기회카드 연결 후 운영 경로의 fixture 제거
 - [ ] `apps/web/lib/api/*.ts` 의 `USE_MOCK` 분기 제거
 - [ ] `apps/web/lib/mocks/` 폴더 통째로 삭제
