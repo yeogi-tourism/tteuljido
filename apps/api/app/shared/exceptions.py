@@ -22,12 +22,14 @@ class AppError(Exception):
         message: str,
         *,
         field: str | None = None,
+        details: dict | None = None,
         status_code: int | None = None,
         code: str | None = None,
     ) -> None:
         super().__init__(message)
         self.message = message
         self.field = field
+        self.details = details or {}
         if status_code is not None:
             self.status_code = status_code
         if code is not None:
@@ -91,10 +93,17 @@ class LlmGenerationFailed(AppError):
     code = "LLM_GENERATION_FAILED"
 
 
-def _body(code: str, message: str, field: str | None = None) -> dict:
-    error: dict[str, str] = {"code": code, "message": message}
+def _body(
+    code: str,
+    message: str,
+    field: str | None = None,
+    details: dict | None = None,
+) -> dict:
+    error: dict = {"code": code, "message": message}
     if field:
         error["field"] = field
+    if details:
+        error.update(details)
     return {"error": error}
 
 
@@ -103,7 +112,7 @@ def register_error_handlers(app: FastAPI) -> None:
     async def _app_error(_: Request, exc: AppError) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code,
-            content=_body(exc.code, exc.message, exc.field),
+            content=_body(exc.code, exc.message, exc.field, exc.details),
         )
 
     @app.exception_handler(RequestValidationError)

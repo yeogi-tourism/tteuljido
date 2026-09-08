@@ -1,12 +1,8 @@
 import { fetchJson, USE_MOCK } from "../fetchJson";
-import { mockProposals } from "../mocks/proposals";
-import { buildTitle, mockProposal } from "../mocks/proposalDetail";
+import { buildTitle } from "../mocks/proposalDetail";
 import {
   addCreated,
-  createdAsListItems,
-  isConfirmed,
   resetStore,
-  setStatus,
 } from "../mocks/store";
 import type { ProposalListResponse, ProposalStatus } from "@/types/proposals";
 import type {
@@ -22,21 +18,6 @@ export async function listProposals(opts: {
   limit?: number;
   offset?: number;
 } = {}): Promise<ProposalListResponse> {
-  if (USE_MOCK) {
-    await new Promise((r) => setTimeout(r, 600));
-
-    // 새로 만든 기획이 위에 오고, 확정한 기본 목데이터는 상태를 갱신해 보여준다
-    const base = mockProposals.items.map((p) =>
-      isConfirmed(p.id) ? { ...p, status: "confirmed" as const } : p,
-    );
-    const all = [...createdAsListItems(), ...base];
-    const items = opts.status
-      ? all.filter((p) => p.status === opts.status)
-      : all;
-
-    return { items: items.slice(0, opts.limit ?? 20), total: items.length };
-  }
-
   const params = new URLSearchParams();
   if (opts.status) params.set("status", opts.status);
   params.set("limit", String(opts.limit ?? 20));
@@ -78,11 +59,42 @@ export async function createProposal(
 }
 
 export async function getProposal(id: string): Promise<ProposalDetail> {
-  if (USE_MOCK) {
-    await new Promise((r) => setTimeout(r, 500));
-    return mockProposal(id);
-  }
   return fetchJson<ProposalDetail>(`/api/proposals/${id}`);
+}
+
+export interface ProposalHistoryItem {
+  id: string;
+  versionNo: number;
+  changedAt: string;
+  changedBy: string;
+  summary: string;
+  restoredFrom: number | null;
+}
+
+export async function updateProposal(
+  id: string,
+  patch: Partial<Pick<ProposalDetail, "selectedCandidateId" | "course" | "validation" | "status">> & {
+    summary?: string;
+    saveMode?: "autosave" | "edit" | "manual";
+  },
+): Promise<ProposalDetail> {
+  const result = await fetchJson<{ proposal: ProposalDetail }>(`/api/proposals/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
+  return result.proposal;
+}
+
+export async function getProposalHistory(id: string): Promise<ProposalHistoryItem[]> {
+  const result = await fetchJson<{ items: ProposalHistoryItem[] }>(`/api/proposals/${id}/history`);
+  return result.items;
+}
+
+export async function restoreProposalVersion(id: string, versionNo: number): Promise<ProposalDetail> {
+  const result = await fetchJson<{ proposal: ProposalDetail }>(
+    `/api/proposals/${id}/history/${versionNo}/restore`, { method: "POST" },
+  );
+  return result.proposal;
 }
 
 /**
@@ -94,15 +106,15 @@ export async function getProposal(id: string): Promise<ProposalDetail> {
  * 호출부는 반드시 await 하고 실패를 화면에 드러내야 한다 — 던지고 바로 이동하면
  * 확정되지 않은 기획을 확정된 것처럼 보여주게 된다.
  */
-export async function confirmProposal(id: string): Promise<void> {
-  if (USE_MOCK) {
-    await new Promise((r) => setTimeout(r, 400));
-    setStatus(id, "confirmed");
-    return;
-  }
+export async function confirmProposal(id: string, acknowledgedWarningIds: string[] = []): Promise<void> {
   await fetchJson<unknown>(`/api/proposals/${id}`, {
     method: "PATCH",
-    body: JSON.stringify({ status: "confirmed" }),
+    body: JSON.stringify({
+      status: "confirmed",
+      acknowledgedWarningIds,
+      saveMode: "edit",
+      summary: "상품 확정",
+    }),
   });
 }
 

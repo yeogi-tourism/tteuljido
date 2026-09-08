@@ -467,3 +467,72 @@ class CandidateSet(StrictModel):
             )
 
         return value
+
+
+ProposalStatus = Literal["draft", "selected", "editing", "confirmed"]
+ProposalSaveMode = Literal["autosave", "edit", "manual"]
+
+
+class ProposalDetail(StrictModel):
+    id: str
+    docNo: str
+    title: str
+    status: ProposalStatus
+    conditions: Conditions
+    candidates: list[Candidate] = Field(default_factory=list)
+    selectedCandidateId: str | None = None
+    course: list[CourseItem] = Field(default_factory=list)
+    validation: "ProposalValidation" = Field(default_factory=lambda: ProposalValidation())
+
+
+class ProposalValidation(StrictModel):
+    themeOk: bool = True
+    warnings: list[dict] = Field(default_factory=list)
+
+
+class ProposalListItem(StrictModel):
+    id: str
+    docNo: str
+    regionName: str
+    theme: list[str]
+    status: ProposalStatus
+    owner: str
+    createdAt: datetime
+    updatedAt: datetime
+
+
+class ProposalListResponse(StrictModel):
+    items: list[ProposalListItem]
+    total: int
+
+
+class ProposalUpdateRequest(StrictModel):
+    selectedCandidateId: str | None = None
+    status: ProposalStatus | None = None
+    course: list[CourseItem] | None = None
+    validation: ProposalValidation | None = None
+    acknowledgedWarningIds: list[str] = Field(default_factory=list)
+    saveMode: ProposalSaveMode = "edit"
+    summary: str | None = Field(default=None, max_length=500)
+
+
+class ProposalUpdateResponse(StrictModel):
+    proposal: ProposalDetail
+    diff: dict
+
+
+class ProposalHistoryItem(StrictModel):
+    id: str
+    versionNo: int
+    changedAt: datetime
+    changedBy: str
+    summary: str
+    restoredFrom: int | None
+
+
+class ProposalHistoryResponse(StrictModel):
+    items: list[ProposalHistoryItem]
+
+
+class ProposalRestoreResponse(StrictModel):
+    proposal: ProposalDetail

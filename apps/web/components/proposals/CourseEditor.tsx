@@ -13,7 +13,7 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import type { Place } from "@/lib/api/places";
 import { computeCoverage } from "@/lib/evidenceCoverage";
-import { confirmProposal } from "@/lib/api/proposals";
+import { confirmProposal, getProposalHistory, restoreProposalVersion } from "@/lib/api/proposals";
 import { ApiError, API_ERROR_MESSAGE } from "@/lib/fetchJson";
 import { Button } from "@/components/ui/Button";
 import { EvidenceBadge, UnverifiedTag } from "@/components/ui/EvidenceBadge";
@@ -39,6 +39,7 @@ export function CourseEditor({
   validation,
   onOpenEvidence,
   onSaved,
+  onManualSave,
 }: {
   proposalId: string;
   course: CourseItem[];
@@ -46,6 +47,7 @@ export function CourseEditor({
   validation: { themeOk: boolean; warnings: ValidationWarning[] };
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
   onSaved: () => void;
+  onManualSave: () => Promise<void>;
 }) {
   const router = useRouter();
   const [ack, setAck] = useState<string[]>([]);
@@ -60,11 +62,10 @@ export function CourseEditor({
   >(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
   /** 서버가 확정을 거부한 이유. 버튼 옆에 그대로 띄운다 */
   const [confirmError, setConfirmError] = useState<string | null>(null);
-  const [history, setHistory] = useState<HistoryEntry[]>([
-    { id: "v1", at: nowLabel(), summary: "후보 선택 직후 초기 일정" },
-  ]);
+  const [history, setHistory] = useState<(HistoryEntry & { versionNo: number })[]>([]);
 
   const coverage = computeCoverage(course);
 
@@ -82,8 +83,6 @@ export function CourseEditor({
   function apply(next: CourseItem[], summary: string, touched: string[] = []) {
     onCourseChange(next, summary);
     setChanged(touched);
-    setHistory((prev) => [{ id: `v${prev.length + 1}`, at: nowLabel(), summary }, ...prev]);
-    onSaved();
   }
 
   function move(item: CourseItem, dir: -1 | 1) {
@@ -215,10 +214,35 @@ export function CourseEditor({
           </span>
         )}
         <Button
+          variant="secondary"
+          size="sm"
+          disabled={saving}
+          onClick={async () => {
+            setSaving(true);
+            try {
+              await onManualSave();
+            } finally {
+              setSaving(false);
+            }
+          }}
+        >
+          {saving ? "저장 중…" : "저장"}
+        </Button>
+        <Button
           variant="ghost"
           size="sm"
           className="ml-auto"
-          onClick={() => setHistoryOpen(true)}
+          onClick={() => {
+            void getProposalHistory(proposalId).then((items) => {
+              setHistory(items.map((item) => ({
+                id: item.id,
+                versionNo: item.versionNo,
+                at: new Date(item.changedAt).toLocaleString("ko-KR"),
+                summary: `${item.summary} · ${item.changedBy}`,
+              })));
+              setHistoryOpen(true);
+            });
+          }}
         >
           이력
         </Button>
@@ -233,7 +257,7 @@ export function CourseEditor({
             setConfirming(true);
             setConfirmError(null);
             try {
-              await confirmProposal(proposalId);
+              await confirmProposal(proposalId, ack);
               router.push(`/promo/${proposalId}?confirmed=1`);
             } catch (e) {
               setConfirmError(
@@ -439,24 +463,14 @@ export function CourseEditor({
         entries={history}
         onRestore={(id) => {
           const entry = history.find((h) => h.id === id);
-          // 복원도 새 이력으로 남긴다 (TTJ049). 실제 스냅샷 복원은 백엔드 붙일 때
-          setHistory((prev) => [
-            {
-              id: `v${prev.length + 1}`,
-              at: nowLabel(),
-              summary: `복원: ${entry?.summary ?? id}`,
-            },
-            ...prev,
-          ]);
-          onSaved();
+          if (!entry) return;
+          void restoreProposalVersion(proposalId, entry.versionNo).then(() => {
+            onSaved();
+            window.location.reload();
+          });
         }}
         onClose={() => setHistoryOpen(false)}
       />
     </div>
   );
-}
-
-function nowLabel() {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }

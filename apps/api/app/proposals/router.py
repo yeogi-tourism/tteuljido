@@ -1,10 +1,16 @@
 """요청형 상품 기획 API 라우터."""
 
-from fastapi import APIRouter
+from typing import Literal
+
+from fastapi import APIRouter, Query
 
 from app.auth.deps import CurrentUser, DbSession
 from app.proposals import service
-from app.proposals.schema import ParseRequest, ParseResponse
+from app.proposals.schema import (
+    ParseRequest, ParseResponse, ProposalDetail, ProposalHistoryResponse,
+    ProposalListResponse, ProposalRestoreResponse, ProposalUpdateRequest,
+    ProposalUpdateResponse,
+)
 
 proposals_router = APIRouter(tags=["proposals"])
 
@@ -15,3 +21,40 @@ def parse_proposal_request(
 ) -> ParseResponse:
     """로그인 사용자의 자연어 요청을 실제 LLM과 REGION DB로 구조화한다."""
     return service.parse_request_conditions(db, payload.text)
+
+
+@proposals_router.get("", response_model=ProposalListResponse)
+def list_proposals(
+    ctx: CurrentUser, db: DbSession,
+    status: Literal["draft", "selected", "editing", "confirmed"] | None = None,
+    limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
+) -> ProposalListResponse:
+    items, total = service.list_proposals(db, ctx.org_id, status=status, limit=limit, offset=offset)
+    return ProposalListResponse(items=items, total=total)
+
+
+@proposals_router.get("/{proposal_id}", response_model=ProposalDetail)
+def get_proposal(proposal_id: str, ctx: CurrentUser, db: DbSession) -> ProposalDetail:
+    return service.get_proposal(db, proposal_id, ctx.org_id)
+
+
+@proposals_router.patch("/{proposal_id}", response_model=ProposalUpdateResponse)
+def update_proposal(
+    proposal_id: str, payload: ProposalUpdateRequest, ctx: CurrentUser, db: DbSession,
+) -> ProposalUpdateResponse:
+    proposal, diff = service.update_proposal(db, proposal_id, ctx.org_id, ctx.user.id, payload)
+    return ProposalUpdateResponse(proposal=proposal, diff=diff)
+
+
+@proposals_router.get("/{proposal_id}/history", response_model=ProposalHistoryResponse)
+def get_proposal_history(proposal_id: str, ctx: CurrentUser, db: DbSession) -> ProposalHistoryResponse:
+    return ProposalHistoryResponse(items=service.get_history(db, proposal_id, ctx.org_id))
+
+
+@proposals_router.post("/{proposal_id}/history/{version_no}/restore", response_model=ProposalRestoreResponse)
+def restore_proposal_version(
+    proposal_id: str, version_no: int, ctx: CurrentUser, db: DbSession,
+) -> ProposalRestoreResponse:
+    return ProposalRestoreResponse(
+        proposal=service.restore_version(db, proposal_id, version_no, ctx.org_id, ctx.user.id)
+    )
