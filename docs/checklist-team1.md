@@ -338,6 +338,7 @@ P3는 "필드 이름이 같다고 같은 ID 공간이 아니다"를 세 번(A7·
 | 근거 패키지 실데이터 | P6 완료 시 | TTJ037~040 실측 (그전까지는 mock) |
 | `POST /api/opportunities/{id}/to-proposal` 응답 | P5 | TTJ024 |
 | 사진·다국어 매칭 (TTJ055, 056) | P7 | TTJ053-1, 054의 이미지·다국어. **원본 데이터는 2026-08-19에 `PLACE_MEDIA`로 들어왔다**(TTJ011) — 남은 건 "관련성 확인"(`relevance_verified`)이고 그게 TTJ055다 |
+| `app/rag/coverage.py::compute_evidence_coverage()` | **2026-09-10 완료** (PR #38 머지) | 이슈 #11(P9) "근거 완전성 % 서버 이관". `CourseItem` 리스트를 `CourseItemEvidenceStatus`(`hasEvidence`·`hasUnverified` 두 필드)로 매핑해 넘기면 `EvidenceCoverage`를 돌려준다 — **저장은 안 하니 문서 생성 API가 그 값을 문서 레코드에 함께 커밋할 것.** 연결 후 `apps/web/lib/evidenceCoverage.ts`(프론트 계산)와 그 호출부 제거. 상세: `functional-spec.md` F-R10 |
 
 > **`evidence.py` 시그니처 하나가 병목이다.** 이것만 먼저 합의하면 팀원2는 내 진행과 무관하게
 > TTJ034~042를 끝까지 만들 수 있다. **구현보다 함수 정의를 먼저 내놓을 것.**
