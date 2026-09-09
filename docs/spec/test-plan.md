@@ -326,4 +326,4 @@ TTJ067~071. **T-A-01·02·05는 필수 통과 항목이다** — 뚫리면 남�
 | 1 | ~~데모 지역 최종 확정~~ | **확정 2026-08-19 — 곡성(`12720`)·춘천(`51110`) 유지.** 근거는 9.3 실측 표 |
 | 2 | 테스트 프레임워크 (pytest / vitest) 및 CI 구성 | **아직 미도입** — `apps/api/tests/` 디렉터리가 없다. 도입 시 1장의 픽스처 주입 방식도 함께 정한다. **CI는 도입하지 않기로 확정** (`deployment-spec.md` 0장 — 수동 배포) |
 | 3 | T-P-03/04의 LLM 실제 호출 비용 상한 | **Gemini 무료 티어라 비용이 아니라 rate limit이 상한이다.** 실측 후 값 결정 (`prompt-spec.md` 8-2) |
-| 4 | RAG 평가셋(TTJ061) 질문 목록 | RAG 구축 후 |
+| 4 | ~~RAG 평가셋(TTJ061) 질문 목록~~ | **확정 2026-09-04 — 질문 21개(T/S/H/Z 4계열), `app/rag/evaluation.py::EVAL_QUESTIONS`.** 정답 집합은 손으로 적지 않고 `PLACE_THEME.verified=true` 에서 파생한다. 실행은 `scripts/rag_eval.py`, 베이스라인은 `apps/api/evals/rag_eval_baseline.json`. 구성 근거와 첫 측정값은 `functional-spec.md` F-R9 |

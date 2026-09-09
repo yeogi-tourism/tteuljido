@@ -105,6 +105,7 @@ apps/api/
 │   │   ├── evidence.py            # TTJ031 완료(2026-09-02) — F-R6 근거패키지 조립(생성 **전**) + F-E1 교체후보
 │   │   ├── verification.py        # TTJ032 완료(2026-09-03) — F-R7 생성 장소 존재 검증(생성 **후**)
 │   │   ├── attribution.py         # TTJ033 완료(2026-09-03) — 장소별 출처 표시(검증 **후**, 순수 함수)
+│   │   ├── evaluation.py          # TTJ061 완료(2026-09-04) — 검색 품질 평가셋+지표. 런타임 경로 아님
 │   │   └── schema.py              # 팀원1↔팀원2 계약 — 위 세 파일이 주고받는 타입 전부
 │   │
 │   └── shared/                    # 진짜 여러 도메인이 같이 쓰는 것만
@@ -202,6 +203,16 @@ apps/api/
 > (`evidence_smoke.py` 재실행으로 회귀 없음 확인). 검증은 `scripts/place_verification_smoke.py`.
 > 남은 미구현은 **`proposals/` · `documents/` 전 파일(팀원2)과 `rag/`의 TTJ033**이다.
 > 진행 상태의 원본은 `checklist-team1.md` 0장 · `checklist-team2.md` 0장.
+>
+> **[2026-09-04, TTJ061 반영] `rag/evaluation.py` 신설 — 검색 품질 평가셋+지표.**
+> `evaluate(db, questions, k_values)`. **런타임 경로가 아니다** — 어떤 라우터·서비스도
+> 이 모듈을 부르지 않고, 진입점은 `scripts/rag_eval.py` 하나뿐이다. `rag/` 안에 둔 이유는
+> 측정 대상(`search`·`rerank`)의 내부 타입(`SearchMatch`·`RerankedMatch`·`RerankComponents`)을
+> 직접 읽어야 해서다 — `scripts/`에 두면 그 타입 의존이 스크립트로 새어 나간다.
+> 새 테이블·마이그레이션 없고 **`RERANK_LOG`에 쓰지 않는다**(`persist_log=False`) — 평가
+> 실행이 프로덕션 감사 로그를 오염시키지 않게. 회차 간 비교의 기록 매체는
+> `apps/api/evals/rag_eval_baseline.json`(커밋 대상)이다. 근거와 첫 측정값은
+> `functional-spec.md` F-R9.
 
 ## 설계 이유
 
