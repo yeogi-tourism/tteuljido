@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRightIcon, FunnelIcon } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRightIcon, FunnelIcon, SparkleIcon } from "@phosphor-icons/react/dist/ssr";
 import { getOpportunities } from "@/lib/api/opportunities";
 import { useAsync } from "@/lib/useAsync";
 import { Button } from "@/components/ui/Button";
@@ -13,34 +13,96 @@ import {
   LoadingRegion,
   Skeleton,
 } from "@/components/ui/States";
+import {
+  cardEvidence,
+  cardTitle,
+  evidenceSummary,
+} from "@/lib/opportunityCard";
 import type { Evidence } from "@/types/evidence";
-import type { OpportunityCard } from "@/types/opportunities";
+import type {
+  OpportunityCard,
+  OpportunitySortBy,
+} from "@/types/opportunities";
 
 const MIN_SCORES = [0, 60, 70, 80];
 
-/** 기회 카드 목록 — 캐시 읽기 전용. 사용자 요청으로 재계산하지 않는다 (4.3 결정) */
+/**
+ * 기회 카드 목록 — 캐시 읽기 전용. 사용자 요청으로 재계산하지 않는다 (4.3 결정).
+ *
+ * 필터·정렬은 전부 서버가 건다(`GET /api/opportunities` 쿼리 파라미터).
+ * 지역은 헤더 셀렉터를 따라가고, 그 외 조건은 이 안에서 고른다.
+ */
 export function OpportunityList({
+  ldongCode,
   onOpenEvidence,
 }: {
+  ldongCode: string;
+  onOpenEvidence: (evidence: Evidence, subject: string) => void;
+}) {
+  const [theme, setTheme] = useState("");
+  const [minScore, setMinScore] = useState(0);
+  const [sortBy, setSortBy] = useState<OpportunitySortBy>("score");
+
+  // 서버 쿼리가 바뀔 때만 새로 불러온다. useAsync 는 마운트 시 fn 을 캡처하므로
+  // 조건을 키로 만들어 인스턴스를 갈아끼운다
+  const queryKey = `${ldongCode}|${theme}|${minScore}|${sortBy}`;
+
+  return (
+    <Cards
+      key={queryKey}
+      ldongCode={ldongCode}
+      theme={theme}
+      minScore={minScore}
+      sortBy={sortBy}
+      onTheme={setTheme}
+      onMinScore={setMinScore}
+      onSortBy={setSortBy}
+      onOpenEvidence={onOpenEvidence}
+    />
+  );
+}
+
+function Cards({
+  ldongCode,
+  theme,
+  minScore,
+  sortBy,
+  onTheme,
+  onMinScore,
+  onSortBy,
+  onOpenEvidence,
+}: {
+  ldongCode: string;
+  theme: string;
+  minScore: number;
+  sortBy: OpportunitySortBy;
+  onTheme: (v: string) => void;
+  onMinScore: (v: number) => void;
+  onSortBy: (v: OpportunitySortBy) => void;
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
 }) {
   const { status, data, error, slow, retry } = useAsync(() =>
-    getOpportunities(),
+    getOpportunities({
+      regionCode: ldongCode,
+      theme: theme || undefined,
+      minScore: minScore || undefined,
+      sortBy,
+    }),
   );
-  const [theme, setTheme] = useState("");
-  const [minScore, setMinScore] = useState(0);
 
-  const themes =
-    status === "ready"
-      ? Array.from(new Set(data.cards.map((c) => c.theme)))
-      : [];
+  // 테마 선택지는 지역이 걸린 결과에서 뽑는다. 필터가 걸린 뒤에는 그 값이 사라지면
+  // 안 되므로 현재 선택값을 항상 목록에 남긴다
+  const themes = useMemo(() => {
+    const found =
+      status === "ready"
+        ? data.cards
+            .map((c) => c.theme)
+            .filter((t): t is string => Boolean(t))
+        : [];
+    return Array.from(new Set(theme ? [theme, ...found] : found));
+  }, [status, data, theme]);
 
-  const cards =
-    status === "ready"
-      ? data.cards.filter(
-          (c) => (!theme || c.theme === theme) && c.score >= minScore,
-        )
-      : [];
+  const cards = status === "ready" ? data.cards : [];
 
   return (
     <section className="flex flex-col gap-3">
@@ -51,7 +113,7 @@ export function OpportunityList({
         <Select
           label="테마"
           value={theme}
-          onChange={setTheme}
+          onChange={onTheme}
           options={[{ value: "", label: "테마 전체" }].concat(
             themes.map((t) => ({ value: t, label: t })),
           )}
@@ -59,18 +121,28 @@ export function OpportunityList({
         <Select
           label="최소 점수"
           value={String(minScore)}
-          onChange={(v) => setMinScore(Number(v))}
+          onChange={(v) => onMinScore(Number(v))}
           options={MIN_SCORES.map((s) => ({
             value: String(s),
             label: s === 0 ? "점수 전체" : `점수 ${s}+`,
           }))}
         />
+        <Select
+          label="정렬"
+          value={sortBy}
+          onChange={(v) => onSortBy(v as OpportunitySortBy)}
+          options={[
+            { value: "score", label: "점수 높은 순" },
+            { value: "reviewBy", label: "검토 임박 순" },
+          ]}
+        />
         <Button
           variant="ghost"
           size="sm"
           onClick={() => {
-            setTheme("");
-            setMinScore(0);
+            onTheme("");
+            onMinScore(0);
+            onSortBy("score");
           }}
         >
           초기화
@@ -92,16 +164,12 @@ export function OpportunityList({
         (cards.length === 0 ? (
           <EmptyState
             title="현재 감지된 기회가 없습니다"
-            hint="필터를 완화해 보세요."
+            hint="필터를 완화하거나 다른 지역을 선택해 보세요."
           />
         ) : (
           <ul className="grid gap-3 lg:grid-cols-2">
             {cards.map((card) => (
-              <Card
-                key={card.id}
-                card={card}
-                onOpenEvidence={onOpenEvidence}
-              />
+              <Card key={card.id} card={card} onOpenEvidence={onOpenEvidence} />
             ))}
           </ul>
         ))}
@@ -116,6 +184,8 @@ function Card({
   card: OpportunityCard;
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
 }) {
+  const title = cardTitle(card);
+
   return (
     <li
       id={card.id}
@@ -132,21 +202,17 @@ function Card({
           className="tabular rounded-full bg-sand-200 px-2 py-0.5 text-xs font-semibold text-sand-ink"
           data-numeric
         >
-          점수 {card.score}
+          점수 {card.score.toFixed(1)}
         </span>
         <span className="text-sm font-semibold text-fg">
-          {card.theme} · {card.productFormat}
+          {card.theme ? `${card.theme} · ${card.productFormat}` : card.productFormat}
         </span>
-        {card.evidence && (
-          <span className="ml-auto">
-            <EvidenceBadge
-              evidence={card.evidence}
-              onOpen={(e) =>
-                onOpenEvidence(e, `${card.regionName ?? ""} ${card.theme}`)
-              }
-            />
-          </span>
-        )}
+        <span className="ml-auto">
+          <EvidenceBadge
+            evidence={cardEvidence(card)}
+            onOpen={(e) => onOpenEvidence(e, `${card.regionName} ${title}`)}
+          />
+        </span>
       </div>
 
       <p className="text-sm text-fg-muted">
@@ -154,10 +220,23 @@ function Card({
         {card.reason}
       </p>
 
+      {/* 검증된 reason 과 구분해서 보여준다. pitchStatus !== "ok" 면 서버가 null 을 준다 */}
+      {card.pitch && (
+        <p className="flex gap-1.5 rounded-md bg-unverified-bg px-3 py-2 text-xs leading-relaxed text-fg-muted">
+          <SparkleIcon
+            size={13}
+            weight="fill"
+            className="mt-0.5 shrink-0 text-unverified"
+            aria-hidden
+          />
+          <span>
+            <span className="font-medium">AI 참고 설명</span> — {card.pitch}
+          </span>
+        </p>
+      )}
+
       <p className="text-xs text-fg-subtle">
-        근거 장소: {card.evidencePlaces[0]?.name}
-        {card.evidencePlaces.length > 1 &&
-          `(${card.evidencePlaces[0].role}) 외 ${card.evidencePlaces.length - 1}곳`}
+        근거 장소: {evidenceSummary(card)}
       </p>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
