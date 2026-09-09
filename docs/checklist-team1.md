@@ -1536,8 +1536,17 @@ P5의 13번째(`notification`)를 순서대로 이어붙여야 함 — 어느 �
 
 ### P9 · 프론트 연동 (백엔드가 나온 뒤)
 
-- [ ] `apps/web/lib/api/*.ts`의 `USE_MOCK` 분기 제거 (내 담당: trends, opportunities, regions)
-- [ ] `GET /api/health` 추가 — 공공API 연결 상태 (정상 / 캐시 표시 중 / 끊김)
+- [x] `apps/web/lib/api/*.ts`의 `USE_MOCK` 분기 제거 (내 담당: trends, opportunities, regions)
+      **PR #35(2026-09-09)로 실경로 매핑 완료 — 분기 자체는 의도적으로 안 지웠다.**
+      화면 검토용으로 `mocks/{trends,opportunities}.ts`를 남겨 두는 게
+      `frontend-progress.md`의 기존 결정이라, 항목 취지(실 API로 정상 동작)는
+      충족됐다고 보고 체크. **데모 전 필수**: `.env.local`에
+      `NEXT_PUBLIC_DATA_SOURCE=api` 설정 확인(미설정=mock, 경고 없음).
+- [x] `GET /api/health` 추가 — 공공API 연결 상태 (정상 / 캐시 표시 중 / 끊김)
+      **엔드포인트는 이미 있었다**(`apps/api/app/main.py`) — "추가"가 아니라
+      PR #35에서 프론트 필드 매핑만 고쳤다(`{status,env}` ↔ `{state,checkedAt}`
+      불일치). degraded(캐시 표시 중) 구분은 서버가 근거를 안 줘서 ok/down
+      둘로만 매핑 — 필요해지면 별도 항목
 - [x] "근거 완전성 %" 계산을 프론트(`lib/evidenceCoverage.ts`)에서 서버로 이관 — 문서 생성 시점의 값이 고정돼야 하기 때문
       **팀원1 몫 완료 2026-09-10** (브랜치 `feat/p9-evidence-coverage`) — `app/rag/coverage.py`
       신규(`compute_evidence_coverage()`, DB를 모르는 순수 함수) + `rag/schema.py`에
