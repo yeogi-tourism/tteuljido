@@ -1679,6 +1679,37 @@ TTJ030 이 남긴 로그에는 정답 개념도, 어느 행이 어느 평가 질
 **그런 회차는 `--save-baseline` 을 거부한다**(`--force` 로만 통과). `--sleep 2` 로
 질문 간격을 두면 재현된다.
 
+### F-R10. 근거 완전성 % (P9) — **원문 없음, 2026-09-10 에 정의**
+
+프론트가 계산하던 값(`apps/web/lib/evidenceCoverage.ts`)을 서버로 옮긴다 —
+문서는 생성 시점 스냅샷이어야 하는데, 프론트 계산은 문서를 다시 열 때마다
+그 순간 DB 상태로 다시 계산해 값이 조용히 바뀔 수 있다.
+
+**입력/출력**: `app/rag/coverage.py::compute_evidence_coverage(items:
+list[CourseItemEvidenceStatus]) -> EvidenceCoverage`. 두 타입 모두
+`app/rag/schema.py`에 추가만 했다(기존 정의 불변). `CourseItemEvidenceStatus`는
+팀원2 `CourseItem`(`proposals/schema.py`)을 이 파일이 직접 import하지 않으려고
+둔 최소 입력 타입 — `hasEvidence`(`evidence?.sourceApi` 존재 여부)·
+`hasUnverified`(`unverified` 비어있지 않음) 두 불리언만 받는다. 프론트
+`evidenceCoverage.ts`의 판정 기준과 동일.
+
+**저장하지 않는다** — TTJ031·032·033과 같은 원칙. 문서 생성 시점에
+호출부(팀원2, `app/proposals/`·`app/documents/`)가 이 값을 받아 문서
+레코드에 함께 커밋해야 "생성 시점 고정"이 실제로 성립한다. 팀원2가
+`CourseItem` 리스트를 `CourseItemEvidenceStatus`로 매핑해서 넘기고, 반환값
+(`total`/`withEvidence`/`percent`/`unverifiedPlaces`, 프론트 인터페이스와
+필드 1:1)을 그대로 저장·응답하면 된다.
+
+**완료 기준**(이번 세션이 정의): 빈 일정 0으로 나눔 없음 · 반올림(내림 아님) ·
+`hasEvidence`/`hasUnverified` 독립 축(근거 있어도 세부 미확인 항목 남을 수
+있음). 검증: `scripts/evidence_coverage_smoke.py`(순수 함수라 DB 불필요,
+5항목 전부 통과).
+
+**남은 일(팀원2 몫)**: `app/proposals/`·`app/documents/`에서 이 함수를
+호출해 문서 생성 응답/저장 로직에 연결하는 것, 그리고 연결 후
+`apps/web/lib/evidenceCoverage.ts`와 그걸 호출하는 프론트 계산 로직 제거
+(P9 나머지 항목).
+
 ---
 
 ## 4. 요청형 생성 (팀원2)
