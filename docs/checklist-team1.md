@@ -80,6 +80,13 @@
 `feat/web-real-api-integration` PR #35에도 미포함). PR #35(프론트 실제 API 연결,
 auth/regions/trends/opportunities)는 clean 상태로 머지 대기 중.
 
+**TTJ066(응답시간 기준) 팀원1 몫 완료**(2026-09-10, 브랜치
+`feat/p8-ttj066-response-time`, PR 대기) — 대시보드·RAG 검색 실측 결과 둘 다 이미
+F-Q4 목표 안이라 새 코드(캐싱·K 축소)는 추가하지 않았고, `gemini_provider.py`에 없던
+타임아웃만 추가했다(`TIMEOUT_GENERATION_SEC`·`EMBEDDING_TIMEOUT_SEC` 신설). 상세는
+아래 TTJ066 체크박스·`functional-spec.md` F-Q4 "구현 정정" 절. **팀원2 몫(상품 3안
+생성·문서 생성 응답시간)은 미착수.**
+
 **TTJ061이 다음 세션(TTJ062·063 프롬프트/가중치 튜닝)에 넘긴 숙제 둘 — 둘 다 수치가 있다.**
 ① **키워드(FTS) 채널이 사실상 죽어 있다** — 21문항 중 19문항 0건. 원인은 조사 결합
 (TTJ029가 본 것)만이 아니라 `plainto_tsquery`가 토큰을 **AND**로 묶는 것이다
@@ -1532,7 +1539,16 @@ P5의 13번째(`notification`)를 순서대로 이어붙여야 함 — 어느 �
 - [ ] **TTJ047 · 테마 조건 재검증** — 검증 로직은 내 `PLACE_THEME`, 호출 시점은 팀원2의 코스 편집 화면
 - [ ] **TTJ058 · 근거 없는 문장 탐지** — 근거 ID 대조는 내 쪽, 문장 생성은 팀원2
 - [ ] **TTJ064 · AI 실행 로그** — `LLM_RUN_LOG`. **API 키·개인정보 마스킹 필수**
-- [ ] **TTJ066 · 응답시간 기준** — 목표 응답시간을 정하고, 오래 걸리는 작업은 진행 상태를 보여줄 것
+- [x] **TTJ066 · 응답시간 기준** — 목표 응답시간을 정하고, 오래 걸리는 작업은 진행 상태를 보여줄 것
+      **팀원1 몫 완료 2026-09-10** (브랜치 `feat/p8-ttj066-response-time`) — 대시보드
+      조회(`trends/`·`opportunities/`)·RAG 검색(`rag/search.py`·`evidence.py`) 실측
+      결과 둘 다 이미 F-Q4 목표(2초/3초) 안(대시보드 0.05초 이내, RAG 검색 실키 임베딩
+      포함 1초 이내)이라 캐싱·K 축소 코드는 추가하지 않았다. `gemini_provider.py`에
+      없던 타임아웃(`TIMEOUT_GENERATION_SEC=30`/`EMBEDDING_TIMEOUT_SEC=10`, 신설)을
+      추가해 "타임아웃 시 재시도 또는 오류 안내" 완료 조건이 실제로 성립하게 했다.
+      **상품 3안 생성·문서 생성 응답시간(팀원2 몫)은 손대지 않았다** — `app/proposals/`·
+      `app/documents/`는 이번에도 건드리지 않음. 상세는 `functional-spec.md` F-Q4
+      "구현 정정" 절.
 
 ### P9 · 프론트 연동 (백엔드가 나온 뒤)
 

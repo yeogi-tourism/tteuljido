@@ -392,7 +392,8 @@ TTJ055 관광사진 후보를 자체 호스팅할 경우에만. **1차는 도입
 | `LLM_DAILY_CALL_BUDGET` | `300` | 동일 | 구현 | 한도 강제 로직은 생성 엔드포인트 구현 시 붙는다 |
 | `LLM_RETRY_MAX` | `2` | 동일 | 구현 | |
 | `LLM_DAILY_COST_ALERT_USD` | `5` | 동일 | **예정** | 8-4·9-2가 참조하지만 `config.py`에 아직 없다 |
-| `TIMEOUT_GENERATION_SEC` | `30` | 동일 | **예정** | 생성 엔드포인트(팀원2 Q3~) 구현 시 추가 |
+| `TIMEOUT_GENERATION_SEC` | `30` | 동일 | 구현 | 2026-09-10 TTJ066 — `gemini_provider.py::GeminiProvider`(생성)의 `genai.Client` 타임아웃 |
+| `EMBEDDING_TIMEOUT_SEC` | `10` | 동일 | 구현 | 2026-09-10 TTJ066 신설 — `GeminiEmbeddingProvider`(RAG 검색 쿼리 임베딩) 전용, 목표 3초에 맞춰 생성용보다 짧게 잡음 |
 | **수집 작업 스케줄링** (TTJ016, F-D5) |||||
 | `JOB_RETRY_MAX` | `2` | 동일 | 구현 | job(=`collect_*.run()` 1회) 레벨 재시도 횟수. HTTP 콜 재시도(`TOUR_API_MAX_RETRIES`)와 다른 층위 — `QuotaExceededError`·`AuthConfigError`는 이 값과 무관하게 즉시 실패 |
 | `JOB_RETRY_BACKOFF_SEC` | `30.0` | 동일 | 구현 | job 레벨 재시도 간격(고정, 지수 백오프 아님) |
