@@ -1789,8 +1789,9 @@ docstring과 체크리스트는 "A12 는 촬영지 문자열뿐(구조화 매칭
 `dedupe.py` 의 계약이라 여기서 하지 않았다.
 
 **9. A10 은 후보 목록에 넣지 않는다.** `media_type='multilingual'` 은 사진이 아니라 다국어
-본문이라 TTJ056 몫이다. 판정 규칙은 공유하므로(배치가 A10 32건을 확인 처리했다) TTJ056 은
-같은 컬럼을 그대로 읽으면 된다.
+본문이라 TTJ056 몫이다. 판정 규칙(`judge_relevance`)은 공유한다 — TTJ056 이 실제로
+확인한 내용은 아래 "F-G3 구현 정정 — 다국어 쪽" 참고(저장된 `relevance_verified` 컬럼을
+그대로 읽지 않고, 사진과 마찬가지로 조회 시점에 재판정한다).
 
 **실측 결과 (로컬 DB, 춘천·곡성 435곳 · `PLACE_MEDIA` 7,261행, `scripts/photo_matching_smoke.py`)**
 
@@ -1802,6 +1803,79 @@ docstring과 체크리스트는 "A12 는 촬영지 문자열뿐(구조화 매칭
 | **미확인 사진이 자동 선택된 사례** | **0곳** (완료 조건 충족) |
 | 확인·미확인이 섞여 나온 장소 | 14곳 (후보로는 제시되고 자동 선택만 안 됨) |
 | 경로별 | `title` 확인 617 · `title`+`token_subset` 미확인 19 · `keyword` 미확인 78 |
+| 재현성 | 2회 호출 결과 완전 일치 |
+
+#### F-G3 구현 정정 — 다국어 쪽 (TTJ056, 2026-09-04)
+
+구현: `app/places/lang_content.py`(신규, `media_matching.py`와 같은 조회 패턴 —
+팀원2 진입점, DB 조회만 하는 얇은 서비스 계층). **새 파일 · 새 컬럼 · 새 판정 로직
+없음** — `media_relevance.judge_relevance()`·`media_matching.resolve_media_matches()`
+(둘 다 TTJ055)를 그대로 재사용한다.
+
+**1. 실제 언어 범위는 실측대로 "en"(A10) 하나뿐이다.** `PLACE_MEDIA.lang`을
+`DISTINCT` 하면 non-null 값이 `{"en"}` 뿐이고(A9·A12는 애초에 `lang=NULL`,
+`collect_media.py`), 다른 언어는 KTO가 별도 API로 제공하지만 이 프로젝트가 신청한
+적이 없다(`collect_media.py` 설계 결정 1). 그래서 "en" 외 언어는 지어내지 않고
+`lang_content.py::SUPPORTED_LANGS = {"en": "A10"}` 표 하나로 항상 "미제공"이 되게
+막았다 — 언어가 늘면 이 표만 늘리면 된다(수집기가 `lang` 컬럼을 이미 갖고 있어
+스키마 변경 불필요).
+
+**2. TTJ055의 관련성 판정 기준이 다국어에도 그대로 성립함을 실측으로 확인했다.**
+"이름이 그 장소와 같은가 + 출처가 말하는 위치가 그 장소 시군구와 같은가"는 사진이든
+번역 본문이든 "이 콘텐츠가 정말 그 장소 것인가"라는 같은 질문이다. A10은 애초에
+`shot_location`·`keywords` 필드가 없어(`collect_media.py`가 전부 `None`으로 저장)
+`resolve_media_matches()`가 `title` 경로로만 후보를 낸다 — TTJ055가 이미 F-G3
+구현 정정 5에서 "API 지역 필터가 제목과 독립된 위치 진술이라 A10도 교차검증이
+성립한다"고 A10을 포함해 실측해 뒀다.
+
+**3. 그런데도 새로 구현한 이유는 반환 shape이 달라서다.** 사진은 "사람이 여러
+후보 중 고르는" 목적이라 목록(`PlacePhotoCandidates.candidates`)을 돌려주지만,
+다국어 본문은 텍스트 1건을 그대로 쓰는 목적이라 `LangContent` 단일 값을 돌려준다
+— `available=true`(=`judge_relevance().verified`)일 때만 `title`·`overview`·`url`
+등 콘텐츠 필드가 채워지고, 아니면 전부 `null`이다("정보가 없는 언어는 '미제공'
+명시"의 문자 그대로의 구현).
+
+**4. "임의 번역 생성 금지"는 이 함수가 LLM을 전혀 호출하지 않는다는 사실 자체로
+보장된다.** 저장된 `PLACE_MEDIA` 행만 읽고 없으면 `available=false`를 돌려줄
+뿐이다. 다만 이 보장은 호출부(팀원2, 문서·홍보물 생성)의 책임까지 대신하지 않는다
+— `available=false`를 받고 나서 "이 장소를 영어로 소개해 줘"처럼 LLM에 새로
+요청하면 이 함수가 막아 둔 경로를 호출부가 다시 여는 셈이다. 이 위험은 코드로
+막을 수 없고(호출부가 다른 도메인 파일이라 TTJ056 범위 밖) 문서로만 남긴다 —
+팀원2가 `documents/`에서 이 값을 쓸 때 지켜야 할 제약.
+
+**5. 🚨 실측: TTJ013 회귀가 A10에서도 재현되고, 배치(`verify_media.py`)의 집계보다
+쿼리 시점 재매칭이 3건 더 찾아낸다.** `verify_media.py --dry-run`은 A10을 32건
+확인 처리하지만(그 배치는 **현재 저장된 `place_id`가 재산출과 일치하는지**만
+검증한다 — `verify_media_row()`가 `resolve_media_matches(media, index,
+{media.place_id})`로 후보 집합을 그 한 곳으로 좁힌다), `lang_content_for_places()`는
+저장된 `place_id`를 아예 보지 않고 대상 지역 장소 전체를 후보 집합으로 매 호출
+재탐색하므로(`photo_candidates_for_places()`와 같은 원칙, F-G3 구현 정정 7) 35건을
+찾는다. 차이 3건 중 2건은 `PLACE_MATCH_LOG`에 TTJ013(`dedupe.py`)이 이미
+`alias_name`으로 남겨 둔 `place_media` 링크인데 이후 `collect_media` 재수집이
+`place_id`를 `NULL`로 되돌린 것(구현 정정 8과 동일한 회귀), 1건은 그 로그에도 없는
+새 발견(`dedupe.py`가 아직 못 붙인 것으로 보인다) — 셋 다 코드가 틀린 게 아니라
+"배치가 마지막으로 돈 뒤 무슨 일이 있었는가"를 배치 자신은 모른다는 같은 구조적
+한계다. 고치지 않았다 — TTJ055가 이미 같은 이유로 손대지 않기로 한 지점(`dedupe.py`
+계약)이라 TTJ056에서 새로 판단할 것이 없었다.
+
+**6. 다국어 개요 본문(`overview`)은 지금 전량 비어 있다.** `collect_media.py`의
+`_attach_overview`(A10 `detailCommon2`)는 `--eng-overview` 플래그로만 도는데 이
+DB엔 그 배치가 한 번도 실행된 적이 없다(실측: `detail ? 'overview'` 0/107) —
+`LangContent.overview`는 구조적으로는 채워지지만 지금 데이터로는 항상 `null`이다.
+`title`·`titleEn`·`url`·`sourceApi`·`copyrightDivCode`는 기본 수집만으로 채워지므로
+영향 없다. `--eng-overview` 실행은 TTJ056 범위 밖(장소당 1콜 추가 비용, 이번
+세션이 판단할 게 아니라 실제로 개요 본문이 필요해지는 세션의 몫)으로 남긴다.
+
+**실측 결과 (로컬 DB, 춘천·곡성 435곳 · `PLACE_MEDIA` 다국어 107행,
+`scripts/lang_content_smoke.py`)**
+
+| 항목 | 결과 |
+|---|---|
+| 대상 장소 435곳 중 `available=true`("en") | 35곳 (32 `exact_name` · 3 `alias_name`) |
+| 콘텐츠 후보 자체가 없는 장소 | 400곳 |
+| 후보는 있으나 미검증(`available=false`)인 장소 | 0곳 — A10 매칭이 전량 `exact_name`/`alias_name`이라 판정이 갈리지 않음(구현 정정 2의 실측과 일치) |
+| 지원하지 않는 언어("zh") 요청 | 전량 `available=false`, `reason`에 지원 언어 목록 명시 |
+| `PLACE`에 없는 `content_id` | `lang_content()`가 `None` 반환(장소 자체가 없음 — "미제공"과 구분) |
 | 재현성 | 2회 호출 결과 완전 일치 |
 
 ### F-G4. PDF (TTJ057)
