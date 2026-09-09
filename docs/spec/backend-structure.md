@@ -213,6 +213,16 @@ apps/api/
 > 실행이 프로덕션 감사 로그를 오염시키지 않게. 회차 간 비교의 기록 매체는
 > `apps/api/evals/rag_eval_baseline.json`(커밋 대상)이다. 근거와 첫 측정값은
 > `functional-spec.md` F-R9.
+>
+> **[2026-09-10, P9 반영] `rag/coverage.py` 신설 — 근거 완전성 % 계산.**
+> `compute_evidence_coverage(items) -> EvidenceCoverage`. `rag/attribution.py`와
+> 같은 자리(DB를 모르는 순수 함수)에 뒀다 — 프론트가 하던 계산(`evidenceCoverage.ts`)을
+> 서버로 옮기되, 팀원2 계약 타입(`CourseItem`)을 직접 참조하지 않도록 최소 입력
+> 타입(`CourseItemEvidenceStatus`)을 새로 뒀다. **새 테이블·마이그레이션 없고
+> 아무것도 저장하지 않는다** — 문서 생성 시점에 값을 고정 저장하는 건 호출부
+> (`proposals/`·`documents/`, 팀원2) 몫이다. `rag/schema.py`는 타입 2종을
+> **추가**만 했다(기존 정의 불변). 검증은 `scripts/evidence_coverage_smoke.py`
+> (순수 함수라 DB 불필요). 근거는 `functional-spec.md` F-R10.
 
 ## 설계 이유
 

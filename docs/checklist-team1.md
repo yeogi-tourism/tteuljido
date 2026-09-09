@@ -72,10 +72,13 @@
 
 담당 항목 수: **팀원1 단독 31개** · 두 사람 공동 7개(TTJ001, 024, 031, 047, 058, 064, 066) · 팀원2 단독 29개.
 
-**다음 세션이 바로 이어갈 것**: 🎉 **P7(TTJ055·TTJ056·TTJ061) 전체 완료 — P5~P7 팀원1 몫이
-전부 끝났다.** TTJ055(PR #31)·TTJ056(PR #33, TTJ055 브랜치 위 스택) 머지 완료. TTJ061(PR
-#34)은 develop에 있던 conflict를 rebase로 해소했고 머지는 사용자 몫이다. 다음 세션은
-`gh pr list`로 남은 PR 머지 여부부터 확인할 것.
+**다음 세션이 바로 이어갈 것**: 🎉 **P5~P7 팀원1 몫 전부 완료·머지됨**(PR #31·#33·#34).
+**P9 착수 — "근거 완전성 % 서버 이관" 팀원1 몫 완료**(2026-09-10, 브랜치
+`feat/p9-evidence-coverage`, PR 대기) — `app/rag/coverage.py` 신규, 상세는 P9 절
+체크박스·`functional-spec.md` F-R10. **남은 건 팀원2가 그 함수를
+`proposals/`·`documents/`에 연결하는 것과 프론트 계산 로직 제거**(P9 나머지 두 항목,
+`feat/web-real-api-integration` PR #35에도 미포함). PR #35(프론트 실제 API 연결,
+auth/regions/trends/opportunities)는 clean 상태로 머지 대기 중.
 
 **TTJ061이 다음 세션(TTJ062·063 프롬프트/가중치 튜닝)에 넘긴 숙제 둘 — 둘 다 수치가 있다.**
 ① **키워드(FTS) 채널이 사실상 죽어 있다** — 21문항 중 19문항 0건. 원인은 조사 결합
@@ -1534,7 +1537,15 @@ P5의 13번째(`notification`)를 순서대로 이어붙여야 함 — 어느 �
 
 - [ ] `apps/web/lib/api/*.ts`의 `USE_MOCK` 분기 제거 (내 담당: trends, opportunities, regions)
 - [ ] `GET /api/health` 추가 — 공공API 연결 상태 (정상 / 캐시 표시 중 / 끊김)
-- [ ] "근거 완전성 %" 계산을 프론트(`lib/evidenceCoverage.ts`)에서 서버로 이관 — 문서 생성 시점의 값이 고정돼야 하기 때문
+- [x] "근거 완전성 %" 계산을 프론트(`lib/evidenceCoverage.ts`)에서 서버로 이관 — 문서 생성 시점의 값이 고정돼야 하기 때문
+      **팀원1 몫 완료 2026-09-10** (브랜치 `feat/p9-evidence-coverage`) — `app/rag/coverage.py`
+      신규(`compute_evidence_coverage()`, DB를 모르는 순수 함수) + `rag/schema.py`에
+      `CourseItemEvidenceStatus`·`EvidenceCoverage` 타입 2종 **추가**(기존 정의 불변).
+      새 테이블·마이그레이션 없음. 상세는 `functional-spec.md` F-R10.
+      검증: `scripts/evidence_coverage_smoke.py`(순수 함수라 DB 불필요, 5항목 전부 통과).
+      **남은 건 팀원2 몫** — `app/proposals/`·`app/documents/`에서 이 함수를 호출해
+      문서 생성 응답/저장에 연결하고, 연결 후 `apps/web/lib/evidenceCoverage.ts`와 그걸
+      쓰는 프론트 계산 로직을 제거하는 것(P9 나머지 두 항목과 함께).
 
 ### P10 · 배포 접근 제한
 
