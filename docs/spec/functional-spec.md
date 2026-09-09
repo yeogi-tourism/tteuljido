@@ -2058,6 +2058,61 @@ DB엔 그 배치가 한 번도 실행된 적이 없다(실측: `detail ? 'overvi
 
 긴 작업은 단계 표시 필수(완료 조건). 타임아웃 시 재시도 또는 오류 안내.
 
+#### 구현 정정 (2026-09-10, TTJ066 팀원1 몫 — `app/config.py`·`app/shared/llm/gemini_provider.py`)
+
+**팀원1 몫만: 대시보드 조회(`trends/`·`opportunities/`)와 RAG 검색(`rag/search.py`·
+`evidence.py::build_evidence_package`). 상품 3안 생성·문서 생성은 팀원2 소유
+(`app/proposals/`·`app/documents/`)라 손대지 않았다.**
+
+**실측(로컬 DB, 춘천 51110·곡성 12720) — 대시보드·RAG 검색 둘 다 이미 목표 안이라 캐싱·
+K 축소 코드는 추가하지 않았다.**
+
+| 대상 | 목표 | 실측(3회 반복) |
+|---|---|---|
+| `GET /api/trends` | 2초 | 0.002~0.054초 |
+| `GET /api/trends/compare` | 2초 | 0.008~0.013초 |
+| `GET /api/opportunities` | 2초 | 0.002~0.010초 |
+| `build_evidence_package`(질의 있음, mock LLM) | 3초 | 0.048~0.102초 |
+| `build_evidence_package`(질의 있음, 실키 Gemini — 쿼리 임베딩 API 호출 포함) | 3초 | 0.53~0.90초 |
+
+대시보드 쪽은 `METRIC_SNAPSHOT`·`OPPORTUNITY_CARD` 모두 배치가 미리 채워 둔 값을
+단순 조회(TTJ022 "캐시성 테이블" 결정 그대로)라 원래도 여유가 컸다. RAG 검색은
+실키로 쿼리 임베딩 API를 매번 호출하는데도(가장 걱정했던 지점) 1초 미만이었다 —
+**F-Q4가 예정한 "캐시 우선 반환"·"후보 K 축소"는 지금 데이터 규모(594청크, 데모
+지역 2곳)에선 실익이 없어 새 인프라를 넣지 않았다.** 데이터·지역이 늘어나 실측이
+달라지면 그때 `HYBRID_SEARCH_TOP_K`(`config.py`)를 낮추는 것으로 대응 가능 —
+이미 설정값으로 빠져 있어 코드 변경 없이 튜닝된다.
+
+**`gemini_provider.py`에 타임아웃이 없었다 — 이번에 고쳤다.** `docs/checklist-team1.md`
+TTJ020 절이 이미 남긴 기록("`genai.Client` 호출에 타임아웃을 안 걸어 둔 것 — 좀비
+프로세스 자체가 그 증거")이 실제로 이 세션까지 남아 있었다(실측 확인, 코드에
+`http_options` 자체가 없었음). "타임아웃 시 재시도 또는 오류 안내"라는 완료 조건은
+타임아웃이 실제로 발동해야 성립하므로, `genai.Client(http_options=types.HttpOptions
+(timeout=...))`를 생성·임베딩 두 클라이언트에 각각 걸었다:
+
+- `GeminiProvider`(생성) — `TIMEOUT_GENERATION_SEC=30`(신규 설정값). F-Q4·
+  `deployment-spec.md`가 이미 "예정"으로 문서화해 뒀던 30초를 그대로 코드로 옮겼다
+  (상품 3안 생성의 F-Q4 타임아웃과 값을 맞춤).
+- `GeminiEmbeddingProvider`(RAG 검색 쿼리 임베딩) — `EMBEDDING_TIMEOUT_SEC=10`(신규
+  설정값, 30초보다 짧게 잡음). RAG 검색 목표가 3초라 임베딩 호출 하나가 30초까지
+  버티면 예산을 10배 넘겨서까지 응답을 막을 수 있어서다. `collect_embeddings.py`
+  배치(최대 80건)도 같은 클라이언트(`factory.py::get_embedding_client()`, `lru_cache`
+  로 공유)를 쓰지만, 그쪽은 실패해도 idempotent 재실행으로 복구되는 배치라 짧은
+  타임아웃이 문제되지 않는다(모듈 docstring 참고).
+
+타임아웃이 걸려도 **새로 재시도 루프를 만들지 않았다** — 실패 시 예외를 던지지 않고
+`stop_reason="error"`(생성)/`status="error"`(임베딩)로 돌려주는 기존 계약(`base.py`
+"재시도는 이 계약 밖이다")을 그대로 따른다. 호출부는 이미 이 실패를 처리하고 있었다
+— `opportunities/themes.py`는 `stop_reason != "complete"`이면 `status="llm_failed"`로
+안내하고(TTJ020), `rag/search.py::_embed_query`는 `status != "ok"`면 벡터 채널만 건너뛰고
+키워드 채널로 계속한다(재시도 없음, 기존 설계 그대로) — 타임아웃이 실제로 발동할 수
+있게 된 지금도 이 두 경로가 "재시도 또는 오류 안내" 완료 조건을 충족한다. **검증**:
+`EMBEDDING_TIMEOUT_SEC=0.001`로 강제해 실제로 1ms 만에 `status="error"`(예외 전파
+없음, 무한 대기 없음)로 돌아오는 것을 확인했고, 기본값(10초)에서는 실키로 정상
+임베딩(768차원)이 그대로 됨을 재확인했다. `.env.example`은 harness 권한 설정상 이
+세션에서 파일 접근이 막혀 있어 갱신하지 못했다 — 두 설정 모두 기본값이 있어 동작에는
+지장 없지만, 다음에 그 파일을 만질 수 있는 세션이 `LLM_API_KEY` 옆에 두 줄 추가할 것.
+
 ### F-Q5. 로깅·마스킹 (TTJ064, 065)
 - 필수 기록: `request_id`, 모델, 프롬프트 버전, 근거 ID, 입출력 토큰, 응답시간, 오류
 - **마스킹:** API 키, 인증 토큰은 저장 전 제거. 사용자 입력 원문은 저장하되 개인정보 패턴(전화·이메일) 마스킹
@@ -2107,7 +2162,8 @@ DB엔 그 배치가 한 번도 실행된 적이 없다(실측: `detail ? 'overvi
 | `PROMO_CHANNEL_LIMITS` | `150 / 800 / 1000 / 45`자 | F-G2-a |
 | `COLLECT_TARGET_REGIONS` | `51110,12720` (춘천·곡성) | `external-api-spec.md` 3장 — 데모 범위 한정(수집 시간 단축용). 한도는 API별이라 **A3(집중률 예측) 외에는 전국 수집이 가능하다** [2026-08-17 정정 — 원래 `A5·A1`이 병목이라고 적혀 있었으나 매뉴얼 실측으로 뒤집혔다] |
 | `DAILY_API_CALL_BUDGET` | `1000` (**API 1종당** 기본값) | **API별 카운터.** 해당 API 80% 도달 시 그 수집 작업만 중단 (`external-api-spec.md` 3장) |
-| `TIMEOUT_GENERATION_SEC` | `30` | F-Q4 |
+| `TIMEOUT_GENERATION_SEC` | `30` | F-Q4 (2026-09-10 TTJ066 구현 — `gemini_provider.py::GeminiProvider`의 `genai.Client` 타임아웃) |
+| `EMBEDDING_TIMEOUT_SEC` | `10` | F-Q4 (2026-09-10 TTJ066 신설 — `GeminiEmbeddingProvider` 전용, RAG 검색 3초 목표에 맞춰 생성용보다 짧게 잡음) |
 | ~~`SESSION_SECRET`~~ | **삭제 — 존재하지 않는다** (F-A2 경고 참고. 세션은 DB 테이블이라 서명 키가 없다) |
 | `SESSION_COOKIE_NAME` | `tj_session` | F-A2 |
 | `SEED_ADMIN_PASSWORD` | (환경변수, **기본값 없음** — 비면 시드 거부) | F-A3 |
