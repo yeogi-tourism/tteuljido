@@ -1,9 +1,9 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeftIcon, LockSimpleIcon } from "@phosphor-icons/react/dist/ssr";
-import { getProposal } from "@/lib/api/proposals";
+import { getProposal, updateProposal } from "@/lib/api/proposals";
 import { useAsync } from "@/lib/useAsync";
 import { useAutosave } from "@/lib/useAutosave";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
@@ -53,6 +53,20 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
     subject: string;
   } | null>(null);
   const autosave = useAutosave();
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  function enqueueSave(patch: Parameters<typeof updateProposal>[1]): Promise<void> {
+    saveQueue.current = saveQueue.current
+      .catch(() => undefined)
+      .then(async () => {
+        setSaveError(null);
+        await updateProposal(proposal.id, { saveMode: "edit", ...patch });
+        autosave.markSaved();
+      })
+      .catch(() => setSaveError("자동저장 실패 — 변경 내용을 확인하고 다시 시도해 주세요."));
+    return saveQueue.current;
+  }
 
   const openEvidence = (e: Evidence, subject: string) =>
     setEvidence({ evidence: e, subject });
@@ -72,6 +86,7 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
           </h1>
         </span>
         <span className="text-xs text-fg-subtle">{autosave.label}</span>
+        {saveError && <span role="alert" className="text-xs text-danger">{saveError}</span>}
 
         <nav className="ml-auto flex gap-1" aria-label="기획 단계">
           <Tab active={tab === "compare"} onClick={() => setTab("compare")}>
@@ -94,7 +109,11 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
           selectedId={selectedId}
           onSelect={(candId) => {
             setSelectedId(candId);
-            autosave.markSaved();
+            enqueueSave({
+              selectedCandidateId: candId,
+              status: "selected",
+              summary: "후보 선택",
+            });
             setTab("course");
           }}
           onOpenEvidence={openEvidence}
@@ -103,10 +122,25 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
         <CourseEditor
           proposalId={proposal.id}
           course={course}
-          onCourseChange={(next) => setCourse(next)}
+          onCourseChange={(next, summary) => {
+            setCourse(next);
+            enqueueSave({
+              course: next,
+              status: "editing",
+              summary,
+            });
+          }}
           validation={proposal.validation}
           onOpenEvidence={openEvidence}
           onSaved={autosave.markSaved}
+          onManualSave={() =>
+            enqueueSave({
+              course,
+              status: "editing",
+              saveMode: "manual",
+              summary: "수동 저장",
+            })
+          }
         />
       )}
 

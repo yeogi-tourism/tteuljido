@@ -462,8 +462,13 @@
 ### PATCH `/api/proposals/{id}`
 후보 선택, 추가 요청("우천 대체 코스 추가" 등) 반영, **상품 확정**. TTJ041, TTJ042, TTJ047.
 
-요청: `{ "selectedCandidateId": "c1", "additionalRequest": "우천 대체 코스 추가", "status": "confirmed" }`
-(세 필드 모두 선택 — 보낸 것만 반영)
+요청: `{ "selectedCandidateId": "c1", "additionalRequest": "우천 대체 코스 추가", "status": "confirmed", "saveMode": "edit" }`
+(필드는 모두 선택 — 보낸 것만 반영)
+
+- `saveMode`: `autosave` | `edit` | `manual` (기본 `edit`)
+  - `autosave`: 마지막 저장본과 `updated_at`만 갱신하고 버전은 만들지 않는다.
+  - `edit`: 후보 선택·코스 편집·확정처럼 사용자 편집 연산 1회를 새 버전으로 남긴다.
+  - `manual`: 사용자가 누른 [저장] 시점의 체크포인트를 새 버전으로 남긴다.
 
 응답: 변경 전후 diff 포함
 ```json
