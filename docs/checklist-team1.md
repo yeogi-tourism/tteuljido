@@ -72,20 +72,28 @@
 
 담당 항목 수: **팀원1 단독 31개** · 두 사람 공동 7개(TTJ001, 024, 031, 047, 058, 064, 066) · 팀원2 단독 29개.
 
-**다음 세션이 바로 이어갈 것**: 🎉 **P5~P7 팀원1 몫 전부 완료·머지됨**(PR #31·#33·#34).
-**P9 착수 — "근거 완전성 % 서버 이관" 팀원1 몫 완료**(2026-09-10, 브랜치
-`feat/p9-evidence-coverage`, PR 대기) — `app/rag/coverage.py` 신규, 상세는 P9 절
-체크박스·`functional-spec.md` F-R10. **남은 건 팀원2가 그 함수를
-`proposals/`·`documents/`에 연결하는 것과 프론트 계산 로직 제거**(P9 나머지 두 항목,
-`feat/web-real-api-integration` PR #35에도 미포함). PR #35(프론트 실제 API 연결,
-auth/regions/trends/opportunities)는 clean 상태로 머지 대기 중.
+**다음 세션이 바로 이어갈 것**: 🎉 **P5~P7 전부 완료·머지됨**(PR #31·#33·#34).
+**P9 "근거 완전성 % 서버 이관" 완료·머지됨**(PR #38) — `app/rag/coverage.py` 신규,
+상세는 P9 절 체크박스·`functional-spec.md` F-R10. **남은 건 팀원2가 그 함수를
+`proposals/`·`documents/`에 연결하는 것과 프론트 `evidenceCoverage.ts` 제거**(이슈
+#11에 댓글로 인계 완료). PR #35(프론트 실제 API 연결)도 머지 완료.
 
-**TTJ066(응답시간 기준) 팀원1 몫 완료**(2026-09-10, 브랜치
-`feat/p8-ttj066-response-time`, PR 대기) — 대시보드·RAG 검색 실측 결과 둘 다 이미
-F-Q4 목표 안이라 새 코드(캐싱·K 축소)는 추가하지 않았고, `gemini_provider.py`에 없던
-타임아웃만 추가했다(`TIMEOUT_GENERATION_SEC`·`EMBEDDING_TIMEOUT_SEC` 신설). 상세는
-아래 TTJ066 체크박스·`functional-spec.md` F-Q4 "구현 정정" 절. **팀원2 몫(상품 3안
-생성·문서 생성 응답시간)은 미착수.**
+**TTJ066(응답시간 기준) 완료·머지됨**(PR #40) — 대시보드·RAG 검색 실측 결과 둘 다
+이미 F-Q4 목표 안이라 새 코드(캐싱·K 축소)는 추가하지 않았고, `gemini_provider.py`에
+없던 타임아웃만 추가했다(`TIMEOUT_GENERATION_SEC`·`EMBEDDING_TIMEOUT_SEC` 신설).
+상세는 아래 TTJ066 체크박스·`functional-spec.md` F-Q4 "구현 정정" 절. **팀원2 몫
+(상품 3안 생성·문서 생성 응답시간)은 미착수.**
+
+⚠️ **막힌 것 — 사람이 해야 함**: `apps/api/.env.example`에 `TIMEOUT_GENERATION_SEC`·
+`EMBEDDING_TIMEOUT_SEC` 두 줄이 안 채워져 있다(`LLM_API_KEY` 근처). 이 파일은
+`.env*` 패턴이라 Claude 세션 권한(subagent·Main 둘 다)이 접근을 막아 손을 못 댔다
+— 둘 다 `app/config.py`에 기본값이 있어 동작엔 지장 없지만, 다음에 사람이 직접
+두 줄 추가할 것.
+
+**다음 세션이 고를 만한 것**: 남은 백엔드 항목(TTJ001·TTJ047·TTJ058·TTJ064)은
+전부 P8(팀원2와 합의 필요) — TTJ064는 특히 `LLM_RUN_LOG`가 팀원2 테이블(`PROPOSAL`·
+`PROMPT_TEMPLATE`)에 FK를 걸어야 해서 혼자 못 만든다(이번 세션에 확인). P10(배포
+접근 제한)은 마감(2026-09-21로 사용자 확인) 전 필요 — 착수 가능.
 
 **TTJ061이 다음 세션(TTJ062·063 프롬프트/가중치 튜닝)에 넘긴 숙제 둘 — 둘 다 수치가 있다.**
 ① **키워드(FTS) 채널이 사실상 죽어 있다** — 21문항 중 19문항 0건. 원인은 조사 결합
