@@ -81,8 +81,16 @@
 **TTJ066(응답시간 기준) 완료·머지됨**(PR #40) — 대시보드·RAG 검색 실측 결과 둘 다
 이미 F-Q4 목표 안이라 새 코드(캐싱·K 축소)는 추가하지 않았고, `gemini_provider.py`에
 없던 타임아웃만 추가했다(`TIMEOUT_GENERATION_SEC`·`EMBEDDING_TIMEOUT_SEC` 신설).
-상세는 아래 TTJ066 체크박스·`functional-spec.md` F-Q4 "구현 정정" 절. **팀원2 몫
-(상품 3안 생성·문서 생성 응답시간)은 미착수.**
+상세는 아래 TTJ066 체크박스·`functional-spec.md` F-Q4. **팀원2 몫(상품 3안 생성·
+문서 생성 응답시간)은 미착수.**
+
+**문서 정리 완료·머지됨**(PR #41, 2026-09-10) — `change-log.md`(159KB→27KB)·
+`backend-structure.md`(날짜별 이력 블록 제거)·`functional-spec.md`(2208줄→938줄)
+세 문서가 같은 내용을 반복 서술하던 걸 역할별로 분리했다(정본=지금 사실만, 판단
+서사는 change-log 한 줄로). **이 0장 표(특히 "백엔드" 행)에도 같은 문제가 남아
+있다** — TTJ별 서술이 계속 누적돼 한 셀이 지나치게 길다. 다음에 여유 있을 때
+같은 기준으로 정리할 만하다(사용자가 명시적으로 요청한 적은 아직 없음 — 먼저
+확인하고 진행할 것).
 
 ⚠️ **막힌 것 — 사람이 해야 함**: `apps/api/.env.example`에 `TIMEOUT_GENERATION_SEC`·
 `EMBEDDING_TIMEOUT_SEC` 두 줄이 안 채워져 있다(`LLM_API_KEY` 근처). 이 파일은
