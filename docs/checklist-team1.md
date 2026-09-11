@@ -284,7 +284,19 @@ P3는 "필드 이름이 같다고 같은 ID 공간이 아니다"를 세 번(A7·
   다음에 수집을 다시 돌릴 때 갈아끼우면 TTJ013을 따로 돌릴 필요가 줄어든다. 지금은 수집 후 `dedupe.py`를
   한 번 더 돌리는 것으로 같은 결과가 되므로 급하지 않다
 - `GET /api/regions`의 "수집된 지역만 노출" 필터 — P3가 끝나 이제 판단 근거가 생겼다(P2 마지막 항목)
-- `InMemoryQuotaTracker` → `API_FETCH_LOG` 집계 교체 (P1 마지막 항목). 재시작하면 카운트가 0으로 돌아간다
+- ~~`InMemoryQuotaTracker` → `API_FETCH_LOG` 집계 교체~~ — **해결 (2026-09-12)**.
+  `fetch_log.py::DbQuotaTracker`를 새로 추가해 `used_today()`가 `API_FETCH_LOG`에서
+  `source_api LIKE '{api}:%'` AND 오늘(UTC 자정 이후) 조건으로 집계하도록 바꿨다.
+  `record()`는 일부러 no-op — 실제 기록은 이미 `record_fetch()`가 해서 중복 집계를
+  막기 위해서다. `TourApiClient()` 생성부 8곳(수집기 7개 + `regions/seed.py`)을
+  `TourApiClient(quota=DbQuotaTracker(db))`로 교체했고, `regions/seed.py`의
+  `fetch_provinces`·`fetch_sigungu`가 `record_fetch`를 안 남기던 것도 함께 고쳐서
+  지역 시드 호출분도 집계에 잡히게 했다. 재시도 단위 정밀 카운트는 포기했다 —
+  `api_fetch_log`가 `call()` 1회당 최종 결과 1행만 남기는 구조라 재시도로 소모된
+  포털 쪽 실제 호출 수를 다 못 세지만, 정지선(`API_BUDGET_STOP_RATIO`)이 이미 20%
+  마진을 두고 있어 허용 범위로 판단. `InMemoryQuotaTracker`는 DB 없는 테스트용
+  폴백으로 남겼다. 로컬 PostgreSQL로 오늘/어제 구분·API별 합산·프로세스 재시작
+  시뮬레이션을 검증했다(`tests/shared/test_fetch_log_quota.py`, 5건 통과)
 - ~~**`derive_theme_fit`이 매일 새 행을 쌓는다**~~ — **해결 (2026-08-24, TTJ016 착수 전 최우선 처리)**.
   `derive_theme_fit`이 매 실행마다 기존 `theme_fit:%` 행을 전량 삭제하고 다시 쓰도록 고쳤다
   (`app/metrics/derive_metrics.py`). 이 배치는 항상 `PLACE_THEME` 전체를 다시 읽어 전량

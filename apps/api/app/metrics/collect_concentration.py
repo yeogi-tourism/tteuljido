@@ -55,7 +55,7 @@ from app.config import settings
 from app.metrics.models import MetricSnapshot
 from app.regions.models import Region
 from app.shared.db import SessionLocal
-from app.shared.fetch_log import record_fetch
+from app.shared.fetch_log import DbQuotaTracker, record_fetch
 from app.shared.tour_api import ApiCode, TourApiClient, TourApiResult
 
 METRIC_TYPE = "concentration_30d"
@@ -182,8 +182,8 @@ async def collect_one_region(
 
 async def run(ldong_codes: list[str]) -> None:
     today = date.today()
-    client = TourApiClient()
     db = SessionLocal()
+    client = TourApiClient(quota=DbQuotaTracker(db))
     try:
         regions = db.scalars(select(Region).where(Region.ldong_code.in_(ldong_codes))).all()
         found = {r.ldong_code for r in regions}

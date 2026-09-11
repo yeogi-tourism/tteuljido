@@ -66,7 +66,7 @@ from sqlalchemy.orm import Session
 from app.metrics.models import MetricSnapshot
 from app.regions.models import Region
 from app.shared.db import SessionLocal
-from app.shared.fetch_log import record_fetch
+from app.shared.fetch_log import DbQuotaTracker, record_fetch
 from app.shared.tour_api import ApiCode, TourApiClient, TourApiResult
 
 _AGGREGATE_SIGNGU_CODE = "0"  # 시도 전체 집계행 (A14·A15) — REGION 에 없는 코드라 자연히도 걸러지지만 명시적으로 처리
@@ -186,8 +186,8 @@ async def _collect_one(
 async def run(base_ym: str) -> None:
     month_start = date(int(base_ym[:4]), int(base_ym[4:6]), 1)
 
-    client = TourApiClient()
     db = SessionLocal()
+    client = TourApiClient(quota=DbQuotaTracker(db))
     try:
         provinces = _province_regions(db)
         if not provinces:

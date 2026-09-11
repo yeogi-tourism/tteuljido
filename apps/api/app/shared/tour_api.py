@@ -8,8 +8,9 @@
    같은 실패로 처리하면 화면 표기가 틀린다 (TTJ014, R4)
 
     from app.shared.tour_api import TourApiClient, ApiCode
+    from app.shared.fetch_log import DbQuotaTracker
 
-    client = TourApiClient(quota=InMemoryQuotaTracker())
+    client = TourApiClient(quota=DbQuotaTracker(db))
     result = await client.call(ApiCode.A1, "areaBasedList2", {"areaCode": "38"})
     if result.status == "ok":
         ...
@@ -261,8 +262,9 @@ class QuotaTracker(Protocol):
     **한도가 API별이므로 카운터도 API별이다** (`external-api-spec.md` 3장).
     전역 단일 카운터로 만들면 가용량 16,000 중 800 에서 전체가 멈춘다.
 
-    P3 에서 `API_FETCH_LOG` 기반 구현으로 교체한다 — 프로세스가 재시작돼도
-    카운트가 유지돼야 하기 때문이다. 인터페이스는 그대로 둔다.
+    프로덕션 경로는 `fetch_log.py::DbQuotaTracker`(`API_FETCH_LOG` 집계 기반,
+    프로세스 재시작에도 카운트 유지)를 쓴다. 순환 import를 피하려고 구현체는
+    이 모듈이 아니라 `fetch_log.py`에 있다 — 이 프로토콜만 여기 남긴다.
     """
 
     def used_today(self, api: ApiCode) -> int: ...
@@ -271,11 +273,11 @@ class QuotaTracker(Protocol):
 
 @dataclass
 class InMemoryQuotaTracker:
-    """프로세스 메모리 카운터 — **P1 임시 구현.**
+    """프로세스 메모리 카운터 — **DB 없이 쓰는 폴백(테스트용).**
 
     한계가 분명하다: 재시작하면 0 으로 돌아가고, 워커가 여러 개면 각자 센다.
     실제 한도는 포털이 계정 단위로 세므로 이 값은 **하한**일 뿐이다.
-    P3 에서 `API_FETCH_LOG` 집계로 바꾼다.
+    프로덕션 경로는 `fetch_log.py::DbQuotaTracker`를 쓴다.
     """
 
     _counts: dict[tuple[date, ApiCode], int] = field(

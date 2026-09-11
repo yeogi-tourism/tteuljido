@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session
 
 from app.regions.models import Region, RegionAlias
 from app.shared.db import SessionLocal
+from app.shared.fetch_log import DbQuotaTracker, record_fetch
 from app.shared.tour_api import ApiCode, TourApiClient, TourApiResult
 
 # 시도 개편으로 구 명칭이 아직 A7·A8 등 3rd-party 응답에 돌아다니는 경우
@@ -90,8 +91,9 @@ def _require_ok(result: TourApiResult, context: str) -> list[dict]:
     return result.items
 
 
-async def fetch_provinces(client: TourApiClient) -> list[dict]:
+async def fetch_provinces(client: TourApiClient, db: Session) -> list[dict]:
     result = await client.call(ApiCode.A1_KOR, "ldongCode2", {}, num_of_rows=100)
+    record_fetch(db, result)
     return _require_ok(result, "시도 목록")
 
 
@@ -107,10 +109,11 @@ def _is_self_contained(province_code: str) -> bool:
     return len(province_code) == 5
 
 
-async def fetch_sigungu(client: TourApiClient, province_code: str) -> list[dict]:
+async def fetch_sigungu(client: TourApiClient, db: Session, province_code: str) -> list[dict]:
     result = await client.call(
         ApiCode.A1_KOR, "ldongCode2", {"lDongRegnCd": province_code}, num_of_rows=100
     )
+    record_fetch(db, result)
     return _require_ok(result, f"시군구 목록 (시도 {province_code})")
 
 
@@ -159,10 +162,10 @@ def _seed_province_aliases(db: Session) -> None:
 
 
 async def run() -> None:
-    client = TourApiClient()
     db = SessionLocal()
+    client = TourApiClient(quota=DbQuotaTracker(db))
     try:
-        provinces = await fetch_provinces(client)
+        provinces = await fetch_provinces(client, db)
         print(f"[seed] 시도 {len(provinces)}개 수신")
 
         total = 0
@@ -176,7 +179,7 @@ async def run() -> None:
                 continue
 
             province_code = raw_code.zfill(2)
-            sigungu_list = await fetch_sigungu(client, province_code)
+            sigungu_list = await fetch_sigungu(client, db, province_code)
             for sigungu in sigungu_list:
                 sigungu_code = str(sigungu["code"]).zfill(3)
                 sigungu_name = str(sigungu["name"])
