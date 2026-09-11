@@ -3,64 +3,68 @@
 > 자주 바뀌는 것만 여기 둔다. 잘 안 바뀌는 규칙·구조는 `../apps/web/CLAUDE.md`.
 > 작업이 끝나면 이 파일을 갱신할 것.
 >
-> 최종 갱신: 2026-08-14
+> 최종 갱신: 2026-09-07
 
 ## 지금 상태
 
-**팀원2 화면은 현재 mock 경로가 남아 있으나, 백엔드 전체가 미연결인 상태는 아니다.**
-인증·지역·트렌드·기회카드는 실제 API가 구현됐다. 요청형은 이슈 #15부터 완성된 엔드포인트별로
-실제 API에 연결하고, #18까지 전체 화면을 mock으로 유지하지 않는다.
-결정: 프론트는 여기서 멈추고 백엔드 개발로 전환. 화면·디자인은 백엔드 만들며 보완.
+**팀원1 도메인(인증·조직·지역·트렌드·기회카드)은 실제 API에 붙었다.** 2026-09-07,
+브랜치 `feat/web-real-api-integration`. 팀원2 도메인(요청형 기획·문서·홍보)은 백엔드
+`app/proposals/`·`app/documents/`가 아직 비어 있어 mock 유지가 맞다 — 다만
+`POST /api/proposals/parse` 하나는 이미 서버에 떠 있다.
 
 | 경로 | 화면 | 담당 | 상태 |
 |---|---|---|---|
 | `/` | 랜딩 (심사위원·첫 방문자) | 공통 | 완료 |
-| `/login` | S0 로그인 | 팀원1 | ⚠️ **재작업 필요** — 회사코드+아이디+비번으로 교체 |
-| `/password` | S0-1 비밀번호 변경 | 팀원1 | 미착수 |
-| `/org` | S8 조직 관리 (관리자 전용) | 팀원1 | 미착수 |
-| `/home` | S1 앱 홈 — 지도·기회 알림·최근 기획 | 공통 | 완료 |
-| `/dashboard` | S2 트렌드 레이더 + S3 지역 비교 | 팀원1 | 완료 |
-| `/proposals/new` | S4 조건 입력 | 팀원2 | 완료 |
-| `/proposals` | 내 기획 목록 | 팀원2 | 완료 |
-| `/proposals/[id]` | S5 후보 비교 + S6 코스 편집 | 팀원2 | 완료 |
-| `/promo` | 문서·홍보물 목록 | 팀원2 | 완료 |
-| `/promo/[proposalId]` | S7 기획서·1p요약·개조식보고서·일정표·홍보 | 팀원2 | 완료 |
+| `/login` | S0 로그인 | 팀원1 | 완료 — **실 API 연결됨** (회사코드+아이디+비번, 서버 세션 쿠키) |
+| `/password` | S0-1 비밀번호 변경 | 팀원1 | 완료 — 실 API 연결됨 |
+| `/org` | S8 조직 관리 (관리자 전용) | 팀원1 | 완료 — 실 API 연결됨 |
+| `/home` | S1 앱 홈 — 지도·기회 알림·최근 기획 | 공통 | 완료 (알림·지도 **실 API**, 최근 기획만 mock) |
+| `/dashboard` | S2 트렌드 레이더 + S3 지역 비교 | 팀원1 | 완료 — **실 API 연결됨** |
+| `/proposals/new` | S4 조건 입력 | 팀원2 | 완료 (기회카드 사전채움·조건분석 실 API, 생성은 mock) |
+| `/proposals` | 내 기획 목록 | 팀원2 | 완료 (mock) |
+| `/proposals/[id]` | S5 후보 비교 + S6 코스 편집 | 팀원2 | 완료 (mock) |
+| `/promo` | 문서·홍보물 목록 | 팀원2 | 완료 (mock) |
+| `/promo/[proposalId]` | S7 기획서·1p요약·개조식보고서·일정표·홍보 | 팀원2 | 완료 (mock) |
 
 전체 흐름이 클릭으로 끝까지 돈다:
 로그인 → 지도 → 트렌드 레이더 → 기회 카드 → 조건 입력 → 3안 생성 → 후보 선택 → 코스 편집 → 확정 → 문서
 
-### 로그인에 대해 ⚠️ 08-14 결정 뒤집힘 — 재작업 대상
+### 실제 API 연결 상태 (2026-09-07 실측)
 
-**현재 코드는 인증이 아니다.** 비밀번호가 없고 입력값을 검증하지 않으며, 기관·담당자를 자유 텍스트로 받는다.
-**이 방식을 폐기하고 실제 계정 체계로 교체하기로 했다** (`requirements.md` 5장).
+`NEXT_PUBLIC_DATA_SOURCE=api` 로 켰을 때 실제 왕복이 확인된 엔드포인트.
 
-폐기 이유: 자유 입력이라 표기가 흔들려 TTJ003(내 기획 목록)·TTJ049(변경자)가 동작하지 않고,
-한 기관에 과장·주임·주무관이 있는데 계정이 하나뿐이라 개인을 구분할 수 없다.
+| 엔드포인트 | 화면 | 실측 |
+|---|---|---|
+| `POST /api/auth/login` · `GET /me` · `POST /logout` · `POST /password` | `/login`, `/password` | 로그인→쿠키 유지→로그아웃 후 401 |
+| `GET /api/org/members` 외 3종 | `/org` | 관리자 전용, 서버가 403 |
+| `GET /api/regions` | 전 화면 지역 셀렉터 | 269개 지역 |
+| `GET /api/trends?regionCode=` | `/dashboard` S2 | 춘천 4지표 `ok`, 곡성 `concentrationRisk` `no_data` |
+| `GET /api/trends/compare?regionCodes=` | `/dashboard` S3 | `normalized` + 표본<2면 `null` |
+| `GET /api/opportunities` (+ 5개 필터) | `/dashboard`, `/home` | 춘천 4장 / 곡성 0장(F-O1 게이트 미달) |
+| `POST /api/opportunities/{id}/read` | `/home` 알림 | 204, 미읽음 목록에서 제거 |
+| `POST /api/opportunities/{id}/to-proposal` | `/proposals/new?from=` | 서버 `conditions` → S4 폼 모델 변환 |
+| `GET /api/health` | 헤더 뱃지 | `{status,env}` → `HealthState` 매핑 |
 
-**교체할 내용**
-
-| 지금 | 바뀔 것 |
-|---|---|
-| 소속 유형·기관명·담당자 자유 입력 | **회사코드 + 아이디 + 비밀번호** (S0, TTJ068) |
-| 비밀번호 없음 | 해시 저장 + 첫 로그인 시 강제 변경 (S0-1, TTJ070) |
-| localStorage `tj:session` | **서버 세션 + HttpOnly 쿠키** — 스크립트가 못 읽게 |
-| 계정 개념 없음 | 관리자가 직원 계정 발급 (S8 조직 관리, TTJ069) |
-| `owner` = `"이름 (기관명)"` 문자열 | `org_id` + `owner_user_id` 참조 |
-| 둘러보기 = 값 통과 | **체험 계정으로 진짜 로그인** (심사 시연용 실제 계정 2개) |
-
-- 화면 설계는 `screen-design.md` S0 · S0-1 · S8
-- 작업 항목은 `checklist-team1.md` P1-A — **백엔드 P1과 함께** 한다. 늦으면 전 라우터를 다시 손대게 된다
-- 개인정보: 이메일·연락처는 **여전히 받지 않는다.** 아이디 방식이라 필요 없다
+> **시드 계정 비밀번호가 바뀌었다** — `CHUNCHEON/admin` 은 검증 중 임시 비밀번호 상태를
+> 풀어야 해서 `tteuljido-demo-2026` 으로 변경했다(`GOKSEONG/admin` 은 이전 세션이 이미 변경).
 
 ## 백엔드와 합의 필요 ⚠️
 
 프론트가 필요해서 만들었지만 **`api-contract.md` 에 없는 항목**. 늦게 발견하면 양쪽 다 고쳐야 한다.
 
-- [ ] `concentration30d[].forecast: boolean` — 실측·예측 구분. 없으면 예측을 확정처럼 그리게 됨 (TTJ048 위반)
+- [x] ~~`concentration30d[].forecast`~~ — **항목 소멸 (09-07).** 백엔드는 30일 시계열을 아예
+      내보내지 않는다(A3 관광지별 원본을 TTJ008이 지역 평균으로 축약 → `concentrationRisk`
+      스칼라 하나). 30일 막대 차트(`ConcentrationChart.tsx`)를 삭제하고 그 자리를
+      `concentrationRisk` 지표 카드로 바꿨다. **시계열을 화면에 되살리려면 백엔드가 먼저
+      지역×일자 단위 응답을 만들어야 한다 — 프론트에서 해결할 수 없다.**
 - [ ] `docNo` — 관리번호(TTJ-2026-0811-01). 행정 실무에서 문서번호로 부름. **서버 발번 필요**
 - [ ] 근거 완전성 % — 지금 프론트 계산(`apps/web/lib/evidenceCoverage.ts`). 문서 생성 시점 값이 고정돼야 하므로 서버로 옮길 것
-- [ ] `evidence.reason / role / themeFit` — 기획서 기능 4가 요구하는 추천 이유·중심연관 여부·테마 적합성
-- [ ] `GET /api/health` — 공공API 연결 상태 (정상 / 캐시 표시 중 / 끊김)
+- [x] ~~`evidence.reason / role`~~ — **기회 카드는 해결됨 (09-07).** 응답에 Evidence 객체는
+      없지만 `reason`(규칙 기반)·`evidencePlaces[].role`·`sourceApi`·`computedAt` 이 있어
+      `lib/opportunityCard.ts` 에서 Evidence 로 감쌌다. `themeFit` 은 여전히 없다
+- [ ] `GET /api/health` — 공공API 연결 상태 (정상 / 캐시 표시 중 / 끊김). 지금 응답은
+      `{status,env}` 뿐이라 **degraded(캐시 표시 중)를 구분할 근거가 없다** — 프론트는
+      ok/down 둘로만 매핑하고 있다 (P9 몫)
 - [ ] `GET /api/proposals/{id}/itinerary` → `{ days: ItineraryDay[] }` — 관광객용 일정표(S7 일정표 탭). `document` 응답은 `sections[]` 뿐이라 담을 자리가 없고, 일정표는 관광객에게 그대로 나가는 산출물이라 문서 본문과 형태가 다르다. 프론트는 `lib/api/documents.getItinerary` 에 "계약 미반영" 주석 + mock 으로 진행 중
 - [x] ~~S1 경로 변경~~ — 랜딩을 `/`, 앱 홈을 `/home` 으로 분리. **`screen-design.md` 0장에 반영 완료 (08-14)**
 
@@ -77,15 +81,21 @@
 
 ### API 연결 (엔드포인트별 점진 전환)
 
-- [ ] **이슈 #15:** `POST /api/proposals/parse` 구현 즉시 `parseRequest()` 실제 연결 + Gemini 수동 검증
-- [x] **이슈 #16:** 목록·상세·자동/수동저장·실제값 diff·상태 전이·이력·복원 API를 실제 PostgreSQL에 연결하고 실제 DB 종단 테스트 추가
-- [x] **이슈 #17:** `POST /api/proposals` 실제 연결. 실제 TourAPI·RAG·Gemini와 후보 비교 화면 연결 완료
-- [ ] **이슈 #18:** 실제 RAG·기회카드 연결 후 운영 경로의 fixture 제거
-- [ ] `apps/web/lib/api/*.ts` 의 `USE_MOCK` 분기 제거
-- [ ] `apps/web/lib/mocks/` 폴더 통째로 삭제
+- [x] ~~**팀원1 도메인**~~ — auth·org·regions·trends·opportunities 실 API 연결 완료 (09-07)
+- [x] ~~**이슈 #18** 중 기회카드 부분~~ — `GET /api/opportunities` 실 연결, 필터·정렬 전부 서버측 (09-07)
+- [ ] **이슈 #15:** `POST /api/proposals/parse` — **서버에는 이미 떠 있다.** Gemini 수동 검증만 남음
+- [x] **이슈 #16:** 목록·상세·자동/수동저장·실제값 diff·상태 전이·이력·복원 API를 실제 PostgreSQL에 연결하고 실제 DB 종단 테스트 추가 — **백엔드 완료, develop 머지됨 (09-09)**. 프론트 연결은 이 PR 범위 밖(팀원2 도메인)
+- [x] **이슈 #17:** `POST /api/proposals` 실제 연결. `sourceCardId`를 요청 바디에 포함해
+      기회 카드 근거를 유지하며 실제 TourAPI·RAG·Gemini 후보 비교 화면까지 연결 완료
+- [ ] **이슈 #18** 나머지 — 실제 RAG 연결 후 운영 경로의 fixture 제거(기회카드 부분은 위에서 완료)
+- [ ] `apps/web/lib/api/{proposals,documents,places}.ts` 의 `USE_MOCK` 분기 제거 (팀원2 도메인만 남음)
+- [ ] `apps/web/lib/mocks/{proposals,proposalDetail,store}.ts` 삭제
+      (`mocks/{trends,opportunities}.ts` 는 실 API 연결 후에도 화면 검토용으로 남겨둠)
 - [ ] `apps/web/lib/api/proposals.ts` 의 "데모 전용" 블록(`CAN_RESET_DEMO`·`resetDemoData`) + `components/proposals/ResetDemoData.tsx` 삭제
-- [ ] `.env.local` 에 `NEXT_PUBLIC_DATA_SOURCE=api`
+- [ ] `.env.local` 에 `NEXT_PUBLIC_DATA_SOURCE=api` — **데모 전 반드시.** 미설정이 곧 mock 이고
+      경고가 없어서, 로그인은 되는데 대시보드 숫자만 가짜인 상태가 조용히 성립한다
 - [ ] 생성 직후 목록 재조회 정책 결정
+- [ ] `GET /api/places` 미구현 — 장소 검색·대체 후보(S4·S6)는 계속 mock (TTJ046)
 
 > **08-15 정리 완료** — `lib/mocks/` 를 `lib/api/` 밖에서 부르던 4곳을 없앴다.
 > 이제 `app/`·`components/` 어디에도 mock import 가 없으므로, 위 작업은 `lib/` 안에서만 끝난다.
@@ -117,6 +127,12 @@
 | 08-14 | 회사코드 + 아이디 방식 (이메일 아님) | 곡성군청은 기관 도메인이 있지만 **작은 여행사는 회사 이메일이 없다.** 이메일 도메인으로 소속을 판별하면 타깃 절반이 안 맞음. 아이디 방식이면 개인정보도 안 받음 |
 | 08-14 | 결재·승인 워크플로 안 넣음 | 지자체는 온나라에서 이미 결재(이중 결재). 우리 승인은 법적 효력 없음. **승인 전에도 PDF 인쇄로 우회됨** — 막으면 초안 공유라는 정상 사용까지 막힘 |
 | 08-14 | 관리자 화면을 별도 사이트 아닌 앱 안 메뉴로 | 관리자도 평소엔 기획 만드는 실무자다. 사이트가 갈리면 로그인을 두 번 함. 사이드바 메뉴 한 줄로 끝 |
+| **09-07** | **`types/*.ts` 는 백엔드 스키마를 옮긴 것만 담는다. 화면 편의 필드를 섞지 않는다** | 옛 `types/trends.ts` 는 프론트가 "이랬으면 좋겠다"를 적어 둔 파일이었고 실제 응답과 필드가 하나도 안 맞았다. 타입이 계약이 아니면 `USE_MOCK=false` 로 켜는 순간 `undefined` 가 화면에 그럴듯하게 그려진다(에러가 안 난다). 화면용 파생값은 `lib/{trendMetrics,opportunityCard}.ts` 로 분리 |
+| 09-07 | 지표는 `value` 가 아니라 `status` 를 먼저 본다 | 백엔드가 결측을 0·평균으로 안 채우는데(F-D3-2 R4) 화면이 채우면 그 원칙이 무의미해진다. 곡성 `concentrationRisk` 가 실제로 `no_data` 라 바로 드러나는 자리 |
+| 09-07 | 30일 집중률 차트 삭제 | 백엔드에 시계열이 없다(스칼라 `concentrationRisk` 뿐). 남겨두면 다른 지표는 실데이터인데 차트만 가짜인 화면이 된다 |
+| 09-07 | 기회 카드 근거에 LLM `pitch` 를 인용하지 않음 | TTJ022 가 `reason`(규칙 기반)과 `pitch`(LLM)를 분리해 둔 이유가 F-Q1 문장 검증 부재다. 근거 뱃지·모달은 `reason` 만 쓰고 `pitch` 는 "AI 참고 설명"으로 시각적으로 분리 |
+| 09-07 | 목록 필터를 전부 서버 쿼리로 | 지역 셀렉터를 바꿔도 기회 카드가 전국 그대로였다. 서버가 `regionCode`/`theme`/`minScore`/`sortBy` 를 이미 지원하는데 프론트가 안 쓰고 전량을 받아 화면에서 걸렀다 |
+| 09-07 | 응답→폼 이름 변환을 `lib/api/` 한 곳에서 | `to-proposal` 서버 `conditions`(`regionCode`/`target`/`mustInclude`)와 S4 폼(`ldongCode`/`audience`/`mustPlaces`)은 이름이 전부 다르다. 변환을 화면에 두면 화면마다 규칙이 갈린다 — `unresolvedFields` 의 `target`→`audience` 도 같이 변환해야 경고가 붙는다 |
 
 ## 시연 메모
 
@@ -127,7 +143,19 @@
 
 ---
 
-## ⚠️ 미해결 — 지도·mock 이 광주·전남 통합을 반영 못 함 (2026-08-18 발견)
+## ✅ 해결됨 — 지도·mock 이 광주·전남 통합을 반영 못 함 (08-18 발견 → 09-07 해결)
+
+`lib/koreaProvinces.ts` 의 광주(`29`)·전남(`46`) 두 항목을 `d` 문자열을 이어붙여
+`12`(전남·광주) 한 항목으로 합쳤다. mock 지역코드도 DB 실측값으로 정정
+(곡성 `46720`→`12720`, 여수 `46130`→`12130`, `areaName` → `전남광주통합특별시`).
+
+**회귀 확인 방법** — 지도 시도코드 집합과 `GET /api/regions` 시도코드 집합이
+양방향으로 일치해야 한다(2026-09-07 실측: 양쪽 16개, 차집합 0).
+
+<details>
+<summary>당시 증상 기록 (참고용)</summary>
+
+### ⚠️ 미해결 — 지도·mock 이 광주·전남 통합을 반영 못 함 (2026-08-18 발견)
 
 **증상 둘.** 데모 두 축 중 하나인 곡성군이 걸린다.
 
@@ -161,3 +189,5 @@
 
 > **mock 값을 손으로 짐작하지 말 것.** 위 psql 로 실제 코드를 뽑아서 쓴다.
 > xlsx 를 근거로 삼았다가 이 사달이 났다 (`CLAUDE.md` 2026-08-18 항목).
+
+</details>

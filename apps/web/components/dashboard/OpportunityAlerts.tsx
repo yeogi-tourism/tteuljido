@@ -8,6 +8,11 @@ import { useAsync } from "@/lib/useAsync";
 import { Button } from "@/components/ui/Button";
 import { EvidenceBadge } from "@/components/ui/EvidenceBadge";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
+import {
+  cardEvidence,
+  cardTitle,
+  notificationLabel,
+} from "@/lib/opportunityCard";
 import type { OpportunityCard } from "@/types/opportunities";
 
 /**
@@ -82,6 +87,8 @@ function AlertRow({
   card: OpportunityCard;
   onRead: () => void;
 }) {
+  const why = notificationLabel(card);
+
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
       <span
@@ -90,16 +97,22 @@ function AlertRow({
         role="img"
       />
       <span className="text-sm font-medium text-fg">
-        {card.regionName ?? card.regionCode} · {card.theme}
+        {card.regionName} · {cardTitle(card)}
       </span>
+      {/* "새 기회"와 "점수가 크게 바뀐 기존 기회"를 구분한다 (TTJ025) */}
+      {why && (
+        <span className="shrink-0 rounded-full bg-primary-subtle px-2 py-0.5 text-xs font-medium text-primary">
+          {why}
+        </span>
+      )}
       <span className="text-sm text-fg-muted">{card.reason}</span>
-      {card.evidence && <EvidenceBadge evidence={card.evidence} />}
+      <EvidenceBadge evidence={cardEvidence(card)} />
       <span className="ml-auto flex items-center gap-1">
         <Button variant="ghost" size="sm" onClick={onRead}>
           읽음
         </Button>
         <Link
-          href={`/dashboard#${card.id}`}
+          href={`/dashboard?region=${card.regionCode}#${card.id}`}
           className="inline-flex h-9 cursor-pointer items-center rounded-md border border-line-strong px-3 text-[13px] font-medium text-fg transition-colors duration-200 ease-out hover:border-primary hover:bg-primary-subtle"
         >
           보기

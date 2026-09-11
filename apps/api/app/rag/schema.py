@@ -513,3 +513,30 @@ class PlaceAttributionResult(BaseModel):
                 for p in self.places
             ],
         }
+
+
+# ---------------------------------------------------------------------------
+# 근거 완전성 % (P9) — `coverage.py`만 이 블록을 쓴다. 기존 정의는 안 바꿨다.
+# ---------------------------------------------------------------------------
+
+
+class CourseItemEvidenceStatus(BaseModel):
+    """팀원2 `CourseItem` 1건 → 이 두 필드만 뽑아 넘기면 된다.
+
+    `CourseItem`(팀원2 계약, `proposals/schema.py`) 자체를 이 파일이 import하지
+    않는다 — 계산 함수가 그쪽 스키마 변경에 얽히지 않도록 최소 입력만 받는다.
+    """
+
+    hasEvidence: bool = Field(
+        description="프론트 evidenceCoverage.ts와 동일 판정: `evidence?.sourceApi`가 있는가"
+    )
+    hasUnverified: bool = Field(description="`unverified` 배열이 비어있지 않은가")
+
+
+class EvidenceCoverage(BaseModel):
+    """문서 생성 시점에 계산해 고정 저장할 값. 필드는 프론트 `EvidenceCoverage`(TS)와 1:1."""
+
+    total: int
+    withEvidence: int
+    percent: int = Field(description="0~100 정수, total=0이면 0")
+    unverifiedPlaces: int

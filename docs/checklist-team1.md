@@ -61,7 +61,7 @@
 | 영역 | 상태 |
 |---|---|
 | 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
-| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5는 팀원1 몫 전부 완료(TTJ017~025 전부, TTJ024는 팀원1 몫만), 🎉 P6 전체 완료(TTJ026~**TTJ033** 전부, 2026-09-03) — **P7 착수, TTJ055(관광사진 후보 매칭) 완료(2026-09-04, 브랜치 `feat/p7-ttj055-photo-matching` → PR, 머지는 사용자). 남은 P7: TTJ056·TTJ061.** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·**`rag/evidence`**(F-R6 근거 패키지 조립 — TTJ031로 실구현 완료, mock 아님)·**`rag/verification`**(F-R7 생성 장소 존재 검증 — TTJ032, 생성 **후** 호출이라 `evidence.py`와 파일을 나눴다)·**`rag/attribution`**(TTJ033 장소별 출처 표시 — 검증 **후** 호출, DB를 모르는 순수 함수. 화면 M1 근거 상세 모달의 여섯 줄과 1:1)·`rag/chunking`·`rag/embedding`·**`rag/search`**(F-R3 필터+F-R4 하이브리드검색+F-R5 리랭킹 진입점)·**`rag/rerank`**(F-R5 4항목 가중합, 순수함수)·`regions`·`metrics`·`places`·`jobs`·`trends`·**`opportunities`** 동작. `shared/llm/`도 완료(생성+임베딩 둘 다, 아래 LLM 행) — TTJ020이 생성 첫 실사용(`generate()` 호출 실측 확인), TTJ021은 LLM 미사용(순수 규칙 기반), TTJ022는 `reason`에 LLM 텍스트를 아예 인용하지 않음(카드 생성 자체는 LLM 실패와 무관하게 동작, 실측 확인), TTJ027이 임베딩 첫 실사용. 도메인 라우터는 `auth`·`org`·`regions`·`trends`·**`opportunities`**(`GET /api/opportunities`+`POST /{id}/read`(TTJ025)+`POST /{id}/to-proposal`(TTJ024), 엔드포인트 3개 전부 등록 완료) 등록됨 — `proposals`·`documents`는 아직 빈 파일(TTJ024도 `POST /api/proposals`가 `sourceCardId`를 받는 쪽은 팀원2 몫으로 남아 있음). `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`(TTJ022)·`NOTIFICATION`(TTJ025)·**`PLACE_CHUNK`**(TTJ026, 이번 브랜치 rebase로 develop에 합류·TTJ027이 `embedding` 컬럼 확정)·**`RERANK_LOG`**(TTJ030) 테이블 — DB 테이블 총 21개(아래 DB 행). **`PLACE.data_completeness`가 그동안 전량 NULL이었던 것을 TTJ030이 발견·적재**(`places/{completeness,compute_completeness}.py` 신설). **TTJ031로 팀원1↔팀원2 RAG 경계가 실데이터로 이어졌다** — `app/proposals/service.py::get_evidence_package`가 mock 대신 실구현을 부르며 **호출부 수정 0줄**(실측 확인). **TTJ055로 `PLACE_MEDIA.relevance_verified`가 처음 채워졌다**(`places/{media_relevance,media_matching,verify_media}.py` 신설 — 판정 기준을 이번에 정의, 새 컬럼·마이그레이션 없음). TTJ031·TTJ032·TTJ033·TTJ055 넷 다 새 테이블 없음 — **`LLM_RUN_LOG`는 TTJ064 소유라 만들지 않았고**, 결과를 그 테이블 jsonb에 바로 넣을 모양(`log_payload()`)으로 돌려주는 데서 그쳤다(`RERANK_LOG`까지 셋이 같은 방식이라 TTJ064가 한 번에 이어 붙이면 된다). 🚨 **TTJ032가 TTJ013 회귀를 발견했다 — 재수집(`collect_places`)이 병합을 되돌려 흡수됐던 `PLACE` 행 2개가 되살아나 있다**(`data-model.md` PLACE절, `places/` 소유라 미수정). **TTJ033이 그 회귀를 «같은 이름·다른 `contentId`»로 실제 재현**했고, 임의로 합치지 않고 `duplicateNames`로 드러내는 쪽을 택했다(합치면 동일성 판정 규칙이 `verification.py`와 두 벌이 된다) |
+| 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5는 팀원1 몫 전부 완료(TTJ017~025 전부, TTJ024는 팀원1 몫만), 🎉 P6 전체 완료(TTJ026~**TTJ033** 전부, 2026-09-03) — **🎉 P7(TTJ055·TTJ056·TTJ061) 전체 완료(2026-09-04)**: TTJ055(관광사진 후보 매칭, 브랜치 `feat/p7-ttj055-photo-matching`)·TTJ056(공식 다국어 정보 매칭, 브랜치 `feat/p7-ttj056-lang-matching`, TTJ055 위 스택)·TTJ061(RAG 검색 품질 평가, 브랜치 `feat/p7-ttj061-rag-eval`) — `app/rag/evaluation.py`+`scripts/rag_eval.py`+`apps/api/evals/rag_eval_baseline.json`, 새 테이블 없음·런타임 경로 아님. **PR #31(TTJ055)·#33(TTJ056) 머지 완료. PR #34(TTJ061)는 rebase로 conflict 해소, 머지는 사용자 몫.** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·**`rag/evidence`**(F-R6 근거 패키지 조립 — TTJ031로 실구현 완료, mock 아님)·**`rag/verification`**(F-R7 생성 장소 존재 검증 — TTJ032, 생성 **후** 호출이라 `evidence.py`와 파일을 나눴다)·**`rag/attribution`**(TTJ033 장소별 출처 표시 — 검증 **후** 호출, DB를 모르는 순수 함수. 화면 M1 근거 상세 모달의 여섯 줄과 1:1)·`rag/chunking`·`rag/embedding`·**`rag/search`**(F-R3 필터+F-R4 하이브리드검색+F-R5 리랭킹 진입점)·**`rag/rerank`**(F-R5 4항목 가중합, 순수함수)·`regions`·`metrics`·`places`·`jobs`·`trends`·**`opportunities`** 동작. `shared/llm/`도 완료(생성+임베딩 둘 다, 아래 LLM 행) — TTJ020이 생성 첫 실사용(`generate()` 호출 실측 확인), TTJ021은 LLM 미사용(순수 규칙 기반), TTJ022는 `reason`에 LLM 텍스트를 아예 인용하지 않음(카드 생성 자체는 LLM 실패와 무관하게 동작, 실측 확인), TTJ027이 임베딩 첫 실사용. 도메인 라우터는 `auth`·`org`·`regions`·`trends`·**`opportunities`**(`GET /api/opportunities`+`POST /{id}/read`(TTJ025)+`POST /{id}/to-proposal`(TTJ024), 엔드포인트 3개 전부 등록 완료) 등록됨 — `proposals`·`documents`는 아직 빈 파일(TTJ024도 `POST /api/proposals`가 `sourceCardId`를 받는 쪽은 팀원2 몫으로 남아 있음). `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`(TTJ022)·`NOTIFICATION`(TTJ025)·**`PLACE_CHUNK`**(TTJ026, 이번 브랜치 rebase로 develop에 합류·TTJ027이 `embedding` 컬럼 확정)·**`RERANK_LOG`**(TTJ030) 테이블 — DB 테이블 총 21개(아래 DB 행). **`PLACE.data_completeness`가 그동안 전량 NULL이었던 것을 TTJ030이 발견·적재**(`places/{completeness,compute_completeness}.py` 신설). **TTJ031로 팀원1↔팀원2 RAG 경계가 실데이터로 이어졌다** — `app/proposals/service.py::get_evidence_package`가 mock 대신 실구현을 부르며 **호출부 수정 0줄**(실측 확인). **TTJ055로 `PLACE_MEDIA.relevance_verified`가 처음 채워졌다**(`places/{media_relevance,media_matching,verify_media}.py` 신설 — 판정 기준을 이번에 정의, 새 컬럼·마이그레이션 없음). **TTJ056이 그 판정을 다국어(A10)에 재사용했다**(`places/lang_content.py` 신설 — 새 판정 로직 없음, 배치 집계보다 쿼리 시점 재매칭이 실측 3건 더 찾음). TTJ031·TTJ032·TTJ033·TTJ055·TTJ056·TTJ061 여섯 다 새 테이블 없음 — **`LLM_RUN_LOG`는 TTJ064 소유라 만들지 않았고**, 결과를 그 테이블 jsonb에 바로 넣을 모양(`log_payload()`)으로 돌려주는 데서 그쳤다(`RERANK_LOG`까지 셋이 같은 방식이라 TTJ064가 한 번에 이어 붙이면 된다). 🚨 **TTJ032가 TTJ013 회귀를 발견했다 — 재수집(`collect_places`)이 병합을 되돌려 흡수됐던 `PLACE` 행 2개가 되살아나 있다**(`data-model.md` PLACE절, `places/` 소유라 미수정). **TTJ033이 그 회귀를 «같은 이름·다른 `contentId`»로 실제 재현**했고, 임의로 합치지 않고 `duplicateNames`로 드러내는 쪽을 택했다(합치면 동일성 판정 규칙이 `verification.py`와 두 벌이 된다) |
 | 하네스 | **2026-09-04 재구성.** `CLAUDE.md` 763줄(130KB)→**108줄** — 변경 이력 41+행을 **`docs/change-log.md`**로 이관(세션 시작 시 필수 읽기 아님, `/catchup`이 최근 날짜 2개만 뽑아 읽음). Agent 위임 원칙 신설(기본 Main 직접 처리, subagent는 예외 기준 충족 시만, 모델 기본 sonnet·opus는 Main이 판단 못 좁힌 경우만). **PR #30(누락된 후속 커밋 3개) 아직 미머지** — `/catchup` 관련 다음 세션은 이것부터 머지 확인 |
 | DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **16개** 적용됨(이 브랜치, P5 머지분 13개+P6분 3개 합산). 테이블 21개(TTJ027은 새 테이블 없이 `place_chunk`에 컬럼만 추가) — `organization`·`app_user`·`app_session`·`login_attempt`·`region`·`region_alias`·`region_legacy_code`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·`place_match_log`·`job_run`·`opportunity_card`·`opportunity_place`·`notification`·`place_chunk`·**`rerank_log`**. [2026-08-28 TTJ022가 12번째(`opportunity_card`/`opportunity_place`). 2026-08-29 TTJ025가 13번째(`notification`). **2026-09-01 TTJ026이 14번째**(`place_chunk`, `CREATE EXTENSION vector` 이번에 처음 활성화). **2026-09-01 TTJ027이 15번째**(`place_chunk.embedding`을 `vector(768)`로 확정 + `embedded_content_hash`·`deleted_at` 컬럼 + HNSW 부분 인덱스) — 이 브랜치(`feat/p6-ttj026-chunking`)를 P5 머지 후 `develop`(PR #23) 위로 rebase하면서 마이그레이션 체인을 job_run→opportunity_card→notification→place_chunk→embedding_dim 순으로 다시 이어붙였다. **2026-09-02 TTJ030이 16번째**(`rerank_log`) — autogenerate가 함께 제안한 `ix_place_merged_from_ids` DROP은 삭제했다(모델에 선언 안 된 손수 만든 GIN 인덱스일 뿐 실제로 쓰인다)] |
 | REGION | **269개 시군구 실시간 시드 완료** (2026-08-18, `ldongCode2` API). 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 걸 이때 발견 — 곡성 데모 코드 `46720`→`12720`. **별칭에 시도 17종 약칭 추가**(2026-08-19, A8이 약칭만 쓰기 때문 — TTJ010). **옛 코드 대응표(`region_legacy_code`) 27건 시드 완료**(2026-08-24, TTJ014 — `app/regions/seed_legacy_codes.py`) |
@@ -72,12 +72,38 @@
 
 담당 항목 수: **팀원1 단독 31개** · 두 사람 공동 7개(TTJ001, 024, 031, 047, 058, 064, 066) · 팀원2 단독 29개.
 
-**다음 세션이 바로 이어갈 것**: 🎉 **P5·P6 둘 다 팀원1 몫이 전부 끝났다 — 다음은 P7이다.**
-2026-09-03 **TTJ033(장소별 출처 표시)으로 P6(RAG 검색) 전체가 종료**됐다. P7의 세 항목
-(**TTJ055** 관광사진 후보 매칭 · **TTJ056** 공식 다국어 정보 매칭 · **TTJ061** RAG 검색
-품질 평가) 중 **TTJ061부터 하는 게 자연스럽다** — P6이 만든 파이프라인 전체
-(F-R3~F-R7+출처 표시)를 측정하는 항목이라 지금 바로 착수 가능하고, TTJ055·TTJ056은
-TTJ026이 «lang 스코프는 국문만»으로 명시적으로 범위 밖에 남겨 둔 A9·A10·A12를 이어받는다.
+**다음 세션이 바로 이어갈 것**: 🎉 **P5~P7 전부 완료·머지됨**(PR #31·#33·#34).
+**P9 "근거 완전성 % 서버 이관" 완료·머지됨**(PR #38) — `app/rag/coverage.py` 신규,
+상세는 P9 절 체크박스·`functional-spec.md` F-R10. **남은 건 팀원2가 그 함수를
+`proposals/`·`documents/`에 연결하는 것과 프론트 `evidenceCoverage.ts` 제거**(이슈
+#11에 댓글로 인계 완료). PR #35(프론트 실제 API 연결)도 머지 완료.
+
+**TTJ066(응답시간 기준) 완료·머지됨**(PR #40) — 대시보드·RAG 검색 실측 결과 둘 다
+이미 F-Q4 목표 안이라 새 코드(캐싱·K 축소)는 추가하지 않았고, `gemini_provider.py`에
+없던 타임아웃만 추가했다(`TIMEOUT_GENERATION_SEC`·`EMBEDDING_TIMEOUT_SEC` 신설).
+상세는 아래 TTJ066 체크박스·`functional-spec.md` F-Q4 "구현 정정" 절. **팀원2 몫
+(상품 3안 생성·문서 생성 응답시간)은 미착수.**
+
+⚠️ **막힌 것 — 사람이 해야 함**: `apps/api/.env.example`에 `TIMEOUT_GENERATION_SEC`·
+`EMBEDDING_TIMEOUT_SEC` 두 줄이 안 채워져 있다(`LLM_API_KEY` 근처). 이 파일은
+`.env*` 패턴이라 Claude 세션 권한(subagent·Main 둘 다)이 접근을 막아 손을 못 댔다
+— 둘 다 `app/config.py`에 기본값이 있어 동작엔 지장 없지만, 다음에 사람이 직접
+두 줄 추가할 것.
+
+**다음 세션이 고를 만한 것**: 남은 백엔드 항목(TTJ001·TTJ047·TTJ058·TTJ064)은
+전부 P8(팀원2와 합의 필요) — TTJ064는 특히 `LLM_RUN_LOG`가 팀원2 테이블(`PROPOSAL`·
+`PROMPT_TEMPLATE`)에 FK를 걸어야 해서 혼자 못 만든다(이번 세션에 확인). P10(배포
+접근 제한)은 마감(2026-09-21로 사용자 확인) 전 필요 — 착수 가능.
+
+**TTJ061이 다음 세션(TTJ062·063 프롬프트/가중치 튜닝)에 넘긴 숙제 둘 — 둘 다 수치가 있다.**
+① **키워드(FTS) 채널이 사실상 죽어 있다** — 21문항 중 19문항 0건. 원인은 조사 결합
+(TTJ029가 본 것)만이 아니라 `plainto_tsquery`가 토큰을 **AND**로 묶는 것이다
+(`'무장애'` 단독 133청크 → `'무장애 관광지'` 0건, 실측). 형태소 분석기 도입이나
+`OR`(`to_tsquery`) 전환을 검토할 자리. ② **정답을 맞혀도 그 테마의 근거를 못 물고 온다** —
+춘천(477청크) 질문은 `evidenceThemeHit`이 전부 0.0이고(청크 340/477이 소개문이라 벡터
+상위 30을 소개문이 채운다) 필터로 풀이 좁아지면 0.43→0.81→1.00으로 오른다. 채널당 K를
+늘릴지, 장소당 테마 청크를 보장할지가 선택지. **바꾼 뒤 `scripts/rag_eval.py`를 그대로
+돌리면 베이스라인 대비 증감이 출력된다**(베이스라인: rerank P@5 0.575 · 조건 위반률 0.000).
 P6이 남긴 미결 셋(TTJ013 병합 회귀 · `RerankComponents.reasons`가 F-R6에서 버려지는 것 ·
 `LLM_RUN_LOG` 부재)은 아래 P6 절 머리에 정리해 뒀다.
 
@@ -327,6 +353,7 @@ P3는 "필드 이름이 같다고 같은 ID 공간이 아니다"를 세 번(A7·
 | 근거 패키지 실데이터 | P6 완료 시 | TTJ037~040 실측 (그전까지는 mock) |
 | `POST /api/opportunities/{id}/to-proposal` 응답 | P5 | TTJ024 |
 | 사진·다국어 매칭 (TTJ055, 056) | P7 | TTJ053-1, 054의 이미지·다국어. **원본 데이터는 2026-08-19에 `PLACE_MEDIA`로 들어왔다**(TTJ011) — 남은 건 "관련성 확인"(`relevance_verified`)이고 그게 TTJ055다 |
+| `app/rag/coverage.py::compute_evidence_coverage()` | **2026-09-10 완료** (PR #38 머지) | 이슈 #11(P9) "근거 완전성 % 서버 이관". `CourseItem` 리스트를 `CourseItemEvidenceStatus`(`hasEvidence`·`hasUnverified` 두 필드)로 매핑해 넘기면 `EvidenceCoverage`를 돌려준다 — **저장은 안 하니 문서 생성 API가 그 값을 문서 레코드에 함께 커밋할 것.** 연결 후 `apps/web/lib/evidenceCoverage.ts`(프론트 계산)와 그 호출부 제거. 상세: `functional-spec.md` F-R10 |
 
 > **`evidence.py` 시그니처 하나가 병목이다.** 이것만 먼저 합의하면 팀원2는 내 진행과 무관하게
 > TTJ034~042를 끝까지 만들 수 있다. **구현보다 함수 정의를 먼저 내놓을 것.**
@@ -1068,8 +1095,9 @@ F-R1→F-R2→F-R3→F-R4→F-R5→F-R6→F-R7→(TTJ033 출처 표시) 전 구�
 `feat/p7-ttj055-photo-matching`) — **PR은 올라와 있고 머지는 사용자 몫이다.** 다음 세션은
 먼저 그 PR 머지 여부를 확인할 것(`gh pr list`).
 
-그 다음은 **TTJ056(공식 다국어 정보 매칭) · TTJ061(RAG 검색 품질 평가)** — 아래 P7 절.
-TTJ061은 P6 파이프라인 전체를 측정하는 항목이라 언제든 착수 가능하다. **TTJ056은 TTJ055가
+그 다음은 **TTJ056(공식 다국어 정보 매칭) · ~~TTJ061(RAG 검색 품질 평가)~~** — 아래 P7 절.
+**TTJ061은 2026-09-04 완료**(브랜치 `feat/p7-ttj061-rag-eval`, PR만 올림 — 머지는 사용자).
+**TTJ056은 TTJ055가
 깔아 둔 것을 그대로 이어받으면 된다** — `relevance_verified` 판정 규칙이 A10에도 그대로
 적용돼 이미 32건이 확인 처리돼 있고(`media_relevance.judge_relevance()`), 후보 목록만
 `PHOTO_MEDIA_TYPES`에서 `multilingual`을 뺀 상태라 그 축만 추가하면 된다. TTJ055가 남긴
@@ -1445,9 +1473,33 @@ P5의 13번째(`notification`)를 순서대로 이어붙여야 함 — 어느 �
         선택된 사례 0곳(완료 조건 충족)** · 확인·미확인이 섞여 나온 장소 14곳(후보로는 제시되고
         자동 선택만 안 됨) · 후보는 있는데 전부 미확인이라 자동 선택이 없는 장소 9곳 · 2회 호출
         결과 완전 일치(재현성) · 배치 재실행 변경 0건(멱등)
-- [ ] **TTJ056 · 공식 다국어 정보 매칭** — 정보가 없는 언어는 "미제공"으로 표시. 완료 기준: 한국어 장소 ↔ 다국어 콘텐츠 ID 매칭 검증
-- [ ] **TTJ061 · RAG 검색 품질 평가** — 지역·테마별 평가 질문과 정답 장소 세트를 만들고 Precision@K·근거 적합도·조건 위반률 측정.
+- [x] **TTJ056 · 공식 다국어 정보 매칭** — 정보가 없는 언어는 "미제공"으로 표시. 완료 기준: 한국어 장소 ↔ 다국어 콘텐츠 ID 매칭 검증
+      **완료 2026-09-04** (브랜치 `feat/p7-ttj056-lang-matching`, `feat/p7-ttj055-photo-matching` 위에서 작업 — TTJ055 PR #31 미머지 상태라 그 브랜치를 베이스로 삼음).
+      `app/places/lang_content.py`(신규) — `media_relevance.judge_relevance()`·`media_matching.resolve_media_matches()`(둘 다 TTJ055)를 그대로 재사용, 새 판정 로직·새 컬럼 없음.
+      상세는 `functional-spec.md` F-G3 "구현 정정 — 다국어 쪽".
+      - **실제 언어 범위는 실측대로 "en"(A10) 하나뿐** — `PLACE_MEDIA.lang` `DISTINCT`가 `{"en"}`뿐(A9·A12는 `lang=NULL`). `SUPPORTED_LANGS={"en":"A10"}` 표 하나로 그 외 언어는 항상 "미제공"
+      - **TTJ055의 판정 기준(이름 일치+지역 일치)이 다국어에도 그대로 성립함을 확인** — A10은 `shot_location`·`keywords`가 없어 `title` 경로로만 후보가 나오고, F-G3 구현 정정 5가 이미 A10의 위치 교차검증을 실측해 뒀다
+      - **반환 shape은 새로 설계** — 사진은 사람이 고르는 목록이라 후보 배열이지만, 다국어 본문은 그대로 쓰는 목적이라 `LangContent` 단일 값(`available=false`면 콘텐츠 필드 전부 `null`)
+      - **"임의 번역 생성 금지"는 이 함수가 LLM을 호출하지 않는다는 사실 자체가 보장** — 다만 호출부가 "미제공"을 받고 LLM에 번역을 새로 요청하면 이 보장이 깨진다는 점을 문서로 남김(코드로는 못 막음, 팀원2 책임)
+      - 🚨 **실측: TTJ013 회귀가 A10에서도 재현, 배치 집계(32건)보다 쿼리 시점 재매칭이 3건 더 찾음** — `verify_media.py`는 저장된 `place_id`가 재산출과 일치하는지만 보지만, `lang_content_for_places()`는 사진처럼 대상 지역 전체를 매 호출 재탐색(35건). 차이 3건 중 2건은 `PLACE_MATCH_LOG`에 이미 있던 `alias_name` 링크가 재수집으로 `NULL`이 된 것, 1건은 신규 발견. `dedupe.py` 계약이라 고치지 않음(TTJ055와 같은 판단)
+      - **다국어 개요 본문(`overview`)은 지금 전량 비어 있다** — `--eng-overview` 배치가 이 DB에 한 번도 실행된 적 없음(실측 0/107). 구조는 지원하지만 데이터가 없을 뿐 — 실행은 TTJ056 범위 밖으로 남김
+      - **실측 (로컬 DB, 춘천·곡성 435곳 · 다국어 107행, `scripts/lang_content_smoke.py`)**: `available=true` 35곳(32 exact_name·3 alias_name) · 후보 없음 400곳 · 후보는 있으나 미검증 0곳 · 미지원 언어("zh") 전량 미제공 · `PLACE`에 없는 content_id는 `None`(장소 자체 없음과 "미제공" 구분) · 재현성 확인
+- [x] **TTJ061 · RAG 검색 품질 평가** — 지역·테마별 평가 질문과 정답 장소 세트를 만들고 Precision@K·근거 적합도·조건 위반률 측정.
       완료 기준: 처음 측정값 대비 개선 기록
+      **완료 2026-09-04** (브랜치 `feat/p7-ttj061-rag-eval`). `app/rag/evaluation.py`(평가셋 21문항 +
+      지표) · `scripts/rag_eval.py`(실행·스냅샷·베이스라인 대조) · `apps/api/evals/rag_eval_baseline.json`
+      (커밋 대상). 새 테이블·마이그레이션 없고 `RERANK_LOG`에 쓰지 않는다(`persist_log=False`).
+      **베이스라인(첫 측정, 청크 594·장소 435·질문 21, 3회 실행 완전 일치): rerank Precision@5 0.575
+      (search 0.450) · @10 0.469 · @30 0.364 · 근거적합도(evidenceThemeHit)@5 0.138 ·
+      조건 위반률 0.000(0/556).** 완료 기준의 "개선"은 이번이 첫 측정이라 **이 값 자체가 비교
+      기준**이고, 다음 세션이 같은 스크립트를 돌리면 증감이 출력된다 — 억지로 개선을 만들려고
+      검색 코드는 손대지 않았다. 실측으로 드러난 것 셋(상세 `functional-spec.md` F-R9):
+      ① **키워드(FTS) 채널이 21문항 중 19문항에서 0건** — 조사 문제(TTJ029)가 아니라
+      `plainto_tsquery`가 토큰을 **AND**로 묶기 때문(`'무장애'` 단독 133청크 → `'무장애 관광지'` 0건).
+      지금 RRF는 사실상 벡터 단독. ② **정답을 맞혀도 그 테마의 근거 청크를 못 물고 온다** —
+      후보 풀이 넓은 질문(춘천 477청크)은 `evidenceThemeHit` 전부 0.0(춘천 청크 340/477이 소개문이라
+      벡터 상위 30을 소개문이 채운다). 필터로 풀이 좁아지면 0.43→0.81→1.00으로 올라간다.
+      ③ 정답 3곳뿐인 웰니스는 4문항 전부 Precision 0.000. ②③은 TTJ062·063 튜닝 대상으로 남김.
 
 ### P8 · 공동 작업 (팀원2와 합의 필요)
 
@@ -1495,13 +1547,39 @@ P5의 13번째(`notification`)를 순서대로 이어붙여야 함 — 어느 �
 - [ ] **TTJ047 · 테마 조건 재검증** — 검증 로직은 내 `PLACE_THEME`, 호출 시점은 팀원2의 코스 편집 화면
 - [ ] **TTJ058 · 근거 없는 문장 탐지** — 근거 ID 대조는 내 쪽, 문장 생성은 팀원2
 - [ ] **TTJ064 · AI 실행 로그** — `LLM_RUN_LOG`. **API 키·개인정보 마스킹 필수**
-- [ ] **TTJ066 · 응답시간 기준** — 목표 응답시간을 정하고, 오래 걸리는 작업은 진행 상태를 보여줄 것
+- [x] **TTJ066 · 응답시간 기준** — 목표 응답시간을 정하고, 오래 걸리는 작업은 진행 상태를 보여줄 것
+      **팀원1 몫 완료 2026-09-10** (브랜치 `feat/p8-ttj066-response-time`) — 대시보드
+      조회(`trends/`·`opportunities/`)·RAG 검색(`rag/search.py`·`evidence.py`) 실측
+      결과 둘 다 이미 F-Q4 목표(2초/3초) 안(대시보드 0.05초 이내, RAG 검색 실키 임베딩
+      포함 1초 이내)이라 캐싱·K 축소 코드는 추가하지 않았다. `gemini_provider.py`에
+      없던 타임아웃(`TIMEOUT_GENERATION_SEC=30`/`EMBEDDING_TIMEOUT_SEC=10`, 신설)을
+      추가해 "타임아웃 시 재시도 또는 오류 안내" 완료 조건이 실제로 성립하게 했다.
+      **상품 3안 생성·문서 생성 응답시간(팀원2 몫)은 손대지 않았다** — `app/proposals/`·
+      `app/documents/`는 이번에도 건드리지 않음. 상세는 `functional-spec.md` F-Q4
+      "구현 정정" 절.
 
 ### P9 · 프론트 연동 (백엔드가 나온 뒤)
 
-- [ ] `apps/web/lib/api/*.ts`의 `USE_MOCK` 분기 제거 (내 담당: trends, opportunities, regions)
-- [ ] `GET /api/health` 추가 — 공공API 연결 상태 (정상 / 캐시 표시 중 / 끊김)
-- [ ] "근거 완전성 %" 계산을 프론트(`lib/evidenceCoverage.ts`)에서 서버로 이관 — 문서 생성 시점의 값이 고정돼야 하기 때문
+- [x] `apps/web/lib/api/*.ts`의 `USE_MOCK` 분기 제거 (내 담당: trends, opportunities, regions)
+      **PR #35(2026-09-09)로 실경로 매핑 완료 — 분기 자체는 의도적으로 안 지웠다.**
+      화면 검토용으로 `mocks/{trends,opportunities}.ts`를 남겨 두는 게
+      `frontend-progress.md`의 기존 결정이라, 항목 취지(실 API로 정상 동작)는
+      충족됐다고 보고 체크. **데모 전 필수**: `.env.local`에
+      `NEXT_PUBLIC_DATA_SOURCE=api` 설정 확인(미설정=mock, 경고 없음).
+- [x] `GET /api/health` 추가 — 공공API 연결 상태 (정상 / 캐시 표시 중 / 끊김)
+      **엔드포인트는 이미 있었다**(`apps/api/app/main.py`) — "추가"가 아니라
+      PR #35에서 프론트 필드 매핑만 고쳤다(`{status,env}` ↔ `{state,checkedAt}`
+      불일치). degraded(캐시 표시 중) 구분은 서버가 근거를 안 줘서 ok/down
+      둘로만 매핑 — 필요해지면 별도 항목
+- [x] "근거 완전성 %" 계산을 프론트(`lib/evidenceCoverage.ts`)에서 서버로 이관 — 문서 생성 시점의 값이 고정돼야 하기 때문
+      **팀원1 몫 완료 2026-09-10** (브랜치 `feat/p9-evidence-coverage`) — `app/rag/coverage.py`
+      신규(`compute_evidence_coverage()`, DB를 모르는 순수 함수) + `rag/schema.py`에
+      `CourseItemEvidenceStatus`·`EvidenceCoverage` 타입 2종 **추가**(기존 정의 불변).
+      새 테이블·마이그레이션 없음. 상세는 `functional-spec.md` F-R10.
+      검증: `scripts/evidence_coverage_smoke.py`(순수 함수라 DB 불필요, 5항목 전부 통과).
+      **남은 건 팀원2 몫** — `app/proposals/`·`app/documents/`에서 이 함수를 호출해
+      문서 생성 응답/저장에 연결하고, 연결 후 `apps/web/lib/evidenceCoverage.ts`와 그걸
+      쓰는 프론트 계산 로직을 제거하는 것(P9 나머지 두 항목과 함께).
 
 ### P10 · 배포 접근 제한
 

@@ -108,7 +108,10 @@ class GeminiProvider:
                 "LLM_API_KEY 가 비어 있다. LLM_PROVIDER=gemini 로 쓰려면 "
                 "https://aistudio.google.com/apikey 에서 발급받은 키를 .env 에 넣는다."
             )
-        self._client = genai.Client(api_key=key)
+        # TTJ066(F-Q4) — 타임아웃 없이 무한 대기하던 것을 고쳤다. 실패 시
+        # 아래 except 블록이 stop_reason="error"로 돌려준다.
+        timeout_ms = int(settings.TIMEOUT_GENERATION_SEC * 1000)
+        self._client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=timeout_ms))
         _disable_sdk_retries(self._client)
 
     def generate(
@@ -234,7 +237,10 @@ class GeminiEmbeddingProvider:
                 "https://aistudio.google.com/apikey 에서 발급받은 키를 .env 에 넣는다. "
                 "(생성·임베딩 두 엔드포인트가 같은 키를 쓴다 — 실측 확인, 2026-09-01)"
             )
-        self._client = genai.Client(api_key=key)
+        # TTJ066(F-Q4) — RAG 검색(목표 3초)이 이 호출 하나에 무한정 발목 잡히지
+        # 않도록 생성용보다 짧게 잡는다(`config.py::EMBEDDING_TIMEOUT_SEC` 주석 참고).
+        timeout_ms = int(settings.EMBEDDING_TIMEOUT_SEC * 1000)
+        self._client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=timeout_ms))
         self._model = model or settings.EMBEDDING_MODEL
         self._dimensions = dimensions or settings.EMBEDDING_DIMENSIONS
 

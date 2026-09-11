@@ -49,10 +49,10 @@ function NewProposal() {
       ? opportunityToProposal(fromCard)
       : Promise.resolve(null),
   );
+  // 서버가 이미 `unresolvedFields`(period·target)를 채워 준다 — 프론트가 임의로
+  // 덧붙이지 않는다 (TTJ024·TTJ035)
   const prefill: ParseResponse | null =
-    card.status === "ready" && card.data
-      ? { conditions: card.data.conditions, unresolvedFields: ["audience"] }
-      : null;
+    card.status === "ready" && card.data ? card.data.parsed : null;
   const conditions = parsed ?? prefill;
 
   const tooLong = text.length > MAX;
@@ -165,7 +165,8 @@ function NewProposal() {
         <p className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary-subtle px-3 py-2.5 text-sm text-primary">
           <SealCheckIcon size={16} weight="fill" aria-hidden />
           <span className="font-medium">
-            {card.data.regionName} {card.data.theme} 기회 카드에서 시작
+            {card.data.regionName} {card.data.theme ?? "방문 분산"} 기회 카드에서
+            시작
           </span>
           <span className="text-fg-muted">
             근거 {card.data.evidenceCount}건이 최종 상품까지 유지됩니다.

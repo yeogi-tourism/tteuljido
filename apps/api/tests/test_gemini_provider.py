@@ -23,6 +23,7 @@ def test_gemini_provider_does_not_retry_rate_limits(monkeypatch):
     provider = GeminiProvider(api_key="test-key")
 
     retry_config = provider._client.interactions.sdk_configuration.retry_config
-    assert captured == {"api_key": "test-key"}
+    assert captured["api_key"] == "test-key"
+    assert captured["http_options"].timeout == 30_000
     assert retry_config.max_retries == 0
     assert retry_config.retry_connection_errors is False

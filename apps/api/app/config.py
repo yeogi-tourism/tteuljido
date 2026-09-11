@@ -120,6 +120,19 @@ class Settings(BaseSettings):
             "방문 분산형": self.CANDIDATE_HINT_DISPERSION,
         }
 
+    # ---- 응답시간 기준 (TTJ066, F-Q4) ----
+    # `genai.Client(http_options=HttpOptions(timeout=...))`에 매 호출마다 적용된다.
+    # 이전엔 타임아웃이 없어 네트워크 장애 시 요청이 무한 대기했다(`gemini_provider.py`
+    # 모듈 docstring 실측 근거). 값 자체는 F-Q4·deployment-spec.md에 이미 "예정"으로
+    # 문서화돼 있던 30초를 그대로 코드로 옮긴 것 — 상품 3안 생성의 F-Q4 타임아웃과 값을 맞춘다.
+    TIMEOUT_GENERATION_SEC: float = 30.0
+    # RAG 검색(F-Q4 목표 3초)의 쿼리 임베딩 1건은 생성형 호출보다 훨씬 짧게 끝나야 하므로
+    # 별도로 더 짧게 잡는다 — 30초를 그대로 쓰면 임베딩 하나가 RAG 검색 예산을 10배
+    # 넘겨서까지 붙들 수 있다. `collect_embeddings.py`의 최대 80건 배치도 같은 클라이언트를
+    # 공유하지만, 그쪽은 실패해도 idempotent 재실행으로 복구되는 배치라 짧은 타임아웃이
+    # 문제되지 않는다(모듈 docstring 참고).
+    EMBEDDING_TIMEOUT_SEC: float = 10.0
+
     # ---- 기회 시그널 (TTJ019, F-O1) ----
     # score = Σ weight_i × percentile(metric_i) → 0~100 (`app/opportunities/scoring.py`).
     # 4개 가중치 합은 1.0 이어야 정상 범위(0~100)가 나온다 — F-O1 초기값 그대로.
