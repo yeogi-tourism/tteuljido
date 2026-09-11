@@ -8,11 +8,19 @@ from app.auth.deps import CurrentUser, DbSession
 from app.proposals import service
 from app.proposals.schema import (
     ParseRequest, ParseResponse, ProposalDetail, ProposalHistoryResponse,
-    ProposalListResponse, ProposalRestoreResponse, ProposalUpdateRequest,
+    ProposalCreateRequest, ProposalCreateResponse, ProposalListResponse, ProposalRestoreResponse, ProposalUpdateRequest,
     ProposalUpdateResponse,
 )
 
 proposals_router = APIRouter(tags=["proposals"])
+
+
+@proposals_router.post("", response_model=ProposalCreateResponse, status_code=201)
+def create_proposal(
+    payload: ProposalCreateRequest, ctx: CurrentUser, db: DbSession
+) -> ProposalCreateResponse:
+    proposal = service.create_proposal(db, payload, ctx.org_id, ctx.user.id)
+    return ProposalCreateResponse(id=proposal.id)
 
 
 @proposals_router.post("/parse", response_model=ParseResponse)

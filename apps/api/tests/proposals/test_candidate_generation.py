@@ -1,0 +1,237 @@
+import pytest
+
+from app.proposals.candidate_generation import (
+    _generate_one_candidate,
+    _validate_grounding,
+    generate_candidate_set,
+)
+from app.proposals.candidate_rules import select_places_for_candidate
+from app.proposals.candidate_planning import TRAVEL_NOTE, plan_candidate
+from app.proposals.schema import GeneratedCandidateDraft, GeneratedCandidateResult
+from app.rag.schema import EvidencePackage
+from app.shared.exceptions import LlmGenerationFailed, ValidationFailed
+from app.shared.llm.base import LLMResult
+from tests.fixtures.proposals import conditions_fixture, evidence_package_fixture
+
+
+def _package_with_six_places() -> EvidencePackage:
+    package = evidence_package_fixture()
+    source = package.places[0]
+    extras = [
+        source.model_copy(
+            update={
+                "contentId": str(3000 + index),
+                "name": name,
+                "category": category,
+                "isCentralPlace": False,
+                "rerankScore": 0.8 - index * 0.01,
+            }
+        )
+        for index, (name, category) in enumerate(
+            [
+                ("곡성 숙소", "숙박"),
+                ("곡성 식당", "음식점"),
+                ("곡성 문화관", "문화시설"),
+                ("곡성 레포츠", "레포츠"),
+                ("곡성 정원", "관광지"),
+                ("곡성 박물관", "문화시설"),
+                ("곡성 산책길", "관광지"),
+            ]
+        )
+    ]
+    places = [*package.places, *extras]
+    return package.model_copy(
+        update={
+            "places": places,
+            "evidenceIds": [
+                evidence.evidenceId
+                for place in places
+                for evidence in place.evidences
+            ],
+            "totalCandidates": len(places),
+        }
+    )
+
+
+class FixedClient:
+    def __init__(self, parsed: dict):
+        self.parsed = parsed
+        self.call_count = 0
+
+    def generate(self, **_kwargs) -> LLMResult:
+        self.call_count += 1
+        return LLMResult(
+            text="",
+            parsed=self.parsed,
+            input_tokens=1,
+            output_tokens=1,
+            stop_reason="complete",
+            model="fixed-test-provider",
+            latency_ms=1,
+        )
+
+
+def test_must_place_is_promoted_before_llm_limit():
+    conditions = conditions_fixture()
+    package = _package_with_six_places()
+
+    selected = select_places_for_candidate(package, conditions, "대표 관광지형")
+
+    assert selected[0].name == "섬진강 기차마을"
+
+
+def test_missing_must_place_stops_generation():
+    conditions = conditions_fixture().model_copy(update={"mustPlaces": ["없는 장소"]})
+
+    with pytest.raises(ValidationFailed, match="근거 패키지에 없습니다"):
+        select_places_for_candidate(
+            _package_with_six_places(), conditions, "대표 관광지형"
+        )
+
+
+def test_grounding_rejects_place_outside_evidence():
+    draft = GeneratedCandidateDraft(
+        title="잘못된 후보",
+        concept="근거 밖 장소 포함",
+        places=[{"contentId": "unknown", "reason": "임의 생성"}],
+    )
+
+    with pytest.raises(LlmGenerationFailed, match="근거 패키지에 없는"):
+        _validate_grounding(
+            draft, _package_with_six_places().places, conditions_fixture(), "체류시간 연장형"
+        )
+
+
+def test_required_food_must_be_in_generated_places():
+    package = _package_with_six_places()
+    conditions = conditions_fixture()
+    draft = GeneratedCandidateDraft(
+        title="음식 없는 후보",
+        concept="필수 음식 조건 누락",
+        places=[
+            {"contentId": value, "reason": "근거 장소"}
+            for value in ["2733967", "2612345", "3000", "3002"]
+        ],
+    )
+
+    with pytest.raises(LlmGenerationFailed, match="음식점이 없습니다"):
+        _validate_grounding(draft, package.places, conditions, "체류시간 연장형")
+
+
+def test_candidate_generation_accepts_grounded_required_places():
+    package = _package_with_six_places()
+    conditions = conditions_fixture()
+    parsed = {
+        "title": "곡성 대표 여행",
+        "concept": "대표 장소와 음식을 연결한 여행",
+        "places": [
+            {"contentId": value, "reason": "근거 장소"}
+            for value in ["2733967", "3000", "3001", "3002"]
+        ],
+        "checkPoints": ["운영시간 확인"],
+    }
+
+    result = _generate_one_candidate(
+        conditions, package, "체류시간 연장형", FixedClient(parsed)
+    )
+
+    assert result.type == "체류시간 연장형"
+    assert len(result.places) == 4
+
+
+def test_candidate_set_is_generated_with_one_llm_call(monkeypatch):
+    package = _package_with_six_places()
+    conditions = conditions_fixture()
+    parsed = {
+        "candidates": [
+            {
+                "type": candidate_type,
+                "title": f"{candidate_type} 곡성 여행",
+                "concept": f"{candidate_type} 목적의 근거 기반 여행",
+                "places": [
+                    {"contentId": value, "reason": "근거 장소"}
+                    for value in content_ids
+                ],
+                "checkPoints": ["운영시간 확인"],
+            }
+            for candidate_type, content_ids in [
+                (
+                    "대표 관광지형",
+                    ["2733967", "3000", "3001", "3002"],
+                ),
+                ("체류시간 연장형", ["2733967", "3000", "3001", "3002"]),
+                ("방문 분산형", ["2733967", "3000", "3001", "3002"]),
+            ]
+        ]
+    }
+    client = FixedClient(parsed)
+
+    monkeypatch.setattr(
+        "app.proposals.candidate_generation.prompt_service.get_active_prompt",
+        lambda *_args, **_kwargs: type("Prompt", (), {"content": "근거만 사용한다."})(),
+    )
+
+    result = generate_candidate_set(
+        object(), conditions, llm_client=client, package=package
+    )
+
+    assert client.call_count == 1
+    assert [candidate.type for candidate in result.candidates] == [
+        "대표 관광지형",
+        "체류시간 연장형",
+        "방문 분산형",
+    ]
+
+
+def test_rate_limited_candidate_set_is_not_retried(monkeypatch):
+    package = _package_with_six_places()
+    client = FixedClient({})
+
+    def rate_limited(**_kwargs):
+        client.call_count += 1
+        return LLMResult(
+            text="",
+            parsed=None,
+            input_tokens=0,
+            output_tokens=0,
+            stop_reason="rate_limited",
+            model="fixed-test-provider",
+            latency_ms=1,
+        )
+
+    client.generate = rate_limited
+    monkeypatch.setattr(
+        "app.proposals.candidate_generation.prompt_service.get_active_prompt",
+        lambda *_args, **_kwargs: type("Prompt", (), {"content": "근거만 사용한다."})(),
+    )
+
+    with pytest.raises(LlmGenerationFailed, match="rate_limited"):
+        generate_candidate_set(
+            object(), conditions_fixture(), llm_client=client, package=package
+        )
+
+    assert client.call_count == 1
+
+
+def test_planning_builds_slots_evidence_and_metrics():
+    package = _package_with_six_places()
+    conditions = conditions_fixture()
+    draft = GeneratedCandidateResult(
+        type="체류시간 연장형",
+        title="곡성 체류 여행",
+        concept="관광과 음식을 연결한다.",
+        places=[
+            {"contentId": value, "reason": "검증된 근거"}
+            for value in ["2733967", "3001", "3002", "3003"]
+        ],
+        checkPoints=["운영시간 확인"],
+    )
+
+    candidate = plan_candidate(draft, package, conditions)
+
+    assert candidate.placeCount == 4
+    assert all(sum(item.slot == slot for item in candidate.preview) <= 2 for slot in ("오전", "오후"))
+    assert all(item.slot != "오전" for item in candidate.preview if item.category == "음식점")
+    assert all(TRAVEL_NOTE in item.unverified for item in candidate.preview)
+    assert all(item.evidence.evidenceId in item.evidenceIds for item in candidate.preview)
+    assert 0 <= candidate.dataCoverage <= 100

@@ -99,7 +99,26 @@ class Settings(BaseSettings):
     LLM_MODEL_CREATIVE: str = "gemini-3.7-flash"
 
     LLM_DAILY_CALL_BUDGET: int = 300  # deployment-spec.md 374행
-    LLM_RETRY_MAX: int = 2
+    # 무료 티어 요청 한도를 보호하기 위해 애플리케이션 계층 재시도를 사용하지 않는다.
+    LLM_RETRY_MAX: int = 0
+
+    CANDIDATE_HINT_REPRESENTATIVE: str = (
+        "지역을 대표하는 중심 관광지 위주로 구성한다. 장소 수 7~9곳."
+    )
+    CANDIDATE_HINT_STAY_EXTENSION: str = (
+        "한 권역에 머무는 시간을 늘린다. 체험·숙박 비중을 높이고 장소 수는 4~6곳으로 줄인다."
+    )
+    CANDIDATE_HINT_DISPERSION: str = (
+        "방문이 집중되지 않은 장소 위주로 구성한다. 집중률이 높은 장소는 1곳 이하로 제한한다."
+    )
+
+    @property
+    def candidate_type_hints(self) -> dict[str, str]:
+        return {
+            "대표 관광지형": self.CANDIDATE_HINT_REPRESENTATIVE,
+            "체류시간 연장형": self.CANDIDATE_HINT_STAY_EXTENSION,
+            "방문 분산형": self.CANDIDATE_HINT_DISPERSION,
+        }
 
     # ---- 응답시간 기준 (TTJ066, F-Q4) ----
     # `genai.Client(http_options=HttpOptions(timeout=...))`에 매 호출마다 적용된다.

@@ -85,8 +85,8 @@
 - [x] ~~**이슈 #18** 중 기회카드 부분~~ — `GET /api/opportunities` 실 연결, 필터·정렬 전부 서버측 (09-07)
 - [ ] **이슈 #15:** `POST /api/proposals/parse` — **서버에는 이미 떠 있다.** Gemini 수동 검증만 남음
 - [x] **이슈 #16:** 목록·상세·자동/수동저장·실제값 diff·상태 전이·이력·복원 API를 실제 PostgreSQL에 연결하고 실제 DB 종단 테스트 추가 — **백엔드 완료, develop 머지됨 (09-09)**. 프론트 연결은 이 PR 범위 밖(팀원2 도메인)
-- [ ] **이슈 #17:** `POST /api/proposals` 실제 연결. 이때 `sourceCardId` 를 요청 바디 어디로
-      보낼지 **백엔드와 합의 필요** — `to-proposal` 응답은 이미 그 값을 내려주고 있다 (TTJ024)
+- [x] **이슈 #17:** `POST /api/proposals` 실제 연결. `sourceCardId`를 요청 바디에 포함해
+      기회 카드 근거를 유지하며 실제 TourAPI·RAG·Gemini 후보 비교 화면까지 연결 완료
 - [ ] **이슈 #18** 나머지 — 실제 RAG 연결 후 운영 경로의 fixture 제거(기회카드 부분은 위에서 완료)
 - [ ] `apps/web/lib/api/{proposals,documents,places}.ts` 의 `USE_MOCK` 분기 제거 (팀원2 도메인만 남음)
 - [ ] `apps/web/lib/mocks/{proposals,proposalDetail,store}.ts` 삭제

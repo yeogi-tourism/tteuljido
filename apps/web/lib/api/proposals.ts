@@ -1,9 +1,5 @@
 import { fetchJson, USE_MOCK } from "../fetchJson";
-import { buildTitle } from "../mocks/proposalDetail";
-import {
-  addCreated,
-  resetStore,
-} from "../mocks/store";
+import { resetStore } from "../mocks/store";
 import type { ProposalListResponse, ProposalStatus } from "@/types/proposals";
 import type {
   Conditions,
@@ -46,15 +42,12 @@ export async function parseRequest(text: string): Promise<ParseResponse> {
 /** 생성은 3~10초 걸린다 → 호출부에서 진행 표시 필수 (TTJ066) */
 export async function createProposal(
   conditions: Conditions,
+  sourceCardId?: string,
 ): Promise<{ id: string }> {
-  if (USE_MOCK) {
-    await new Promise((r) => setTimeout(r, 2200));
-    const created = addCreated(conditions, buildTitle(conditions));
-    return { id: created.id };
-  }
   return fetchJson<{ id: string }>("/api/proposals", {
     method: "POST",
-    body: JSON.stringify({ conditions }),
+    credentials: "include",
+    body: JSON.stringify({ conditions, sourceCardId }),
   });
 }
 
