@@ -67,6 +67,15 @@ from app.shared.llm.base import (
 
 logger = logging.getLogger(__name__)
 
+# Google GenAI interactions 클라이언트는 기본적으로 429와 5xx를 내부 재시도한다.
+# 무료 티어에서는 화면의 1회 요청을 실제 네트워크 요청 1회로 제한해야 하므로 SDK의
+# 상태 코드·연결 오류 재시도를 모두 끈다. SDK 공개 HttpRetryOptions만으로는 현재
+# interactions 클라이언트의 재시도 횟수를 0으로 만들 수 없어 생성된 설정을 명시한다.
+def _disable_sdk_retries(client: genai.Client) -> None:
+    retry_config = client.interactions.sdk_configuration.retry_config
+    retry_config.max_retries = 0
+    retry_config.retry_connection_errors = False
+
 _PROFILE_MODEL: dict[Profile, str] = {
     "strict": settings.LLM_MODEL_STRICT,
     "balanced": settings.LLM_MODEL_BALANCED,
@@ -100,6 +109,7 @@ class GeminiProvider:
                 "https://aistudio.google.com/apikey 에서 발급받은 키를 .env 에 넣는다."
             )
         self._client = genai.Client(api_key=key)
+        _disable_sdk_retries(self._client)
 
     def generate(
         self,

@@ -28,7 +28,7 @@ from app.shared.llm.base import LLMClient
 from app.shared.llm.factory import get_llm_client
 from app.shared.llm.preamble import SP_CORE
 
-MAX_OUTPUT_TOKENS = 2500
+MAX_OUTPUT_TOKENS = 6000
 PROMPT_NAME = "generate_candidate"
 
 def _place_count_range(
@@ -128,6 +128,65 @@ def _build_user_prompt(
 <places>
 {safe_places}
 </places>
+</data>
+""".strip()
+
+
+def _build_candidate_set_prompt(
+    conditions: Conditions,
+    places_by_type: dict[CandidateType, list[EvidencePlace]],
+) -> str:
+    """세 후보의 유형별 근거와 규칙을 Gemini 한 요청으로 조립합니다."""
+
+    safe_conditions = escape(
+        json.dumps(conditions.model_dump(by_alias=True), ensure_ascii=False),
+        quote=False,
+    )
+    candidate_inputs = []
+    for candidate_type in CANDIDATE_TYPES:
+        places = places_by_type[candidate_type]
+        minimum_places, maximum_places = _place_count_range(
+            candidate_type, conditions, len(places)
+        )
+        candidate_inputs.append(
+            {
+                "type": candidate_type,
+                "purpose": settings.candidate_type_hints[candidate_type],
+                "minimumPlaces": minimum_places,
+                "maximumPlaces": maximum_places,
+                "places": [_serialize_place(place) for place in places],
+            }
+        )
+
+    safe_candidate_inputs = escape(
+        json.dumps(candidate_inputs, ensure_ascii=False),
+        quote=False,
+    )
+
+    return f"""
+다음 확정 조건과 유형별 관광 근거만 사용하여 서로 다른 상품 후보 3안을 한 번에 생성하라.
+
+반드시 지켜야 할 규칙:
+1. 대표 관광지형, 체류시간 연장형, 방문 분산형을 각각 정확히 하나씩 생성한다.
+2. 각 후보는 자기 candidateInput.places에 존재하는 contentId만 사용한다.
+3. 각 후보의 장소 수는 해당 minimumPlaces 이상 maximumPlaces 이하로 선택한다.
+4. 장소명, 운영시간, 요금, 예약 여부를 추측하지 않는다.
+5. 확인되지 않은 운영정보는 checkPoints에 작성한다.
+6. 같은 후보 안에서 같은 contentId를 중복 사용하지 않는다.
+7. title과 concept는 해당 후보 유형의 purpose가 분명히 드러나야 한다.
+8. 일정의 날짜와 시간대는 아직 만들지 않는다.
+9. JSON 스키마에 없는 필드를 추가하지 않는다.
+10. mustPlaces의 장소는 세 후보 모두에 반드시 포함한다.
+11. 숙박포함이 true이면 세 후보 모두 숙박 장소를 반드시 포함한다.
+
+<data>
+<conditions>
+{safe_conditions}
+</conditions>
+
+<candidateInputs>
+{safe_candidate_inputs}
+</candidateInputs>
 </data>
 """.strip()
 
@@ -340,17 +399,43 @@ def generate_candidate_set(
     client = llm_client or get_llm_client()
     template = prompt_service.get_active_prompt(db, PROMPT_NAME)
 
-    candidates = [
-        _generate_one_candidate(
-            conditions,
-            package,
-            candidate_type,
-            client,
-            template.content,
+    places_by_type = {
+        candidate_type: select_places_for_candidate(
+            package, conditions, candidate_type
         )
         for candidate_type in CANDIDATE_TYPES
-    ]
-
-    return GeneratedCandidateSet(
-        candidates=candidates,
+    }
+    user_prompt = _build_candidate_set_prompt(conditions, places_by_type)
+    result = client.generate(
+        system=(SP_CORE + "\n" + template.content),
+        user=user_prompt,
+        schema=GeneratedCandidateSet.model_json_schema(),
+        profile="strict",
+        max_output_tokens=MAX_OUTPUT_TOKENS,
     )
+
+    if result.stop_reason != "complete":
+        raise LlmGenerationFailed(
+            "상품 후보 3안 생성 실패: Gemini 응답이 정상 완료되지 않았습니다: "
+            f"{result.stop_reason}"
+        )
+
+    if result.parsed is None:
+        raise LlmGenerationFailed(
+            "상품 후보 3안 생성 실패: Gemini 응답을 JSON으로 변환하지 못했습니다."
+        )
+
+    try:
+        generated_set = GeneratedCandidateSet.model_validate(result.parsed)
+        for candidate in generated_set.candidates:
+            allowed_places = places_by_type[candidate.type]
+            _validate_grounding(
+                candidate, allowed_places, conditions, candidate.type
+            )
+            if candidate.type == "방문 분산형":
+                _validate_dispersion_rule(candidate, allowed_places)
+        return generated_set
+    except (ValidationError, LlmGenerationFailed) as error:
+        raise LlmGenerationFailed(
+            f"상품 후보 3안 생성 실패: {error}"
+        ) from error

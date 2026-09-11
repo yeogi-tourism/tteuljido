@@ -99,7 +99,8 @@ class Settings(BaseSettings):
     LLM_MODEL_CREATIVE: str = "gemini-3.7-flash"
 
     LLM_DAILY_CALL_BUDGET: int = 300  # deployment-spec.md 374행
-    LLM_RETRY_MAX: int = 2
+    # 무료 티어 요청 한도를 보호하기 위해 애플리케이션 계층 재시도를 사용하지 않는다.
+    LLM_RETRY_MAX: int = 0
 
     CANDIDATE_HINT_REPRESENTATIVE: str = (
         "지역을 대표하는 중심 관광지 위주로 구성한다. 장소 수 7~9곳."
