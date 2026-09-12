@@ -154,6 +154,18 @@ A7(고캠핑 `doNm`·`sigunguNm`)·A8(두루누비 `sigun`) 전용**이다:
 
 결과: `no_data` 35건 → 8건(구조적으로 영구인 것만 남음).
 
+**참고 — `visitor_change_rate`의 또 다른 `no_data` 원인(구조적 아님, 매달 반복됨).** 위 유형 1과 별개로, 기준월이 바뀔 때마다(예: 8월 되면) **전년 동월(예: 2025-08) 방문자수가 DB에 아예 없어서** 전 지역이 `no_data`로 떨어지는 현상이 있다(2026-09-12 실측: 269개 전 지역). 원인은 `collect_visitor`(F-D5, A2)가 **올해 쪽 날짜만 자동 전진**시키고(윗줄 갱신 주기표 참고) 작년 같은 달은 스케줄러가 절대 안 건드리기 때문 — 지금까지 우연히 초기 개발 테스트 때 며칠치가 남아 있어 버텨온 것뿐이다(예: 2025-07은 3일치로 근근이 계산됨).
+
+**고치는 법 — 해당 월만 수동 백필**(과거 날짜 재조회라 없던 데이터를 지어내는 게 아니라, 공공API에 이미 발행된 실제 값을 늦게 요청하는 것):
+```python
+# 예: 2025-08 백필 (docker exec tteuljido-api-1 python -c "...")
+import asyncio
+from datetime import date
+from app.metrics import collect_visitor
+asyncio.run(collect_visitor.run(date(2025, 8, 1), date(2025, 8, 31)))
+```
+백필 후 `derive_metrics.run(dry_run=False, as_of=오늘)`로 재계산해야 `visitor_change_rate`에 반영된다. **매달 반복되는 패턴**이라 자동화(예: `collect_visitor`가 전년 동월도 같이 채우게 하는 것)를 고려할 수 있으나, 아직 코드로 옮기지 않았다 — 필요할 때마다 위 절차를 수동 반복.
+
 **유형 2 — `PLACE` 미수집 지역의 `theme_fit`(`unavailable`).** 테마 API는 전국, `PLACE`는 수집 대상 지역(`COLLECT_TARGET_REGIONS`)만 있어 분모(지역 총 장소 수)를 못 만든다. `PLACE`를 전국으로 넓히는 대신 테마 화면 노출 범위를 수집 지역으로 제한한다(`metrics/service.py::is_place_collected()`) — `unavailable`은 고쳐야 할 결측이 아니라 정확한 신호.
 
 **유형 3 — 모니터링 관광지 없는 지역의 집중률.** A3가 진짜 NO_DATA를 주는 날도, 정상 응답인데 `items`가 빈 배열인 날도 있다 — 둘 다 `concentration_30d` `no_data` 행 1건(`value=NULL`)으로 남긴다(`collect_concentration.py`). 행 자체가 없으면 "관측 안 됨"과 "아직 계산 안 함"을 구분할 근거가 없어진다.
