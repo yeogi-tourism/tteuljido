@@ -7,15 +7,15 @@
 """
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import DateTime, Integer, String, func
+from sqlalchemy import DateTime, Integer, String, func, select
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.shared.db import Base
-from app.shared.tour_api import TourApiResult
+from app.shared.tour_api import ApiCode, TourApiResult
 
 
 def _uuid() -> uuid.UUID:
@@ -58,3 +58,39 @@ def record_fetch(db: Session, result: TourApiResult) -> ApiFetchLog:
     db.add(log)
     db.flush()  # id 를 바로 써야 하는 호출부(METRIC_SNAPSHOT.fetch_log_id)를 위해
     return log
+
+
+class DbQuotaTracker:
+    """`API_FETCH_LOG` 집계로 오늘 호출 수를 센다 — `tour_api.py::QuotaTracker` 구현체.
+
+    프로세스를 재시작해도(크래시 → 컨테이너 재기동 등) DB에 쌓인 로그로 세므로
+    카운트가 유지된다. `docs/checklist-team1.md` 0장의 `InMemoryQuotaTracker`
+    한계(재시작 시 0으로 리셋) 항목 해결.
+
+    `record()`는 일부러 no-op이다 — 실제 기록은 `record_fetch(db, result)`가
+    이미 하고 있어서, 여기서 또 카운트하면 중복 집계가 된다. `TourApiClient`가
+    재시도 루프 안에서 `quota.record()`를 호출하지만, `api_fetch_log`는 `call()`
+    1회당 최종 결과 1행만 남기는 구조라 재시도로 소모된 포털 쪽 실제 호출 횟수는
+    다 못 센다 — `DAILY_API_CALL_BUDGET × API_BUDGET_STOP_RATIO`가 이미 20% 마진을
+    두고 있어 이 과소집계는 허용 범위로 판단했다(정지선 자체가 안전 마진이므로).
+    """
+
+    def __init__(self, db: Session) -> None:
+        self._db = db
+
+    def used_today(self, api: ApiCode) -> int:
+        today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        return (
+            self._db.scalar(
+                select(func.count())
+                .select_from(ApiFetchLog)
+                .where(
+                    ApiFetchLog.source_api.startswith(f"{api}:"),
+                    ApiFetchLog.fetched_at >= today_start,
+                )
+            )
+            or 0
+        )
+
+    def record(self, api: ApiCode) -> None:
+        """no-op — 실제 기록은 `record_fetch()`가 한다(위 docstring 참고)."""

@@ -75,7 +75,7 @@ from app.places.naming import normalize
 from app.regions.models import Region
 from app.regions.service import resolve_by_name
 from app.shared.db import SessionLocal
-from app.shared.fetch_log import ApiFetchLog, record_fetch
+from app.shared.fetch_log import ApiFetchLog, DbQuotaTracker, record_fetch
 from app.shared.tour_api import ApiCode, TourApiClient, TourApiResult
 
 # 출처 → 테마. **1:1이지만 컬럼을 둘 다 둔다** — 테마는 조회 축이고 출처는 근거 표시라
@@ -503,8 +503,8 @@ async def collect_walking(client: TourApiClient, db: Session) -> str:
 
 
 async def run(ldong_codes: list[str], only: set[str], pet_detail: bool) -> None:
-    client = TourApiClient()
     db = SessionLocal()
+    client = TourApiClient(quota=DbQuotaTracker(db))
     try:
         all_regions = db.scalars(select(Region)).all()
         region_by_code = {r.ldong_code: r for r in all_regions}

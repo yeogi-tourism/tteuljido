@@ -90,7 +90,7 @@ from app.places.naming import korean_in_parens, normalize
 from app.regions.models import Region
 from app.regions.service import RegionNameIndex, sigungu_stem
 from app.shared.db import SessionLocal
-from app.shared.fetch_log import ApiFetchLog, record_fetch
+from app.shared.fetch_log import ApiFetchLog, DbQuotaTracker, record_fetch
 from app.shared.tour_api import ApiCode, TourApiClient, TourApiResult
 
 # 출처 → 미디어 종류. PLACE_THEME 의 theme/source_api 와 같은 이유로 둘 다 둔다 —
@@ -534,8 +534,8 @@ async def _attach_overview(client: TourApiClient, db: Session, content_ids: list
 
 
 async def run(ldong_codes: list[str], only: set[str], with_overview: bool) -> None:
-    client = TourApiClient()
     db = SessionLocal()
+    client = TourApiClient(quota=DbQuotaTracker(db))
     try:
         all_regions = db.scalars(select(Region)).all()
         region_by_code = {r.ldong_code: r for r in all_regions}

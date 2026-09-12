@@ -56,7 +56,7 @@ from app.places.models import Place, PlaceHub, PlaceRelation
 from app.places.naming import branch_head, match_keys, normalize
 from app.regions.models import Region
 from app.shared.db import SessionLocal
-from app.shared.fetch_log import ApiFetchLog, record_fetch
+from app.shared.fetch_log import ApiFetchLog, DbQuotaTracker, record_fetch
 from app.shared.tour_api import ApiCode, TourApiClient, TourApiResult
 
 # A1 contentTypeId -> PLACE.category (`external-api-spec.md` A1 절, `data-model.md`)
@@ -398,8 +398,8 @@ async def collect_relations_of_region(
 
 
 async def run(ldong_codes: list[str], base_ym: str) -> None:
-    client = TourApiClient()
     db = SessionLocal()
+    client = TourApiClient(quota=DbQuotaTracker(db))
     try:
         all_regions = db.scalars(select(Region)).all()
         region_by_code = {r.ldong_code: r for r in all_regions}

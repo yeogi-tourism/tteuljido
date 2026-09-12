@@ -62,7 +62,7 @@ from app.rag.chunking import ChunkDraft, build_overview_chunks, build_theme_chun
 from app.rag.models import PlaceChunk
 from app.regions.models import Region
 from app.shared.db import SessionLocal
-from app.shared.fetch_log import record_fetch
+from app.shared.fetch_log import DbQuotaTracker, record_fetch
 from app.shared.tour_api import ApiCode, TourApiClient
 
 # PlaceTheme.source_api ("A6".."A16") -> `ApiFetchLog.source_api` 표기.
@@ -209,8 +209,8 @@ def _soft_delete_stale_theme_chunks(
 
 
 async def run(ldong_codes: list[str]) -> None:
-    client = TourApiClient()
     db = SessionLocal()
+    client = TourApiClient(quota=DbQuotaTracker(db))
     try:
         all_regions = db.scalars(select(Region)).all()
         region_by_code = {r.ldong_code: r for r in all_regions}

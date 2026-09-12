@@ -49,7 +49,7 @@ from sqlalchemy.orm import Session
 from app.metrics.models import MetricSnapshot
 from app.regions.models import Region, RegionLegacyCode
 from app.shared.db import SessionLocal
-from app.shared.fetch_log import record_fetch
+from app.shared.fetch_log import DbQuotaTracker, record_fetch
 from app.shared.tour_api import ApiCode, TourApiClient, TourApiResult
 
 METRIC_TYPE = "visitor_count"
@@ -187,8 +187,8 @@ async def collect_one_day(
 
 
 async def run(start: date, end: date) -> None:
-    client = TourApiClient()
     db = SessionLocal()
+    client = TourApiClient(quota=DbQuotaTracker(db))
     try:
         region_map = load_region_map(db)
         if not region_map:
