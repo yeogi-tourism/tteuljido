@@ -47,10 +47,10 @@ TTJ 완료 조건에 걸린 하드 룰. 어기면 심사 항목을 못 맞춘다
 `lib/useAsync.ts` 패턴을 따를 것. effect 본문 동기 setState, 렌더 중 ref 쓰기는
 린트가 **에러**로 막는다. 상태 변경은 async 콜백이나 이벤트 핸들러 안에서.
 
-### mock 구조 (백엔드 붙으면 삭제)
-- `lib/mocks/store.ts` — localStorage. 목록·상세·확정이 같은 데이터를 본다
-- `lib/mocks/proposalDetail.ts` — 조건에서 후보·코스·경고·문서를 만든다
-- `lib/api/*.ts` — `USE_MOCK` 분기. 연결 시 `NEXT_PUBLIC_DATA_SOURCE=api`
+### fixture 구조
+- 기획·RAG·기회카드는 실제 API 고정이다. 운영 경로에 mock 분기를 다시 넣지 않는다.
+- `lib/mocks/proposalDetail.ts`는 아직 API가 없는 문서·장소 편집 화면 전용이다.
+- `NEXT_PUBLIC_DATA_SOURCE`는 남은 미구현 도메인에만 적용한다.
 
 ### 지도
 `lib/koreaProvinces.ts` — 통계청 행정구역경계(2018) 단순화, 43KB.

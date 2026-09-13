@@ -205,12 +205,15 @@ def test_rate_limited_candidate_set_is_not_retried(monkeypatch):
         lambda *_args, **_kwargs: type("Prompt", (), {"content": "근거만 사용한다."})(),
     )
 
-    with pytest.raises(LlmGenerationFailed, match="rate_limited"):
+    with pytest.raises(LlmGenerationFailed) as caught:
         generate_candidate_set(
             object(), conditions_fixture(), llm_client=client, package=package
         )
 
     assert client.call_count == 1
+    assert caught.value.code == "LLM_RATE_LIMITED"
+    assert caught.value.status_code == 429
+    assert caught.value.field == "conditions"
 
 
 def test_planning_builds_slots_evidence_and_metrics():
@@ -235,3 +238,55 @@ def test_planning_builds_slots_evidence_and_metrics():
     assert all(TRAVEL_NOTE in item.unverified for item in candidate.preview)
     assert all(item.evidence.evidenceId in item.evidenceIds for item in candidate.preview)
     assert 0 <= candidate.dataCoverage <= 100
+
+
+def test_planning_places_constrained_food_before_unrestricted_places():
+    package = _package_with_six_places()
+    first_food = next(place for place in package.places if place.category == "음식점")
+    second_food = first_food.model_copy(
+        update={"contentId": "3999", "name": "곡성 두 번째 식당"}
+    )
+    package = package.model_copy(update={"places": [*package.places, second_food]})
+    conditions = conditions_fixture()
+    draft = GeneratedCandidateResult(
+        type="체류시간 연장형",
+        title="곡성 당일 미식 여행",
+        concept="관광과 지역 음식을 연결한다.",
+        places=[
+            {"contentId": value, "reason": "검증된 근거"}
+            for value in ["2733967", "2612345", first_food.contentId, second_food.contentId]
+        ],
+        checkPoints=[],
+    )
+
+    candidate = plan_candidate(draft, package, conditions)
+
+    food_items = [item for item in candidate.preview if item.category == "음식점"]
+    assert len(food_items) == 2
+    assert all(item.slot == "오후" for item in food_items)
+
+
+def test_planning_replaces_food_over_daily_limit_without_another_llm_call():
+    package = _package_with_six_places()
+    first_food = next(place for place in package.places if place.category == "음식점")
+    extra_food = [
+        first_food.model_copy(update={"contentId": str(4100 + index), "name": f"곡성 식당 {index}"})
+        for index in range(2)
+    ]
+    package = package.model_copy(update={"places": [*package.places, *extra_food]})
+    draft = GeneratedCandidateResult(
+        type="체류시간 연장형",
+        title="곡성 당일 미식 여행",
+        concept="관광과 지역 음식을 연결한다.",
+        places=[
+            {"contentId": value, "reason": "검증된 근거"}
+            for value in ["2733967", first_food.contentId, *[place.contentId for place in extra_food]]
+        ],
+        checkPoints=[],
+    )
+
+    candidate = plan_candidate(draft, package, conditions_fixture())
+
+    assert candidate.placeCount == 4
+    assert sum(item.category == "음식점" for item in candidate.preview) == 2
+    assert any("일정 배치 규칙" in (item.evidence.reason or "") for item in candidate.preview)

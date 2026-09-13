@@ -101,7 +101,7 @@
 - #15 개발·수동 통합검증은 `LLM_PROVIDER=gemini`를 사용한다. 단위·보안 회귀 테스트는 호출 한도와 재현성 때문에 고정 provider를 주입한다.
 - #16은 실제 PostgreSQL에 저장하고 `GET/PATCH /api/proposals*`를 실제로 연결한다. localStorage mock을 저장 정본으로 쓰지 않는다.
 - #17은 실제 `POST /api/proposals`와 Gemini를 사용하되, **관광지 근거 패키지만** fixture로 둔다.
-- #18에서 fixture 근거 공급자를 실제 RAG로 교체한다. 이후 운영 경로에 fixture 전용 코드가 들어오면 안 된다.
+- #18 완료(2026-09-11): 운영 경로는 실제 `build_evidence_package()`로 고정했고, 기획·기회카드 프론트의 fixture 분기를 제거했다. 고정 provider 주입은 단위·장애 테스트에만 남긴다.
 - 팀원2는 A1~A16 공공API를 직접 호출하지 않는다. 실제 관광데이터는 팀원1의 DB·`rag/evidence.py`를 통해 받는다.
 
 ### Q2 · 요청형 입력 (사용자가 원하는 조건을 받는 단계)

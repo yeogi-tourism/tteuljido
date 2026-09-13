@@ -1,8 +1,6 @@
-import { fetchJson, USE_MOCK } from "../fetchJson";
-import { mockOpportunities } from "../mocks/opportunities";
+import { fetchJson } from "../fetchJson";
 import type {
   OpportunitiesResponse,
-  OpportunityCard,
   OpportunityQuery,
   ToProposalResponse,
 } from "@/types/opportunities";
@@ -27,45 +25,12 @@ function toQuery(q: OpportunityQuery): string {
 export async function getOpportunities(
   query: OpportunityQuery = {},
 ): Promise<OpportunitiesResponse> {
-  if (USE_MOCK) {
-    await delay(400);
-    return { cards: filterMock(mockOpportunities.cards, query) };
-  }
   return fetchJson<OpportunitiesResponse>(`/api/opportunities${toQuery(query)}`);
-}
-
-/** mock 에서도 서버와 같은 필터가 걸려야 화면 검토가 의미가 있다 */
-function filterMock(
-  cards: OpportunityCard[],
-  q: OpportunityQuery,
-): OpportunityCard[] {
-  let out = cards;
-  if (q.regionCode) out = out.filter((c) => c.regionCode === q.regionCode);
-  if (q.theme) out = out.filter((c) => c.theme === q.theme);
-  if (q.format) out = out.filter((c) => c.productFormat === q.format);
-  if (q.minScore !== undefined)
-    out = out.filter((c) => c.score >= q.minScore!);
-  if (q.unreadOnly) out = out.filter((c) => !c.read);
-  return [...out].sort((a, b) =>
-    q.sortBy === "reviewBy"
-      ? a.reviewBy.localeCompare(b.reviewBy)
-      : b.score - a.score,
-  );
 }
 
 /** 읽음 처리. 204 No Content. 이미 읽은 카드도 204(멱등) */
 export async function markOpportunityRead(id: string): Promise<void> {
-  if (USE_MOCK) {
-    await delay(200);
-    const card = mockOpportunities.cards.find((c) => c.id === id);
-    if (card) card.read = true;
-    return;
-  }
   await fetchJson<void>(`/api/opportunities/${id}/read`, { method: "POST" });
-}
-
-function delay(ms: number) {
-  return new Promise((r) => setTimeout(r, ms));
 }
 
 /**
@@ -87,12 +52,10 @@ export interface CardPrefill {
 export async function opportunityToProposal(
   id: string,
 ): Promise<CardPrefill> {
-  const res = USE_MOCK
-    ? await mockToProposal(id)
-    : await fetchJson<ToProposalResponse>(
-        `/api/opportunities/${id}/to-proposal`,
-        { method: "POST" },
-      );
+  const res = await fetchJson<ToProposalResponse>(
+    `/api/opportunities/${id}/to-proposal`,
+    { method: "POST" },
+  );
 
   const { conditions, sourceCard } = res;
 
@@ -119,31 +82,6 @@ export async function opportunityToProposal(
       unresolvedFields: conditions.unresolvedFields.map((f) =>
         f === "target" ? "audience" : f,
       ),
-    },
-  };
-}
-
-async function mockToProposal(id: string): Promise<ToProposalResponse> {
-  await delay(500);
-  const card = mockOpportunities.cards.find((c) => c.id === id);
-  return {
-    sourceCardId: id,
-    conditions: {
-      regionCode: card?.regionCode ?? "51110",
-      period: null,
-      theme: card?.theme ? [card.theme] : [],
-      target: null,
-      mustInclude: [],
-      mustExclude: [],
-      unresolvedFields: ["period", "target"],
-    },
-    sourceCard: {
-      regionName: card?.regionName ?? "춘천시",
-      theme: card?.theme ?? null,
-      productFormat: card?.productFormat ?? "체류시간 연장형",
-      reason: card?.reason ?? "",
-      evidencePlaceCount: card?.evidencePlaces.length ?? 0,
-      evidencePlaces: card?.evidencePlaces ?? [],
     },
   };
 }

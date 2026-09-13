@@ -1,5 +1,4 @@
-import { fetchJson, USE_MOCK } from "../fetchJson";
-import { resetStore } from "../mocks/store";
+import { fetchJson } from "../fetchJson";
 import type { ProposalListResponse, ProposalStatus } from "@/types/proposals";
 import type {
   Conditions,
@@ -26,10 +25,9 @@ export async function listProposals(opts: {
 /**
  * 사용자의 자연어 요청을 실제 백엔드와 Gemini 파이프라인으로 구조화한다.
  *
- * 이슈 #15부터 이 기능만 먼저 실제 API로 전환한다. 다른 기획 기능은 후속
- * 엔드포인트가 완성될 때까지 `USE_MOCK` 분기를 유지해야 하므로 여기에서는
- * 전역 데이터 소스 설정을 확인하지 않는다. 세션은 HttpOnly 쿠키로 인증하므로
- * 로컬의 교차 출처 요청에도 쿠키가 전달되도록 credentials를 명시한다.
+ * 기획 도메인은 이슈 #18부터 전역 데이터 소스 설정과 무관하게 전부 실제 API를
+ * 사용한다. 세션은 HttpOnly 쿠키로 인증하므로 로컬의 교차 출처 요청에도 쿠키가
+ * 전달되도록 credentials를 명시한다.
  */
 export async function parseRequest(text: string): Promise<ParseResponse> {
   return fetchJson<ParseResponse>("/api/proposals/parse", {
@@ -109,16 +107,4 @@ export async function confirmProposal(id: string, acknowledgedWarningIds: string
       summary: "상품 확정",
     }),
   });
-}
-
-/* ── 데모 전용 ─────────────────────────────────────────
- * 아래 둘은 mock 저장소(localStorage)가 있을 때만 의미가 있다.
- * API 모드에서는 서버가 저장의 주인이므로 "초기화"라는 개념 자체가 없다.
- * mocks 폴더를 지울 때 이 블록과 ResetDemoData 컴포넌트도 함께 지운다. */
-
-/** 데모 데이터 초기화 버튼을 띄울지. API 모드면 false */
-export const CAN_RESET_DEMO = USE_MOCK;
-
-export function resetDemoData() {
-  if (USE_MOCK) resetStore();
 }

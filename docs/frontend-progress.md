@@ -82,17 +82,16 @@
 ### API 연결 (엔드포인트별 점진 전환)
 
 - [x] ~~**팀원1 도메인**~~ — auth·org·regions·trends·opportunities 실 API 연결 완료 (09-07)
-- [x] ~~**이슈 #18** 중 기회카드 부분~~ — `GET /api/opportunities` 실 연결, 필터·정렬 전부 서버측 (09-07)
+- [x] ~~**이슈 #18 기회카드 전체**~~ — 목록·필터·정렬·읽음·상품 전환 모두 실 API 고정 (09-11)
 - [ ] **이슈 #15:** `POST /api/proposals/parse` — **서버에는 이미 떠 있다.** Gemini 수동 검증만 남음
 - [x] **이슈 #16:** 목록·상세·자동/수동저장·실제값 diff·상태 전이·이력·복원 API를 실제 PostgreSQL에 연결하고 실제 DB 종단 테스트 추가 — **백엔드 완료, develop 머지됨 (09-09)**. 프론트 연결은 이 PR 범위 밖(팀원2 도메인)
 - [x] **이슈 #17:** `POST /api/proposals` 실제 연결. `sourceCardId`를 요청 바디에 포함해
       기회 카드 근거를 유지하며 실제 TourAPI·RAG·Gemini 후보 비교 화면까지 연결 완료
-- [ ] **이슈 #18** 나머지 — 실제 RAG 연결 후 운영 경로의 fixture 제거(기회카드 부분은 위에서 완료)
-- [ ] `apps/web/lib/api/{proposals,documents,places}.ts` 의 `USE_MOCK` 분기 제거 (팀원2 도메인만 남음)
-- [ ] `apps/web/lib/mocks/{proposals,proposalDetail,store}.ts` 삭제
-      (`mocks/{trends,opportunities}.ts` 는 실 API 연결 후에도 화면 검토용으로 남겨둠)
-- [ ] `apps/web/lib/api/proposals.ts` 의 "데모 전용" 블록(`CAN_RESET_DEMO`·`resetDemoData`) + `components/proposals/ResetDemoData.tsx` 삭제
-- [ ] `.env.local` 에 `NEXT_PUBLIC_DATA_SOURCE=api` — **데모 전 반드시.** 미설정이 곧 mock 이고
+- [x] **이슈 #18** — `POST /api/proposals`가 운영 경로에서 실제 `build_evidence_package()`를 호출하고 `sourceCardId`를 저장. 기획·기회카드 프론트의 운영 mock 분기 제거 (09-11)
+- [ ] `apps/web/lib/api/{documents,places}.ts` 의 `USE_MOCK` 분기 제거 — 해당 백엔드 API 구현 이슈에서 처리
+- [x] `apps/web/lib/mocks/{proposals,store,opportunities}.ts` 삭제. `proposalDetail.ts`는 아직 API가 없는 문서·장소 편집 fixture만 남김
+- [x] `apps/web/lib/api/proposals.ts` 의 데모 전용 블록 + `components/proposals/ResetDemoData.tsx` 삭제
+- [ ] 로컬 `.env.local` 에 `NEXT_PUBLIC_DATA_SOURCE=api` — **데모 전 반드시.** 예제 파일은 api가 기본이며 기획·기회카드는 값과 무관하게 실 API 고정
       경고가 없어서, 로그인은 되는데 대시보드 숫자만 가짜인 상태가 조용히 성립한다
 - [ ] 생성 직후 목록 재조회 정책 결정
 - [ ] `GET /api/places` 미구현 — 장소 검색·대체 후보(S4·S6)는 계속 mock (TTJ046)
@@ -183,7 +182,6 @@
 |---|---|
 | `lib/koreaProvinces.ts` | 광주(`29`)·전남(`46`) 두 항목을 `areaCode: "12"` 하나로 합친다. **SVG `d` 문자열은 이어붙이면 두 도형이 함께 그려진다** — 광주가 전남 안에 들어앉은 모양이라 자연스럽게 한 덩어리가 된다 |
 | `lib/api/regions.ts` | mock: 곡성 `46720`→`12720`, 여수 `46130`→`12130`, `areaName` `전라남도`→`전남광주통합특별시` |
-| `lib/mocks/opportunities.ts` | `regionCode` 옛 코드 2건 |
 | `lib/mocks/trends.ts` | `REGION_NAME` 키 |
 | `lib/mocks/proposalDetail.ts` | `REGION_HINTS`·`COURSE_BY_AREA` 키·`ldongCode` |
 

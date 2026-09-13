@@ -414,15 +414,25 @@ def generate_candidate_set(
         max_output_tokens=MAX_OUTPUT_TOKENS,
     )
 
+    if result.stop_reason == "rate_limited":
+        # 무료 티어 한도에서 즉시 재호출하면 성공 가능성 없이 호출 횟수만 늘어난다.
+        raise LlmGenerationFailed(
+            "AI 요청이 잠시 많습니다. 1분 후 다시 시도해 주세요.",
+            field="conditions",
+            status_code=429,
+            code="LLM_RATE_LIMITED",
+        )
+
     if result.stop_reason != "complete":
         raise LlmGenerationFailed(
-            "상품 후보 3안 생성 실패: Gemini 응답이 정상 완료되지 않았습니다: "
-            f"{result.stop_reason}"
+            "상품 후보 3안을 생성하지 못했습니다. 조건을 확인한 뒤 다시 시도해 주세요.",
+            field="conditions",
         )
 
     if result.parsed is None:
         raise LlmGenerationFailed(
-            "상품 후보 3안 생성 실패: Gemini 응답을 JSON으로 변환하지 못했습니다."
+            "상품 후보 응답 형식이 올바르지 않습니다. 다시 시도해 주세요.",
+            field="conditions",
         )
 
     try:
@@ -437,5 +447,6 @@ def generate_candidate_set(
         return generated_set
     except (ValidationError, LlmGenerationFailed) as error:
         raise LlmGenerationFailed(
-            f"상품 후보 3안 생성 실패: {error}"
+            "상품 후보가 요청 조건이나 관광 근거를 충족하지 못했습니다. 다시 시도해 주세요.",
+            field="conditions",
         ) from error
