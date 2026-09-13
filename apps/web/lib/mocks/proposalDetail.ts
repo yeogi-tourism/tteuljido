@@ -1,4 +1,3 @@
-import { getCreated, isConfirmed } from "./store";
 import { periodLabel } from "../format";
 import type {
   Candidate,
@@ -194,8 +193,7 @@ const SAVED_STATE: Record<
   {
     status: ProposalDetail["status"];
     selected: string | null;
-    /** 목록(lib/mocks/proposals.ts)과 같은 지역·테마여야 한다. 어긋나면
-     *  곡성 기획을 열었는데 춘천 상세가 나온다 */
+    /** 문서·장소 편집 화면의 고정 시나리오에서 사용할 지역·테마 */
     conditions: Conditions;
   }
 > = {
@@ -269,9 +267,7 @@ function buildValidation(c: Conditions, course: CourseItem[]) {
 
 /** 화면들이 같은 조건을 보도록 한 곳에서 푼다 */
 export function resolveConditions(id: string): Conditions {
-  return (
-    getCreated(id)?.conditions ?? SAVED_STATE[id]?.conditions ?? DEFAULT_CONDITIONS
-  );
+  return SAVED_STATE[id]?.conditions ?? DEFAULT_CONDITIONS;
 }
 
 /** 상품명 — 생성 시점에 정하고 목록·상세·결과물이 같은 이름을 쓴다 */
@@ -281,13 +277,10 @@ export function buildTitle(c: Conditions) {
 }
 
 export function mockProposal(id: string): ProposalDetail {
-  const created = getCreated(id);
   const saved = SAVED_STATE[id] ?? {
-    status: created?.status ?? "draft",
-    // 새로 만든 기획은 후보 선택 전이다
+    status: "draft" as const,
     selected: null,
   };
-  const confirmed = isConfirmed(id);
   const conditions = resolveConditions(id);
   const key = conditions.ldongCode;
 
@@ -298,9 +291,9 @@ export function mockProposal(id: string): ProposalDetail {
 
   return {
     id,
-    docNo: created?.docNo ?? "TTJ-2026-0810-01",
-    title: created?.title ?? buildTitle(conditions),
-    status: confirmed ? "confirmed" : saved.status,
+    docNo: "TTJ-2026-0810-01",
+    title: buildTitle(conditions),
+    status: saved.status,
     conditions,
     candidates: buildCandidates(conditions),
     selectedCandidateId: saved.selected,

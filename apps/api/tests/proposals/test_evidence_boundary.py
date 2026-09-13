@@ -56,6 +56,20 @@ class EvidenceBoundaryTests(unittest.TestCase):
         self.assertEqual(len(received_requests), 1)
         self.assertEqual(package.evidenceIds, ["ev-gokseong-001", "ev-gokseong-002"])
 
+    def test_default_provider_is_the_real_rag_entrypoint(self) -> None:
+        expected = evidence_package_fixture()
+        with patch(
+            "app.proposals.service.build_evidence_package",
+            return_value=expected,
+        ) as real_rag:
+            package = get_evidence_package(self.db, conditions_fixture())
+
+        real_rag.assert_called_once()
+        called_db, called_request = real_rag.call_args.args
+        self.assertIs(called_db, self.db)
+        self.assertEqual(called_request.regionCode, "12720")
+        self.assertEqual(package, expected)
+
     def test_no_match_stops_generation_with_validation_error(self) -> None:
         def no_match_provider(
             _db: Session,

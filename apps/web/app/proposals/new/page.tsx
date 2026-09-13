@@ -14,7 +14,7 @@ import { createProposal, parseRequest } from "@/lib/api/proposals";
 import { useAsync } from "@/lib/useAsync";
 import { ApiError, API_ERROR_MESSAGE } from "@/lib/fetchJson";
 import { Button } from "@/components/ui/Button";
-import { ErrorState } from "@/components/ui/States";
+import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import { ConditionForm } from "@/components/proposals/ConditionForm";
 import type { Conditions, ParseResponse } from "@/types/proposalDetail";
 
@@ -109,6 +109,16 @@ function NewProposal() {
       <h1 className="text-xl font-bold tracking-tight text-fg">
         어떤 상품을 만들까요?
       </h1>
+
+      {fromCard && card.status === "loading" && (
+        <LoadingRegion slow={card.slow} label="기회 카드 불러오는 중">
+          <Skeleton className="h-12 w-full" />
+        </LoadingRegion>
+      )}
+
+      {fromCard && card.status === "error" && (
+        <ErrorState message={card.error} onRetry={card.retry} />
+      )}
 
       <section className="flex flex-col gap-2">
         <label htmlFor="request" className="text-sm font-medium text-fg">

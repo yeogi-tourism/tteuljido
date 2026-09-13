@@ -1,9 +1,7 @@
-"""요청형 기획 서비스의 RAG 근거 공급 경계
-상품 생성 코드가 RAG 내부 구현을 직접 알지 않도록,
-근거 패키지 호출과 검증을 이 파일에 격리
+"""요청형 기획 서비스와 실제 RAG 근거 공급 경계.
 
-실제 RAG가 준비되기 전에는 같은 호출 규격의 fixture provider를
-주입해 서비스 계층을 실행할 수 있다.
+운영 경로는 항상 ``build_evidence_package``를 사용한다. 공급자 주입은 외부 API와
+LLM 호출을 금지해야 하는 단위 테스트에서만 허용한다.
 """
 
 from collections.abc import Callable
@@ -397,8 +395,8 @@ def get_evidence_package(
     provider를 생략하면 실제 RAG 진입점인
     build_evidence_package()를 사용한다
 
-    테스트에서는 네트워크나 실제 검색을 호출 하지 않도록
-    fixture provider를 주입한다.
+    provider 인자는 결정적인 장애·경계 테스트에서만 사용한다. 운영 호출부는 이
+    인자를 노출하지 않으며 항상 실제 RAG 진입점을 사용한다.
     """
     evidence_request = build_evidence_request(conditions)
     selected_provider = provider or build_evidence_package

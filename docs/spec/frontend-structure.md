@@ -41,8 +41,7 @@ apps/web/
 │   │   ├── CourseEditor.tsx
 │   │   ├── ProposalTable.tsx
 │   │   ├── PlacePickerModal.tsx
-│   │   ├── HistoryModal.tsx
-│   │   └── ResetDemoData.tsx       # ⚠️ 데모 전용 — API 연결 시 삭제 대상
+│   │   └── HistoryModal.tsx
 │   ├── documents/                  # 팀원2
 │   │   ├── ProposalDocument.tsx
 │   │   ├── ItineraryPanel.tsx

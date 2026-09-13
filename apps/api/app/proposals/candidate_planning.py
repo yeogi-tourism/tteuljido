@@ -66,7 +66,12 @@ def _assign_slots(
             assignments[slot].append(place)
         lodging = lodging[conditions.nights :]
 
-    pending = [*others, *lodging]
+    # 음식점은 오전에 놓을 수 없고 하루 최대 2곳이라는 제약이 있으므로 먼저
+    # 배치한다. 일반 장소를 먼저 균등 배치하면 오후 슬롯이 선점되어, 실제로는
+    # 가능한 일정도 "배치 규칙을 만족할 슬롯 없음"으로 오판할 수 있다.
+    food = [place for place in others if place.category == "음식점"]
+    unrestricted = [place for place in others if place.category != "음식점"]
+    pending = [*food, *unrestricted, *lodging]
     for place in pending:
         allowed = [
             slot for slot in slots
@@ -92,6 +97,51 @@ def _assign_slots(
         for day, slot in slots
         for place in greedy_order(assignments[(day, slot)])
     ]
+
+
+def _make_schedulable(
+    selected: list[EvidencePlace],
+    package: EvidencePackage,
+    conditions: Conditions,
+    reasons: dict[str, str],
+) -> tuple[list[EvidencePlace], dict[str, str]]:
+    """LLM 선택을 추가 호출 없이 일정 제약 안으로 보정한다."""
+    max_food = conditions.days * 2
+    food = [place for place in selected if place.category == "음식점"]
+    overflow = max(0, len(food) - max_food)
+    if overflow == 0:
+        return selected, reasons
+
+    removed_ids = {place.contentId for place in food[-overflow:]}
+    selected_ids = {place.contentId for place in selected}
+    replacements = sorted(
+        (
+            place
+            for place in package.places
+            if place.contentId not in selected_ids and place.category != "음식점"
+        ),
+        key=lambda place: place.rerankScore,
+        reverse=True,
+    )[:overflow]
+    if len(replacements) < overflow:
+        raise ValidationFailed(
+            "하루 음식점 2곳 이하 규칙을 만족할 대체 장소가 부족합니다.",
+            field="conditions",
+        )
+
+    replacement_iter = iter(replacements)
+    normalized: list[EvidencePlace] = []
+    normalized_reasons = dict(reasons)
+    for place in selected:
+        if place.contentId not in removed_ids:
+            normalized.append(place)
+            continue
+        replacement = next(replacement_iter)
+        normalized.append(replacement)
+        normalized_reasons[replacement.contentId] = (
+            "일정 배치 규칙을 충족하도록 근거 순위가 높은 장소로 보완했습니다."
+        )
+    return normalized, normalized_reasons
 
 
 def _course_item(
@@ -148,6 +198,7 @@ def plan_candidate(
     by_id = {place.contentId: place for place in package.places}
     selected = [by_id[generated.contentId] for generated in draft.places]
     reasons = {generated.contentId: generated.reason for generated in draft.places}
+    selected, reasons = _make_schedulable(selected, package, conditions, reasons)
     assignments = _assign_slots(selected, conditions)
     course: list[CourseItem] = []
     previous_by_slot: dict[tuple[int, str], EvidencePlace] = {}
