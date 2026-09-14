@@ -69,6 +69,47 @@ def test_parse_maps_region_and_escapes_data_block(monkeypatch) -> None:
     assert "&lt;/data&gt;" in client.calls[0]["user"]
 
 
+def test_explicit_region_period_and_audience_skip_llm() -> None:
+    db = Mock()
+    db.scalars.return_value.unique.return_value.all.return_value = [
+        SimpleNamespace(
+            ldong_code="44800", area_name="충청남도", sigungu_name="홍성군"
+        )
+    ]
+    client = StubClient(_parsed())
+
+    response = parse_request_conditions(
+        db, "홍성에서 2박 3일 가족 여행", client=client
+    )
+
+    assert response.conditions.ldongCode == "44800"
+    assert response.conditions.nights == 2
+    assert response.conditions.days == 3
+    assert response.conditions.audience == "가족"
+    assert response.conditions.flags.barrierFree is False
+    assert client.calls == []
+
+
+@pytest.mark.parametrize("keyword", ["장애인", "장애인 동반", "이동약자", "휠체어", "거동 불편"])
+def test_explicit_accessibility_words_enable_barrier_free_without_llm(keyword: str) -> None:
+    db = Mock()
+    db.scalars.return_value.unique.return_value.all.return_value = [
+        SimpleNamespace(
+            ldong_code="51110", area_name="강원특별자치도", sigungu_name="춘천시"
+        )
+    ]
+    client = StubClient(_parsed())
+
+    response = parse_request_conditions(
+        db, f"춘천에서 2박 3일 가족 {keyword} 여행", client=client
+    )
+
+    assert response.conditions.flags.barrierFree is True
+    assert response.conditions.themes == ["무장애"]
+    assert response.conditions.audience == "장애인·이동약자 가족"
+    assert client.calls == []
+
+
 def test_parse_maps_unique_region_without_sigungu_suffix() -> None:
     """LLM이 원문대로 '춘천'을 반환해도 유일한 춘천시 코드로 연결한다."""
     db = Mock()

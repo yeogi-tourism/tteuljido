@@ -112,6 +112,8 @@ const course = (
   ),
   evidenceIds: [`ev-${contentId}`],
   unverified,
+  isPinned: false,
+  distanceFromPreviousKm: null,
 });
 
 /** 지역별 코스. 곡성은 지자체 데모 시나리오라 별도로 둔다 */
@@ -262,7 +264,7 @@ function buildValidation(c: Conditions, course: CourseItem[]) {
     });
   }
 
-  return { themeOk: warnings.length === 0, warnings };
+  return { themeOk: warnings.length === 0, conflicts: [], warnings };
 }
 
 /** 화면들이 같은 조건을 보도록 한 곳에서 푼다 */

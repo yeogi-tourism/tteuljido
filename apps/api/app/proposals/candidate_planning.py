@@ -178,6 +178,7 @@ def _course_item(
         ),
         evidenceIds=[evidence.evidenceId for evidence in place.evidences],
         unverified=unverified,
+        isPinned=place.name in conditions.mustPlaces or place.contentId in conditions.mustPlaces,
     )
 
 

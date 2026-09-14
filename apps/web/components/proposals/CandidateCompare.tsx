@@ -1,25 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import { CaretDownIcon } from "@phosphor-icons/react/dist/ssr";
+import { CheckCircleIcon, CaretRightIcon } from "@phosphor-icons/react/dist/ssr";
 import { Button } from "@/components/ui/Button";
-import { EvidenceBadge, UnverifiedTag } from "@/components/ui/EvidenceBadge";
+import { EvidenceBadge } from "@/components/ui/EvidenceBadge";
 import type { Evidence } from "@/types/evidence";
 import type { Candidate } from "@/types/proposalDetail";
 
-/** 이동시간 문구는 고정 노출 (TTJ040 완료 조건) */
-const TRAVEL_NOTE =
-  "※ 이동시간은 직선거리 기준 — 실제 이동시간 확인 필요";
-
-/** 비교 축 5개는 TTJ041 명시 항목 그대로. 임의 축 추가 금지 */
-const AXES = [
-  { key: "concept", label: "콘셉트" },
-  { key: "placeCount", label: "장소 수" },
-  { key: "staysIncluded", label: "숙박 포함" },
-  { key: "dispersion", label: "분산 정도" },
-  { key: "dataCoverage", label: "데이터 충족도" },
-] as const;
-
+/** S5 후보 비교 — 표보다 빠르게 선택할 수 있는 카드형 비교 화면. */
 export function CandidateCompare({
   candidates,
   selectedId,
@@ -31,154 +18,93 @@ export function CandidateCompare({
   onSelect: (id: string) => void;
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
 }) {
-  const [openId, setOpenId] = useState(candidates[0]?.id ?? "");
-  const open = candidates.find((c) => c.id === openId);
+  const selected = candidates.find((candidate) => candidate.id === selectedId);
+  const preview = selected ?? candidates.find((candidate) => candidate.recommended) ?? candidates[0];
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="overflow-x-auto rounded-lg border border-line bg-surface">
-        <table className="w-full min-w-[560px] border-collapse text-left text-[13px]">
-          <thead>
-            <tr className="border-b border-line">
-              <th scope="col" className="px-4 py-3" />
-              {candidates.map((c) => (
-                <th key={c.id} scope="col" className="px-4 py-3 text-fg">
-                  <span className="flex flex-col gap-1">
-                    {c.label}
-                    {c.recommended && (
-                      <span className="w-fit rounded-full bg-success-bg px-2 py-0.5 text-xs font-semibold text-success">
-                        데이터 추천
-                      </span>
-                    )}
-                  </span>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {AXES.map((axis) => (
-              <tr key={axis.key} className="border-b border-line">
-                <th
-                  scope="row"
-                  className="px-4 py-2.5 text-xs font-medium text-fg-muted"
-                >
-                  {axis.label}
-                </th>
-                {candidates.map((c) => (
-                  <td key={c.id} className="px-4 py-2.5 text-fg">
-                    <AxisValue axis={axis.key} candidate={c} />
-                  </td>
-                ))}
-              </tr>
-            ))}
-            <tr>
-              <td className="px-4 py-3" />
-              {candidates.map((c) => (
-                <td key={c.id} className="px-4 py-3">
-                  <Button
-                    size="sm"
-                    variant={selectedId === c.id ? "primary" : "secondary"}
-                    onClick={() => onSelect(c.id)}
-                  >
-                    {selectedId === c.id ? "선택됨" : "이 안 선택"}
-                  </Button>
-                </td>
-              ))}
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <section className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <CaretDownIcon size={14} className="text-fg-subtle" aria-hidden />
-          <h3 className="text-sm font-semibold text-fg">일정 미리보기</h3>
-          <span className="ml-auto flex gap-1">
-            {candidates.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => setOpenId(c.id)}
-                className={`h-9 cursor-pointer rounded-md px-3 text-[13px] font-medium transition-colors duration-200 ease-out ${
-                  openId === c.id
-                    ? "bg-primary-subtle text-primary"
-                    : "text-fg-muted hover:bg-unverified-bg"
-                }`}
-              >
-                {c.label.split(" ")[0]}안
-              </button>
-            ))}
-          </span>
+    <div className="flex flex-col gap-6">
+      <section className="rounded-2xl border border-line bg-surface p-4 md:p-5">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <p className="text-xs font-medium text-primary">01 · 상품 방향 선택</p>
+            <h2 className="mt-1 text-lg font-semibold tracking-tight text-fg">어떤 여행 흐름이 더 맞나요?</h2>
+          </div>
+          <p className="text-xs text-fg-subtle">선택 후 코스 편집에서 장소를 바꿀 수 있어요.</p>
         </div>
 
-        <ul className="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface">
-          {open?.preview.map((item) => (
-            <li
-              key={item.id}
-              className="flex flex-wrap items-center gap-2 px-4 py-2.5 text-sm"
-            >
-              <span className="tabular w-16 text-xs text-fg-subtle" data-numeric>
-                {item.day}일차
-              </span>
-              <span className="w-10 text-xs text-fg-muted">{item.slot}</span>
-              <span className="font-medium text-fg">{item.placeName}</span>
-              <EvidenceBadge
-                evidence={item.evidence}
-                onOpen={(e) => onOpenEvidence(e, item.placeName)}
-              />
-              {item.unverified.map((u) => (
-                <UnverifiedTag key={u}>{`${u} 확인 필요`}</UnverifiedTag>
-              ))}
-            </li>
-          ))}
-        </ul>
-
-        <p className="text-xs text-fg-subtle">{TRAVEL_NOTE}</p>
+        <div className="grid gap-3 lg:grid-cols-3">
+          {candidates.map((candidate, index) => {
+            const active = selectedId === candidate.id;
+            return (
+              <article
+                key={candidate.id}
+                className={`flex min-h-56 flex-col rounded-xl border p-4 transition-colors ${
+                  active ? "border-primary bg-primary-subtle" : "border-line bg-surface hover:border-primary/50"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="tabular text-xs font-semibold text-fg-subtle" data-numeric>
+                    0{index + 1}
+                  </span>
+                  {candidate.recommended && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-success-bg px-2 py-1 text-xs font-semibold text-success">
+                      <CheckCircleIcon size={13} weight="fill" aria-hidden /> 데이터 추천
+                    </span>
+                  )}
+                </div>
+                <h3 className="mt-4 text-base font-semibold text-fg">{candidate.label}</h3>
+                <p className="mt-2 min-h-10 text-sm leading-relaxed text-fg-muted">{candidate.concept}</p>
+                <dl className="mt-5 grid grid-cols-2 gap-2 border-t border-line pt-3">
+                  <div>
+                    <dt className="text-xs text-fg-subtle">장소</dt>
+                    <dd className="mt-0.5 text-sm font-semibold text-fg">{candidate.placeCount}곳</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-fg-subtle">근거 충족도</dt>
+                    <dd className="mt-0.5 text-sm font-semibold text-fg">{candidate.dataCoverage}%</dd>
+                  </div>
+                </dl>
+                <Button
+                  size="sm"
+                  variant={active ? "primary" : "secondary"}
+                  className="mt-auto w-full"
+                  onClick={() => onSelect(candidate.id)}
+                >
+                  {active ? "선택됨" : "이 안으로 편집하기"}
+                  {!active && <CaretRightIcon size={14} aria-hidden />}
+                </Button>
+              </article>
+            );
+          })}
+        </div>
       </section>
+
+      {preview && (
+        <section className="rounded-2xl border border-line bg-surface p-4 md:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-medium text-primary">02 · 일정 미리보기</p>
+              <h2 className="mt-1 text-base font-semibold text-fg">{preview.label}</h2>
+            </div>
+            {!selectedId && <span className="text-xs text-fg-subtle">추천안을 미리 보고 있어요</span>}
+          </div>
+          <ul className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+            {preview.preview.map((item) => (
+              <li key={item.id} className="flex items-center gap-3 rounded-lg bg-page px-3 py-3">
+                <span className="flex size-9 shrink-0 flex-col items-center justify-center rounded-md bg-surface text-xs font-semibold text-primary shadow-sm">
+                  <span>{item.day}일</span>
+                  <span className="text-[10px] text-fg-muted">{item.slot}</span>
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-fg">{item.placeName}</span>
+                  <span className="text-xs text-fg-subtle">{item.category}</span>
+                </span>
+                <EvidenceBadge evidence={item.evidence} onOpen={(e) => onOpenEvidence(e, item.placeName)} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
-  );
-}
-
-function AxisValue({
-  axis,
-  candidate,
-}: {
-  axis: (typeof AXES)[number]["key"];
-  candidate: Candidate;
-}) {
-  if (axis === "concept") return <>{candidate.concept}</>;
-  if (axis === "placeCount")
-    return (
-      <span className="tabular" data-numeric>
-        {candidate.placeCount}
-      </span>
-    );
-  if (axis === "staysIncluded")
-    return <>{candidate.staysIncluded ? "포함" : "미포함"}</>;
-  if (axis === "dispersion")
-    return (
-      <>
-        {candidate.dispersion}{" "}
-        <span className="tabular text-xs text-fg-subtle" data-numeric>
-          {candidate.dispersionScore}점
-        </span>
-      </>
-    );
-
-  return (
-    <span className="flex items-center gap-2">
-      <span
-        className="h-1.5 w-16 overflow-hidden rounded-full bg-unverified-bg"
-        aria-hidden
-      >
-        <span
-          className="block h-full rounded-full bg-chart-1"
-          style={{ width: `${candidate.dataCoverage}%` }}
-        />
-      </span>
-      <span className="tabular text-xs" data-numeric>
-        {candidate.dataCoverage}%
-      </span>
-    </span>
   );
 }

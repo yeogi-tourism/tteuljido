@@ -416,6 +416,15 @@ class CourseItem(StrictModel):
         default_factory=list,
         description="운영시간·요금·예약·이동시간 등 미확인 항목",
     )
+    isPinned: bool = Field(
+        default=False,
+        description="필수 장소이거나 사용자가 직접 편집해 부분 재생성에서 유지할 항목",
+    )
+    distanceFromPreviousKm: float | None = Field(
+        default=None,
+        ge=0,
+        description="같은 날짜 안에서 직전 장소까지의 직선거리",
+    )
     @field_validator("evidenceIds")
     @classmethod
     def validate_evidence_ids(
@@ -584,9 +593,17 @@ class ProposalDetail(StrictModel):
     validation: "ProposalValidation" = Field(default_factory=lambda: ProposalValidation())
 
 
+class ValidationWarning(StrictModel):
+    id: str
+    message: str
+    placeName: str | None = None
+    alternatives: int = Field(default=0, ge=0)
+
+
 class ProposalValidation(StrictModel):
     themeOk: bool = True
-    warnings: list[dict] = Field(default_factory=list)
+    conflicts: list[str] = Field(default_factory=list)
+    warnings: list[ValidationWarning] = Field(default_factory=list)
 
 
 class ProposalListItem(StrictModel):
@@ -608,11 +625,13 @@ class ProposalListResponse(StrictModel):
 class ProposalUpdateRequest(StrictModel):
     selectedCandidateId: str | None = None
     status: ProposalStatus | None = None
+    conditions: Conditions | None = None
     course: list[CourseItem] | None = None
     validation: ProposalValidation | None = None
     acknowledgedWarningIds: list[str] = Field(default_factory=list)
     saveMode: ProposalSaveMode = "edit"
     summary: str | None = Field(default=None, max_length=500)
+    additionalRequest: str | None = Field(default=None, min_length=1, max_length=500)
 
 
 class ProposalUpdateResponse(StrictModel):
@@ -635,3 +654,39 @@ class ProposalHistoryResponse(StrictModel):
 
 class ProposalRestoreResponse(StrictModel):
     proposal: ProposalDetail
+
+
+CourseOperation = Literal["reorder", "replace", "add", "remove"]
+
+
+class CourseEditRequest(StrictModel):
+    operation: CourseOperation
+    itemId: str | None = None
+    targetItemId: str | None = None
+    contentId: str | None = None
+    day: int | None = Field(default=None, ge=1, le=15)
+    slot: TimeSlot | None = None
+    acknowledgePinnedRemoval: bool = False
+
+
+class CourseEditResponse(StrictModel):
+    course: list[CourseItem]
+    validation: ProposalValidation
+    diff: dict
+
+
+class PlaceOption(StrictModel):
+    contentId: str
+    name: str
+    category: PlaceCategory
+    rerankScore: float = Field(default=0, ge=0)
+    evidence: CourseEvidence
+    unverified: list[str] = Field(default_factory=list)
+
+
+class PlaceSearchResponse(StrictModel):
+    places: list[PlaceOption]
+
+
+class CourseAlternativesResponse(StrictModel):
+    alternatives: list[PlaceOption]

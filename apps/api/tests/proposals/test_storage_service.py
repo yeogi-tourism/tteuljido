@@ -165,6 +165,8 @@ def test_invalid_and_other_org_ids_are_indistinguishable_not_found() -> None:
     [
         ("GET", "", None),
         ("PATCH", "", {"status": "editing"}),
+        ("PATCH", "/course", {"operation": "remove", "itemId": "item-1"}),
+        ("GET", "/course/item-1/alternatives", None),
         ("GET", "/history", None),
         ("POST", "/history/1/restore", None),
     ],
