@@ -20,6 +20,19 @@ import type { Conditions, ParseResponse } from "@/types/proposalDetail";
 
 const MAX = 500;
 const EXAMPLE = "곡성에서 당일치기 무장애 걷기 코스";
+const ACCESSIBILITY_INTENT = /장애인|이동약자|휠체어|거동\s*불편|무장애|배리어프리/;
+
+function applyExplicitAccessibilityIntent(result: ParseResponse, request: string): ParseResponse {
+  if (!ACCESSIBILITY_INTENT.test(request)) return result;
+  return {
+    ...result,
+    conditions: {
+      ...result.conditions,
+      themes: Array.from(new Set([...result.conditions.themes, "무장애"])),
+      flags: { ...result.conditions.flags, 무장애: true },
+    },
+  };
+}
 
 /**
  * S4. 조건 입력 — 자연어 → 구조화 조건 → 확인·수정 → 생성.
@@ -68,7 +81,8 @@ function NewProposal() {
     setParsing(true);
     setError(null);
     try {
-      setParsed(await parseRequest(text));
+      const result = await parseRequest(text);
+      setParsed(applyExplicitAccessibilityIntent(result, text));
     } catch (e) {
       setError(
         e instanceof ApiError ? e.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR,
@@ -196,7 +210,11 @@ function NewProposal() {
             </p>
           )}
           <ConditionForm
-            key={conditions.conditions.regionLabel ?? "unresolved-region"}
+            // 같은 지역에서 자연어 요청을 다시 분석해도 이전 폼의 useState가
+            // 남아 있지 않도록, 확정 조건 전체를 key로 사용한다.
+            // 예: "장애인 가족 여행" 다음에 일반 "가족 여행"을 분석했을 때
+            // 무장애·숙박 체크가 유지되면 안 된다.
+            key={JSON.stringify(conditions.conditions)}
             initial={conditions.conditions}
             unresolved={conditions.unresolvedFields}
             onSubmit={create}

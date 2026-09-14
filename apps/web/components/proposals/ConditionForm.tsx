@@ -10,6 +10,14 @@ import type { Conditions, ParsedConditions } from "@/types/proposalDetail";
 import { areaCodeOf } from "@/types/regions";
 
 const ALLOWED_THEMES = ["웰니스", "반려동물", "무장애", "걷기", "캠핑"];
+const FLAG_LABELS: Record<string, string> = {
+  반려동물: "반려동물 동반",
+  무장애: "접근성(무장애) 우선",
+  숙박포함: "숙박 포함",
+  음식: "음식 포함",
+  체험: "체험 포함",
+  실내대체: "실내 대체 필요",
+};
 
 /**
  * 확정 전 파싱 결과를 상품 생성 API가 받는 완전한 조건으로 변환한다.
@@ -269,10 +277,13 @@ export function ConditionForm({
                 }
                 className="size-4 cursor-pointer accent-[var(--tj-primary)]"
               />
-              {key}
+              {FLAG_LABELS[key] ?? key}
             </label>
           ))}
         </div>
+        <p className="text-xs leading-relaxed text-fg-subtle">
+          접근성(무장애) 우선은 장애인·이동약자가 이용 가능한지 공식 데이터로 확인된 장소만 우선 조회합니다.
+        </p>
       </fieldset>
 
       <div className="flex justify-end">
@@ -294,6 +305,7 @@ export function ConditionForm({
       <PlacePickerModal
         open={placePicker !== null}
         title={placePicker === "exclude" ? "제외 장소 검색" : "필수 장소 검색"}
+        regionCode={c.ldongCode ?? ""}
         onPick={(place) => {
           if (placePicker) addPlace(placePicker, place.name);
         }}

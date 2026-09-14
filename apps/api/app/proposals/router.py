@@ -7,6 +7,7 @@ from fastapi import APIRouter, Query
 from app.auth.deps import CurrentUser, DbSession
 from app.proposals import service
 from app.proposals.schema import (
+    CourseAlternativesResponse, CourseEditRequest, CourseEditResponse,
     ParseRequest, ParseResponse, ProposalDetail, ProposalHistoryResponse,
     ProposalCreateRequest, ProposalCreateResponse, ProposalListResponse, ProposalRestoreResponse, ProposalUpdateRequest,
     ProposalUpdateResponse,
@@ -50,8 +51,41 @@ def get_proposal(proposal_id: str, ctx: CurrentUser, db: DbSession) -> ProposalD
 def update_proposal(
     proposal_id: str, payload: ProposalUpdateRequest, ctx: CurrentUser, db: DbSession,
 ) -> ProposalUpdateResponse:
+    if payload.additionalRequest is not None:
+        from app.proposals.course_editing import apply_additional_request
+
+        row = service._owned_proposal(db, proposal_id, ctx.org_id)
+        proposal, diff = apply_additional_request(
+            db, row, ctx.user.id, payload.additionalRequest
+        )
+        return ProposalUpdateResponse(proposal=proposal, diff=diff)
     proposal, diff = service.update_proposal(db, proposal_id, ctx.org_id, ctx.user.id, payload)
     return ProposalUpdateResponse(proposal=proposal, diff=diff)
+
+
+@proposals_router.patch("/{proposal_id}/course", response_model=CourseEditResponse)
+def edit_proposal_course(
+    proposal_id: str, payload: CourseEditRequest, ctx: CurrentUser, db: DbSession,
+) -> CourseEditResponse:
+    from app.proposals.course_editing import apply_course_operation
+
+    row = service._owned_proposal(db, proposal_id, ctx.org_id)
+    return apply_course_operation(db, row, ctx.user.id, payload)
+
+
+@proposals_router.get(
+    "/{proposal_id}/course/{item_id}/alternatives",
+    response_model=CourseAlternativesResponse,
+)
+def get_course_alternatives(
+    proposal_id: str, item_id: str, ctx: CurrentUser, db: DbSession,
+) -> CourseAlternativesResponse:
+    from app.proposals.course_editing import alternatives_for_item
+
+    row = service._owned_proposal(db, proposal_id, ctx.org_id)
+    return CourseAlternativesResponse(
+        alternatives=alternatives_for_item(db, row, item_id)
+    )
 
 
 @proposals_router.get("/{proposal_id}/history", response_model=ProposalHistoryResponse)

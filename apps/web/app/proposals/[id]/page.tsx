@@ -48,6 +48,8 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
     proposal.selectedCandidateId,
   );
   const [course, setCourse] = useState<CourseItem[]>(proposal.course);
+  const [conditions, setConditions] = useState(proposal.conditions);
+  const [validation, setValidation] = useState(proposal.validation);
   const [evidence, setEvidence] = useState<{
     evidence: Evidence;
     subject: string;
@@ -73,22 +75,21 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
 
   return (
     <Wrapper>
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="flex flex-col">
-          <span
-            className="tabular text-xs font-medium text-fg-subtle"
-            data-numeric
-          >
-            상품 초안 {proposal.docNo}
-          </span>
-          <h1 className="text-xl font-bold tracking-tight text-fg">
-            {proposal.title}
-          </h1>
-        </span>
-        <span className="text-xs text-fg-subtle">{autosave.label}</span>
-        {saveError && <span role="alert" className="text-xs text-danger">{saveError}</span>}
+      <header className="rounded-2xl border border-line bg-surface p-4 md:p-5">
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-primary-subtle px-2.5 py-1 text-xs font-semibold text-primary">상품 초안</span>
+              <span className="tabular text-xs text-fg-subtle" data-numeric>{proposal.docNo}</span>
+              <span className="text-xs text-fg-subtle">{autosave.label}</span>
+            </div>
+            <h1 className="mt-3 text-xl font-bold tracking-tight text-fg md:text-2xl">{proposal.title}</h1>
+            <p className="mt-1 text-sm text-fg-muted">후보를 고르고, 필요한 장소만 실제 관광 데이터로 다듬으세요.</p>
+          </div>
+          {saveError && <span role="alert" className="text-xs text-danger">{saveError}</span>}
+        </div>
 
-        <nav className="ml-auto flex gap-1" aria-label="기획 단계">
+        <nav className="mt-5 flex w-fit rounded-lg bg-page p-1" aria-label="기획 단계">
           <Tab active={tab === "compare"} onClick={() => setTab("compare")}>
             후보 비교
           </Tab>
@@ -101,7 +102,7 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
             코스 편집
           </Tab>
         </nav>
-      </div>
+      </header>
 
       {tab === "compare" ? (
         <CandidateCompare
@@ -123,16 +124,15 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
       ) : (
         <CourseEditor
           proposalId={proposal.id}
+          regionCode={conditions.ldongCode}
+          allowsEvening={conditions.nights > 0}
           course={course}
-          onCourseChange={(next, summary) => {
+          onCourseResult={(next, nextValidation, nextConditions) => {
             setCourse(next);
-            enqueueSave({
-              course: next,
-              status: "editing",
-              summary,
-            });
+            setValidation(nextValidation);
+            if (nextConditions) setConditions(nextConditions);
           }}
-          validation={proposal.validation}
+          validation={validation}
           onOpenEvidence={openEvidence}
           onSaved={autosave.markSaved}
           onManualSave={() =>
@@ -188,10 +188,10 @@ function Tab({
       disabled={disabled}
       aria-current={active ? "page" : undefined}
       title={disabled ? "후보를 먼저 선택하세요" : undefined}
-      className={`inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors duration-200 ease-out disabled:cursor-not-allowed disabled:opacity-45 ${
-        active
-          ? "bg-primary-subtle text-primary"
-          : "text-fg-muted hover:bg-unverified-bg hover:text-fg"
+        className={`inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors duration-200 ease-out disabled:cursor-not-allowed disabled:opacity-45 ${
+          active
+          ? "bg-surface text-primary shadow-sm"
+          : "text-fg-muted hover:text-fg"
       }`}
     >
       {children}

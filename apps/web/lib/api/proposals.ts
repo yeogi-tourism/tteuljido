@@ -2,6 +2,7 @@ import { fetchJson } from "../fetchJson";
 import type { ProposalListResponse, ProposalStatus } from "@/types/proposals";
 import type {
   Conditions,
+  CourseItem,
   ParseResponse,
   ProposalDetail,
 } from "@/types/proposalDetail";
@@ -72,6 +73,33 @@ export async function updateProposal(
   const result = await fetchJson<{ proposal: ProposalDetail }>(`/api/proposals/${id}`, {
     method: "PATCH",
     body: JSON.stringify(patch),
+  });
+  return result.proposal;
+}
+
+export type CourseOperation =
+  | { operation: "reorder"; itemId: string; targetItemId: string }
+  | { operation: "replace"; itemId: string; contentId: string }
+  | { operation: "add"; contentId: string; day: number; slot: CourseItem["slot"] }
+  | { operation: "remove"; itemId: string; acknowledgePinnedRemoval?: boolean };
+
+export async function editProposalCourse(
+  id: string,
+  operation: CourseOperation,
+): Promise<Pick<ProposalDetail, "course" | "validation"> & { diff: Record<string, unknown> }> {
+  return fetchJson(`/api/proposals/${id}/course`, {
+    method: "PATCH",
+    body: JSON.stringify(operation),
+  });
+}
+
+export async function applyAdditionalRequest(
+  id: string,
+  additionalRequest: string,
+): Promise<ProposalDetail> {
+  const result = await fetchJson<{ proposal: ProposalDetail }>(`/api/proposals/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ additionalRequest, saveMode: "edit" }),
   });
   return result.proposal;
 }

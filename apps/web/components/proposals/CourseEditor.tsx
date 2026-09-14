@@ -6,22 +6,30 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   ArrowsClockwiseIcon,
+  ListChecksIcon,
   PaperPlaneRightIcon,
   PlusIcon,
   TrashIcon,
-  WarningIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import type { Place } from "@/lib/api/places";
 import { computeCoverage } from "@/lib/evidenceCoverage";
-import { confirmProposal, getProposalHistory, restoreProposalVersion } from "@/lib/api/proposals";
+import {
+  applyAdditionalRequest,
+  confirmProposal,
+  editProposalCourse,
+  getProposalHistory,
+  restoreProposalVersion,
+  type CourseOperation,
+} from "@/lib/api/proposals";
 import { ApiError, API_ERROR_MESSAGE } from "@/lib/fetchJson";
 import { Button } from "@/components/ui/Button";
-import { EvidenceBadge, UnverifiedTag } from "@/components/ui/EvidenceBadge";
+import { EvidenceBadge } from "@/components/ui/EvidenceBadge";
 import { EvidenceCoverageCard } from "@/components/documents/EvidenceCoverageCard";
+import { Modal } from "@/components/ui/Modal";
 import { HistoryModal, type HistoryEntry } from "./HistoryModal";
 import { PlacePickerModal } from "./PlacePickerModal";
 import type { Evidence } from "@/types/evidence";
-import type { CourseItem, ValidationWarning } from "@/types/proposalDetail";
+import type { Conditions, CourseItem, ValidationWarning } from "@/types/proposalDetail";
 
 /**
  * S6. 코스 편집 — 일정 수정 + 대화형 추가 요청 + 조건 재검증.
@@ -34,17 +42,25 @@ import type { CourseItem, ValidationWarning } from "@/types/proposalDetail";
  */
 export function CourseEditor({
   proposalId,
+  regionCode,
+  allowsEvening,
   course,
-  onCourseChange,
+  onCourseResult,
   validation,
   onOpenEvidence,
   onSaved,
   onManualSave,
 }: {
   proposalId: string;
+  regionCode: string;
+  allowsEvening: boolean;
   course: CourseItem[];
-  onCourseChange: (next: CourseItem[], summary: string) => void;
-  validation: { themeOk: boolean; warnings: ValidationWarning[] };
+  onCourseResult: (
+    next: CourseItem[],
+    validation: { themeOk: boolean; conflicts: string[]; warnings: ValidationWarning[] },
+    conditions?: Conditions,
+  ) => void;
+  validation: { themeOk: boolean; conflicts: string[]; warnings: ValidationWarning[] };
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
   onSaved: () => void;
   onManualSave: () => Promise<void>;
@@ -55,14 +71,18 @@ export function CourseEditor({
   const [requesting, setRequesting] = useState(false);
   /** 방금 추가·교체된 항목. 변경분만 눈에 띄게 한다 (TTJ042 diff) */
   const [changed, setChanged] = useState<string[]>([]);
+  const [changeDetails, setChangeDetails] = useState<string[]>([]);
   const [picker, setPicker] = useState<
     | { mode: "add"; day: number }
     | { mode: "replace"; item: CourseItem }
     | null
   >(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [validationOpen, setValidationOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [mutating, setMutating] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   /** 서버가 확정을 거부한 이유. 버튼 옆에 그대로 띄운다 */
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [history, setHistory] = useState<(HistoryEntry & { versionNo: number })[]>([]);
@@ -77,12 +97,42 @@ export function CourseEditor({
     Boolean(w.placeName) && !course.some((i) => i.placeName === w.placeName);
 
   const open = validation.warnings.filter((w) => !resolved(w));
-  const canConfirm = open.every((w) => ack.includes(w.id));
+  const canConfirm = validation.themeOk && validation.conflicts.length === 0
+    && open.every((w) => ack.includes(w.id));
   const days = Array.from(new Set(course.map((i) => i.day))).sort();
 
-  function apply(next: CourseItem[], summary: string, touched: string[] = []) {
-    onCourseChange(next, summary);
-    setChanged(touched);
+  async function apply(operation: CourseOperation) {
+    setMutating(true);
+    setEditError(null);
+    try {
+      const result = await editProposalCourse(proposalId, operation);
+      onCourseResult(result.course, result.validation);
+      const beforeById = new Map(course.map((item) => [item.id, item]));
+      const changedItems = result.course.filter((item, index) => {
+        const before = beforeById.get(item.id);
+        return !before || before.day !== item.day || before.slot !== item.slot
+          || before.contentId !== item.contentId
+          || course.findIndex((candidate) => candidate.id === item.id) !== index;
+      });
+      setChanged(changedItems.map((item) => item.id));
+      if (operation.operation === "remove") {
+        setChangeDetails([`${beforeById.get(operation.itemId)?.placeName ?? "장소"} 제외`]);
+      } else if (operation.operation === "replace") {
+        const before = beforeById.get(operation.itemId);
+        const after = changedItems.find((item) => item.contentId === operation.contentId);
+        setChangeDetails([`${before?.placeName ?? "장소"} → ${after?.placeName ?? "새 장소"}`]);
+      } else if (operation.operation === "add") {
+        const after = changedItems.find((item) => item.contentId === operation.contentId);
+        setChangeDetails([`${after?.placeName ?? "장소"} 추가`]);
+      } else {
+        setChangeDetails(changedItems.map((item) => `${item.placeName} 순서 변경`));
+      }
+      onSaved();
+    } catch (error) {
+      setEditError(error instanceof ApiError ? error.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR);
+    } finally {
+      setMutating(false);
+    }
   }
 
   function move(item: CourseItem, dir: -1 | 1) {
@@ -91,126 +141,95 @@ export function CourseEditor({
     const target = idx + dir;
     if (target < 0 || target >= sameDay.length) return;
 
-    const reordered = [...sameDay];
-    [reordered[idx], reordered[target]] = [reordered[target], reordered[idx]];
-    // 슬롯(오전/오후/저녁)은 자리에 붙어 있으므로 순서와 함께 교환한다
-    const slots = sameDay.map((i) => i.slot);
-    const withSlots = reordered.map((i, n) => ({ ...i, slot: slots[n] }));
-
-    apply(
-      course.map((i) =>
-        i.day === item.day ? withSlots[sameDay.findIndex((s) => s.id === i.id)] : i,
-      ),
-      `${item.placeName} 순서 변경`,
-      [item.id],
+    void apply(
+      { operation: "reorder", itemId: item.id, targetItemId: sameDay[target].id },
     );
   }
 
   function remove(item: CourseItem) {
-    apply(
-      course.filter((i) => i.id !== item.id),
-      `${item.placeName} 제외`,
+    const acknowledged = !item.isPinned || window.confirm(
+      `${item.placeName}은(는) 필수 또는 사용자 고정 장소입니다. 그래도 제외할까요?`,
     );
+    if (!acknowledged) return;
+    void apply({
+      operation: "remove",
+      itemId: item.id,
+      acknowledgePinnedRemoval: item.isPinned,
+    });
   }
 
   function pick(place: Place) {
     if (!picker) return;
 
     if (picker.mode === "replace") {
-      const next = course.map((i) =>
-        i.id === picker.item.id
-          ? {
-              ...i,
-              id: `${i.day}-${i.slot}-${place.name}`,
-              contentId: place.contentId,
-              placeName: place.name,
-              category: place.category,
-              evidence: place.evidence,
-              evidenceIds: [place.evidence.evidenceId],
-              unverified: place.unverified,
-            }
-          : i,
-      );
-      apply(next, `${picker.item.placeName} → ${place.name} 교체`, [
-        `${picker.item.day}-${picker.item.slot}-${place.name}`,
-      ]);
+      void apply({ operation: "replace", itemId: picker.item.id, contentId: place.contentId });
       return;
     }
 
-    const dayItems = course.filter((i) => i.day === picker.day);
-    const slot: CourseItem["slot"] =
-      dayItems.length === 0 ? "오전" : dayItems.length === 1 ? "오후" : "저녁";
-    const added: CourseItem = {
-      id: `${picker.day}-${slot}-${place.name}`,
-      day: picker.day,
-      slot,
-      contentId: place.contentId,
-      placeName: place.name,
-      category: place.category,
-      evidence: place.evidence,
-      evidenceIds: [place.evidence.evidenceId],
-      unverified: place.unverified,
-    };
-    apply([...course, added], `${place.name} 추가`, [added.id]);
+    const slots: CourseItem["slot"][] = allowsEvening
+      ? ["오전", "오후", "저녁"]
+      : ["오전", "오후"];
+    const slot = slots.find(
+      (candidate) => course.filter((i) => i.day === picker.day && i.slot === candidate).length < 2,
+    );
+    if (!slot) {
+      setEditError(`${picker.day}일차에는 장소를 더 추가할 수 없습니다.`);
+      return;
+    }
+    void apply({ operation: "add", contentId: place.contentId, day: picker.day, slot });
   }
 
   /** 추가 요청 — 기존 항목은 유지하고 변경분만 표시한다 (TTJ042) */
   async function sendRequest() {
     setRequesting(true);
-    await new Promise((r) => setTimeout(r, 1200));
-
-    const lastDay = Math.max(...course.map((i) => i.day), 1);
-    const extras = ([
-      {
-        id: `${lastDay}-저녁-국립춘천박물관`,
-        day: lastDay,
-        slot: "저녁" as const,
-        contentId: "12510",
-        placeName: "국립춘천박물관",
-        category: "문화시설",
-        evidence: {
-          evidenceId: "ev-place-12510",
-          sourceApi: "국문 관광정보",
-          fetchedAt: "2026-08-06T09:00:00+09:00",
-        },
-        evidenceIds: ["ev-place-12510"],
-        unverified: [],
-      },
-      {
-        id: `${lastDay}-오후-춘천 실내빙상장`,
-        day: lastDay,
-        slot: "오후" as const,
-        contentId: "12509",
-        placeName: "춘천 실내빙상장",
-        category: "레포츠",
-        evidence: {
-          evidenceId: "ev-place-12509",
-          sourceApi: "국문 관광정보",
-          fetchedAt: "2026-08-06T09:00:00+09:00",
-          note: "운영시간 미확인",
-        },
-        evidenceIds: ["ev-place-12509"],
-        unverified: ["운영시간"],
-      },
-    ] satisfies CourseItem[]).filter(
-      (e) => !course.some((i) => i.placeName === e.placeName),
-    );
-
-    apply(
-      [...course, ...extras],
-      `추가 요청: ${request.trim()}`,
-      extras.map((e) => e.id),
-    );
-    setRequest("");
-    setRequesting(false);
+    setEditError(null);
+    try {
+      const result = await applyAdditionalRequest(proposalId, request.trim());
+      onCourseResult(result.course, result.validation, result.conditions);
+      const beforeBySlot = new Map(course.map((item) => [`${item.day}-${item.slot}`, item]));
+      const changedItems = result.course.filter((item) => {
+        const before = beforeBySlot.get(`${item.day}-${item.slot}`);
+        return !before || before.contentId !== item.contentId;
+      });
+      const removed = course.filter((item) => !result.course.some((next) => next.contentId === item.contentId));
+      setChanged(changedItems.map((item) => item.id));
+      setChangeDetails([
+        ...removed.map((item) => `${item.placeName} 제외`),
+        ...changedItems.map((item) => {
+          const before = beforeBySlot.get(`${item.day}-${item.slot}`);
+          return before ? `${before.placeName} → ${item.placeName}` : `${item.placeName} 추가`;
+        }),
+      ]);
+      setRequest("");
+      onSaved();
+    } catch (error) {
+      setEditError(error instanceof ApiError ? error.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR);
+    } finally {
+      setRequesting(false);
+    }
   }
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center gap-2">
-        {changed.length > 0 && (
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-3">
+        <div className="mr-auto flex items-center gap-2">
+          <span className="text-sm font-semibold text-fg">일정 편집</span>
+          <button
+            type="button"
+            onClick={() => setValidationOpen(true)}
+            className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium ${
+              open.length > 0 || validation.conflicts.length > 0
+                ? "bg-warning-bg text-warning-text"
+                : "bg-success-bg text-success"
+            }`}
+          >
+            <ListChecksIcon size={14} aria-hidden />
+            검증 {open.length + validation.conflicts.length}건
+          </button>
+        </div>
+        {changeDetails.length > 0 && (
           <span className="rounded-full bg-success-bg px-2.5 py-1 text-xs font-medium text-success">
-            변경분 {changed.length}건 반영됨
+            변경분 {changeDetails.length}건 반영됨
           </span>
         )}
         <Button
@@ -229,9 +248,8 @@ export function CourseEditor({
           {saving ? "저장 중…" : "저장"}
         </Button>
         <Button
-          variant="ghost"
+          variant="secondary"
           size="sm"
-          className="ml-auto"
           onClick={() => {
             void getProposalHistory(proposalId).then((items) => {
               setHistory(items.map((item) => ({
@@ -271,19 +289,28 @@ export function CourseEditor({
         </Button>
       </div>
 
+      {editError && <p role="alert" className="text-sm text-danger">{editError}</p>}
+      {changeDetails.length > 0 && (
+        <ul className="rounded-lg border border-success/30 bg-success-bg px-4 py-2 text-xs text-success">
+          {changeDetails.map((detail) => <li key={detail}>변경: {detail}</li>)}
+        </ul>
+      )}
       {confirmError && (
         <p role="alert" className="text-sm text-danger">
           {confirmError}
         </p>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <section className="flex flex-col gap-4">
+      <div className="grid gap-4 lg:grid-cols-[1.4fr_0.6fr]">
+        <section className="flex flex-col gap-5">
           {days.map((day) => {
             const items = course.filter((i) => i.day === day);
             return (
-              <div key={day} className="flex flex-col gap-2">
-                <h3 className="text-sm font-semibold text-fg">{day}일차</h3>
+              <div key={day} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3 md:p-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-fg">{day}일차</h3>
+                  <span className="text-xs text-fg-subtle">{items.length}개 장소</span>
+                </div>
                 <ul className="flex flex-col gap-2">
                   {items.map((item, idx) => (
                     <li
@@ -298,7 +325,7 @@ export function CourseEditor({
                         <button
                           type="button"
                           onClick={() => move(item, -1)}
-                          disabled={idx === 0}
+                          disabled={idx === 0 || mutating}
                           aria-label={`${item.placeName} 앞으로 이동`}
                           className="cursor-pointer text-fg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-30"
                         >
@@ -307,7 +334,7 @@ export function CourseEditor({
                         <button
                           type="button"
                           onClick={() => move(item, 1)}
-                          disabled={idx === items.length - 1}
+                          disabled={idx === items.length - 1 || mutating}
                           aria-label={`${item.placeName} 뒤로 이동`}
                           className="cursor-pointer text-fg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-30"
                         >
@@ -315,24 +342,29 @@ export function CourseEditor({
                         </button>
                       </span>
 
-                      <span className="w-10 text-xs text-fg-muted">
+                      <span className="w-10 text-xs font-medium text-fg-muted">
                         {item.slot}
                       </span>
-                      <span className="text-sm font-medium text-fg">
+                      <span className="text-sm font-semibold text-fg">
                         {item.placeName}
                       </span>
+                      <span className="rounded-full bg-unverified-bg px-2 py-0.5 text-xs text-fg-muted">
+                        {item.category}
+                      </span>
+                      {item.isPinned && (
+                        <span className="rounded-full bg-primary-subtle px-2 py-0.5 text-xs text-primary">
+                          고정
+                        </span>
+                      )}
                       <EvidenceBadge
                         evidence={item.evidence}
                         onOpen={(e) => onOpenEvidence(e, item.placeName)}
                       />
-                      {item.unverified.map((u) => (
-                        <UnverifiedTag key={u}>{`${u} 확인 필요`}</UnverifiedTag>
-                      ))}
-
                       <span className="ml-auto flex items-center gap-1">
                         <Button
                           variant="ghost"
                           size="sm"
+                          disabled={mutating}
                           onClick={() => setPicker({ mode: "replace", item })}
                         >
                           <ArrowsClockwiseIcon size={14} aria-hidden />
@@ -341,6 +373,7 @@ export function CourseEditor({
                         <Button
                           variant="ghost"
                           size="sm"
+                          disabled={mutating}
                           aria-label={`${item.placeName} 제외`}
                           onClick={() => remove(item)}
                         >
@@ -353,6 +386,7 @@ export function CourseEditor({
                 <Button
                   variant="secondary"
                   size="sm"
+                  disabled={mutating}
                   className="w-fit"
                   onClick={() => setPicker({ mode: "add", day })}
                 >
@@ -364,56 +398,11 @@ export function CourseEditor({
           })}
         </section>
 
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 lg:sticky lg:top-4 lg:self-start">
           <EvidenceCoverageCard coverage={coverage} />
-
-          <aside className="flex h-fit flex-col gap-3 rounded-lg border border-warning/40 bg-warning-bg p-4">
-            <h3 className="flex items-center gap-1.5 text-sm font-semibold text-warning-text">
-              <WarningIcon size={16} weight="fill" aria-hidden />
-              재검증 결과
-            </h3>
-            <ul className="flex flex-col gap-3">
-              {validation.warnings.map((w) => (
-                <li key={w.id} className="flex flex-col gap-1.5 text-sm">
-                  <span className="text-fg">{w.message}</span>
-                  {w.alternatives > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = course.find(
-                          (i) => i.placeName === w.placeName,
-                        );
-                        if (target) setPicker({ mode: "replace", item: target });
-                      }}
-                      className="w-fit cursor-pointer text-xs font-medium text-primary underline underline-offset-2"
-                    >
-                      대체 후보 {w.alternatives}곳 보기
-                    </button>
-                  )}
-                  <label className="flex w-fit cursor-pointer items-center gap-2 text-xs text-fg-muted">
-                    <input
-                      type="checkbox"
-                      checked={ack.includes(w.id)}
-                      onChange={(e) =>
-                        setAck((prev) =>
-                          e.target.checked
-                            ? [...prev, w.id]
-                            : prev.filter((id) => id !== w.id),
-                        )
-                      }
-                      className="size-4 cursor-pointer accent-[var(--tj-primary)]"
-                    />
-                    확인함
-                  </label>
-                </li>
-              ))}
-            </ul>
-            {!canConfirm && (
-              <p className="border-t border-warning/30 pt-2 text-xs text-warning-text">
-                경고 확인 전에는 확정할 수 없습니다.
-              </p>
-            )}
-          </aside>
+          <p className="px-1 text-xs leading-relaxed text-fg-subtle">
+            출처와 검증 상세는 필요한 순간에만 열어 확인할 수 있습니다.
+          </p>
         </div>
       </div>
 
@@ -452,11 +441,69 @@ export function CourseEditor({
             : "장소 추가"
         }
         mode={picker?.mode === "replace" ? "alternatives" : "search"}
-        category="관광지"
+        proposalId={proposalId}
+        itemId={picker?.mode === "replace" ? picker.item.id : undefined}
+        regionCode={regionCode}
+        excludeContentIds={course.map((item) => item.contentId)}
+        category={picker?.mode === "replace" ? picker.item.category : undefined}
         excludeName={picker?.mode === "replace" ? picker.item.placeName : undefined}
         onPick={pick}
         onClose={() => setPicker(null)}
       />
+
+      <Modal open={validationOpen} title="일정 검증" onClose={() => setValidationOpen(false)}>
+        <div className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto pr-1">
+          {validation.conflicts.length === 0 && open.length === 0 ? (
+            <p className="rounded-lg bg-success-bg px-3 py-2.5 text-sm text-success">
+              현재 코스에서 확인이 필요한 충돌이 없습니다.
+            </p>
+          ) : (
+            <>
+              {validation.conflicts.length > 0 && (
+                <div role="alert" className="rounded-lg border border-danger/40 bg-danger-bg p-3 text-sm text-danger">
+                  <p className="font-semibold">일정 충돌</p>
+                  <ul className="mt-1 list-disc pl-5">
+                    {validation.conflicts.map((conflict) => <li key={conflict}>{conflict}</li>)}
+                  </ul>
+                </div>
+              )}
+              <ul className="flex flex-col gap-3">
+                {open.map((w) => (
+                  <li key={w.id} className="rounded-lg border border-line p-3 text-sm">
+                    <p className="text-fg">{w.message}</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-3">
+                      {w.alternatives > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = course.find((i) => i.placeName === w.placeName);
+                            if (target) {
+                              setPicker({ mode: "replace", item: target });
+                              setValidationOpen(false);
+                            }
+                          }}
+                          className="cursor-pointer text-xs font-medium text-primary underline underline-offset-2"
+                        >
+                          대체 후보 {w.alternatives}곳 보기
+                        </button>
+                      )}
+                      <label className="flex cursor-pointer items-center gap-2 text-xs text-fg-muted">
+                        <input
+                          type="checkbox"
+                          checked={ack.includes(w.id)}
+                          onChange={(e) => setAck((prev) => e.target.checked ? [...prev, w.id] : prev.filter((id) => id !== w.id))}
+                          className="size-4 cursor-pointer accent-[var(--tj-primary)]"
+                        />
+                        확인함
+                      </label>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      </Modal>
 
       <HistoryModal
         open={historyOpen}

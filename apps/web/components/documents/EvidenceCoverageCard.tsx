@@ -34,12 +34,6 @@ export function EvidenceCoverageCard({
       <span className="text-xs leading-relaxed text-fg-muted">
         장소 {coverage.total}곳 중 {coverage.withEvidence}곳에 공식 API 출처가
         있습니다.
-        {coverage.unverifiedPlaces > 0 && (
-          <>
-            {" "}
-            {coverage.unverifiedPlaces}곳은 운영시간·요금 등 확인이 필요합니다.
-          </>
-        )}
       </span>
     </div>
   );

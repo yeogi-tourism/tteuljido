@@ -82,6 +82,10 @@ export interface CourseItem {
   evidenceIds: string[];
   /** 확정할 수 없는 항목 (운영시간·요금·예약·이동시간) */
   unverified: string[];
+  /** 필수 장소 또는 사용자가 직접 편집해 부분 재생성에서 유지할 장소 */
+  isPinned: boolean;
+  /** 같은 날짜 직전 장소와의 직선거리. 실제 도로 이동시간이 아니다 */
+  distanceFromPreviousKm: number | null;
 }
 
 export interface ValidationWarning {
@@ -106,7 +110,7 @@ export interface ProposalDetail {
   candidates: Candidate[];
   selectedCandidateId: string | null;
   course: CourseItem[];
-  validation: { themeOk: boolean; warnings: ValidationWarning[] };
+  validation: { themeOk: boolean; conflicts: string[]; warnings: ValidationWarning[] };
 }
 
 /** S7 문서 — 기획서 기능 5·6 (관광상품 기획서 / 공무원용 보고자료) */
