@@ -1,5 +1,4 @@
-import { fetchJson, USE_MOCK } from "../fetchJson";
-import { mockDocument, mockItinerary, mockPromo } from "../mocks/proposalDetail";
+import { fetchJson } from "../fetchJson";
 import type {
   DocumentResponse,
   DocumentType,
@@ -12,12 +11,11 @@ import type {
 export async function getDocument(
   id: string,
   type: DocumentType,
+  outline?: string,
 ): Promise<DocumentResponse> {
-  if (USE_MOCK) {
-    await new Promise((r) => setTimeout(r, 400));
-    return mockDocument(id, type);
-  }
-  return fetchJson<DocumentResponse>(`/api/proposals/${id}/document?type=${type}`);
+  const query = new URLSearchParams({ type });
+  if (outline?.trim()) query.set("outline", outline.trim());
+  return fetchJson<DocumentResponse>(`/api/proposals/${id}/document?${query}`);
 }
 
 /**
@@ -30,10 +28,6 @@ export async function getDocument(
  * 합의 항목은 `docs/frontend-progress.md` "백엔드와 합의 필요"에 등록돼 있다.
  */
 export async function getItinerary(id: string): Promise<ItineraryDay[]> {
-  if (USE_MOCK) {
-    await new Promise((r) => setTimeout(r, 350));
-    return mockItinerary(id);
-  }
   const res = await fetchJson<{ days: ItineraryDay[] }>(
     `/api/proposals/${id}/itinerary`,
   );
@@ -41,10 +35,6 @@ export async function getItinerary(id: string): Promise<ItineraryDay[]> {
 }
 
 export async function getPromo(id: string): Promise<PromoResponse> {
-  if (USE_MOCK) {
-    await new Promise((r) => setTimeout(r, 700));
-    return mockPromo();
-  }
   return fetchJson<PromoResponse>(`/api/proposals/${id}/promo`, {
     method: "POST",
   });

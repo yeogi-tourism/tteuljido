@@ -1,4 +1,5 @@
 "use client";
+import { activityLabel } from "@/lib/coursePresentation";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -348,8 +349,8 @@ export function CourseEditor({
                       <span className="text-sm font-semibold text-fg">
                         {item.placeName}
                       </span>
-                      <span className="rounded-full bg-unverified-bg px-2 py-0.5 text-xs text-fg-muted">
-                        {item.category}
+                      <span className="activity-tag" data-kind={activityLabel(item)}>
+                        {activityLabel(item)}
                       </span>
                       {item.isPinned && (
                         <span className="rounded-full bg-primary-subtle px-2 py-0.5 text-xs text-primary">
@@ -380,6 +381,7 @@ export function CourseEditor({
                           <TrashIcon size={14} aria-hidden />
                         </Button>
                       </span>
+                      <div className="w-full rounded-lg bg-background p-3 text-sm leading-7 text-fg-muted"><span className="mr-2 font-semibold text-primary">장소 설명 · 선정 근거</span>{item.evidence.reason || "선정 이유가 제공되지 않았습니다. 근거 상세에서 장소 정보를 확인해 주세요."}</div>
                     </li>
                   ))}
                 </ul>
@@ -521,3 +523,5 @@ export function CourseEditor({
     </div>
   );
 }
+
+
