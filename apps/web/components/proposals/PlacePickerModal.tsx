@@ -44,6 +44,15 @@ export function PlacePickerModal({
   const [loadError, setLoadError] = useState<string | null>(null);
   const excludeKey = excludeContentIds.join(",");
 
+  /** 닫을 때 검색 상태를 비운다 — 컴포넌트가 계속 마운트돼 있어서 안 비우면
+   * 다음에 열었을 때 이전 검색어·결과가 그대로 남는다. */
+  function handleClose() {
+    setQ("");
+    setPlaces(null);
+    setLoadError(null);
+    onClose();
+  }
+
   useEffect(() => {
     if (!open) return;
     let alive = true;
@@ -54,31 +63,50 @@ export function PlacePickerModal({
       const load =
         mode === "alternatives" && itemId && proposalId
           ? getAlternatives(proposalId, itemId)
-          : searchPlaces(q, regionCode, category, excludeKey ? excludeKey.split(",") : []);
+          : searchPlaces(
+              q,
+              regionCode,
+              category,
+              excludeKey ? excludeKey.split(",") : [],
+            );
 
-      load.then((res) => {
-        if (alive) {
-          setLoadError(null);
-          setPlaces(res.places);
-        }
-      }).catch((error) => {
-        if (alive) {
-          setPlaces([]);
-          setLoadError(
-            error instanceof ApiError ? error.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR,
-          );
-        }
-      });
+      load
+        .then((res) => {
+          if (alive) {
+            setLoadError(null);
+            setPlaces(res.places);
+          }
+        })
+        .catch((error) => {
+          if (alive) {
+            setPlaces([]);
+            setLoadError(
+              error instanceof ApiError
+                ? error.message
+                : API_ERROR_MESSAGE.UPSTREAM_API_ERROR,
+            );
+          }
+        });
     }, 200);
 
     return () => {
       alive = false;
       clearTimeout(timer);
     };
-  }, [open, q, mode, category, excludeName, proposalId, itemId, regionCode, excludeKey]);
+  }, [
+    open,
+    q,
+    mode,
+    category,
+    excludeName,
+    proposalId,
+    itemId,
+    regionCode,
+    excludeKey,
+  ]);
 
   return (
-    <Modal open={open} title={title} onClose={onClose}>
+    <Modal open={open} title={title} onClose={handleClose}>
       <div className="flex flex-col gap-3">
         {mode === "search" && (
           <div className="relative">
@@ -107,7 +135,11 @@ export function PlacePickerModal({
           </div>
         )}
 
-        {loadError && <p role="alert" className="text-sm text-danger">{loadError}</p>}
+        {loadError && (
+          <p role="alert" className="text-sm text-danger">
+            {loadError}
+          </p>
+        )}
 
         {places?.length === 0 && (
           <EmptyState
@@ -124,12 +156,14 @@ export function PlacePickerModal({
                   type="button"
                   onClick={() => {
                     onPick(p);
-                    onClose();
+                    handleClose();
                   }}
                   className="flex w-full cursor-pointer flex-col gap-1 rounded-lg border border-line bg-surface px-3 py-2.5 text-left transition-colors duration-200 ease-out hover:border-primary hover:bg-primary-subtle"
                 >
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium text-fg">{p.name}</span>
+                    <span className="text-sm font-medium text-fg">
+                      {p.name}
+                    </span>
                     <span className="rounded-full bg-unverified-bg px-2 py-0.5 text-xs text-fg-muted">
                       {p.category}
                     </span>

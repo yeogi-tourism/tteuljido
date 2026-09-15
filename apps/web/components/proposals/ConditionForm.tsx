@@ -350,10 +350,14 @@ export function ConditionForm({
         </div>
       </Field>
 
-      <Field label="필수 장소">
+      <Field
+        label="필수 장소"
+        error={!region ? "지역을 먼저 선택해 주세요" : undefined}
+      >
         <PlaceList
           items={c.mustPlaces}
           addLabel="필수 장소 검색"
+          disabled={!region}
           onAdd={() => setPlacePicker("must")}
           onRemove={(name) =>
             setC({
@@ -364,10 +368,14 @@ export function ConditionForm({
         />
       </Field>
 
-      <Field label="제외 장소">
+      <Field
+        label="제외 장소"
+        error={!region ? "지역을 먼저 선택해 주세요" : undefined}
+      >
         <PlaceList
           items={c.excludePlaces}
           addLabel="제외 장소 검색"
+          disabled={!region}
           onAdd={() => setPlacePicker("exclude")}
           onRemove={(name) =>
             setC({
@@ -502,11 +510,13 @@ function ToggleChip({
 function PlaceList({
   items,
   addLabel,
+  disabled,
   onAdd,
   onRemove,
 }: {
   items: string[];
   addLabel: string;
+  disabled?: boolean;
   onAdd: () => void;
   onRemove: (name: string) => void;
 }) {
@@ -527,7 +537,7 @@ function PlaceList({
           </button>
         </span>
       ))}
-      <Button type="button" size="sm" onClick={onAdd}>
+      <Button type="button" size="sm" disabled={disabled} onClick={onAdd}>
         <PlusIcon size={14} aria-hidden />
         {addLabel}
       </Button>
