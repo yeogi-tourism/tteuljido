@@ -1,12 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckIcon, PlusIcon, XIcon } from "@phosphor-icons/react/dist/ssr";
 import { Button } from "@/components/ui/Button";
 import { PlacePickerModal } from "@/components/proposals/PlacePickerModal";
+import { getThemeAvailability } from "@/lib/api/places";
 import type { Conditions, ParsedConditions } from "@/types/proposalDetail";
 
 const ALLOWED_THEMES = ["웰니스", "반려동물", "무장애", "걷기", "캠핑"];
+// 상품 생성 최소 근거 기준(candidate_generation.py, 7곳)과 맞춘 휴리스틱 — 무장애·
+// 반려동물은 하드 필터라 이 수가 곧 상한이지만, 웰니스·걷기·캠핑은 재랭킹 가중치일
+// 뿐이라 이 값이 성공을 보장하진 않는다("최소한 이만큼은 있다"는 하한선).
+const MIN_THEME_PLACES = 7;
 const EXTRA_NOTE_MAX = 500; // 백엔드 Conditions.extraNote max_length과 일치
 const EXTRA_NOTE_EXAMPLE = "예: 수영장 있는 숙소면 좋겠어요";
 // 문장에 접근성 관련 단어가 있으면 무장애 테마·체크박스를 자동으로 켠다(팀원2
@@ -152,6 +157,39 @@ export function ConditionForm({
   const [extraNote, setExtraNote] = useState("");
   const extraNoteTooLong = extraNote.length > EXTRA_NOTE_MAX;
 
+  // 지역이 바뀔 때마다 그 지역에서 실제 근거가 있는 테마만 다시 조회한다. 아직 못
+  // 받았거나(null) 지역이 없으면 전부 선택 가능한 것으로 두고(과하게 막지 않는다),
+  // 응답이 오면 그걸로 좁힌다. 상태 변경은 항상 .then() 콜백 안에서 한다(effect 본문
+  // 동기 setState 금지, apps/web/CLAUDE.md).
+  const [themeCounts, setThemeCounts] = useState<Record<string, number> | null>(
+    null,
+  );
+  // region 은 부모(page.tsx)가 매 렌더 새 객체로 만들어 낸다 — 참조가 아니라
+  // ldongCode 값 하나만 꺼내 의존성으로 써야 매 렌더마다 다시 불러오지 않는다.
+  const regionCode = region?.ldongCode ?? null;
+  useEffect(() => {
+    // 지역이 없으면 조회할 게 없어 건너뛴다 — 이전 지역의 카운트가 잠깐 남아있어도
+    // 무해하다(과하게 막지만 않으면 된다는 원칙, 실제로는 헤더 기본값 덕에 지역이
+    // 비는 경우가 거의 없다). 여기서 setState로 미리 비우면 effect 본문 동기
+    // setState 린트 규칙에 걸린다(apps/web/CLAUDE.md) — 리셋은 이벤트 핸들러에서만.
+    if (!regionCode) return;
+    let alive = true;
+    getThemeAvailability(regionCode)
+      .then((res) => {
+        if (!alive) return;
+        setThemeCounts(Object.fromEntries(res.themes.map((t) => [t.theme, t.count])));
+      })
+      .catch(() => {
+        if (alive) setThemeCounts(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [regionCode]);
+  const selectableThemes = themeCounts
+    ? ALLOWED_THEMES.filter((theme) => (themeCounts[theme] ?? 0) >= MIN_THEME_PLACES)
+    : ALLOWED_THEMES;
+
   // 파싱/기회카드 제안이 새로 도착할 때마다 "비어 있는 필드만" 채운다. key
   // 리마운트를 쓰지 않으므로 사용자가 이미 고친 값은 그대로 남는다. effect 본문
   // 동기 setState는 린트가 막으므로(apps/web/CLAUDE.md), React 공식 "prop 변화에
@@ -270,48 +308,60 @@ export function ConditionForm({
       </Field>
 
       <Field label="테마">
-        <span className="flex flex-wrap gap-1.5">
-          {c.themes.map((t) => (
-            <span
-              key={t}
-              className="inline-flex items-center gap-1 rounded-full bg-primary-subtle px-2.5 py-1 text-xs font-medium text-primary"
-            >
-              {t}
-              <button
-                type="button"
-                aria-label={`${t} 테마 제거`}
-                onClick={() =>
-                  setC({ ...c, themes: c.themes.filter((x) => x !== t) })
-                }
-                className="cursor-pointer"
+        <div className="flex flex-col gap-1">
+          <span className="flex flex-wrap gap-1.5">
+            {c.themes.map((t) => (
+              <span
+                key={t}
+                className="inline-flex items-center gap-1 rounded-full bg-primary-subtle px-2.5 py-1 text-xs font-medium text-primary"
               >
-                <XIcon size={12} weight="bold" aria-hidden />
-              </button>
-            </span>
-          ))}
-          <label className="inline-flex items-center">
-            <span className="sr-only">테마 추가</span>
-            <select
-              aria-label="테마 추가"
-              value=""
-              onChange={(e) => {
-                if (e.target.value && !c.themes.includes(e.target.value)) {
-                  setC({ ...c, themes: [...c.themes, e.target.value] });
+                {t}
+                <button
+                  type="button"
+                  aria-label={`${t} 테마 제거`}
+                  onClick={() =>
+                    setC({ ...c, themes: c.themes.filter((x) => x !== t) })
+                  }
+                  className="cursor-pointer"
+                >
+                  <XIcon size={12} weight="bold" aria-hidden />
+                </button>
+              </span>
+            ))}
+            <label className="inline-flex items-center">
+              <span className="sr-only">테마 추가</span>
+              <select
+                aria-label="테마 추가"
+                value=""
+                disabled={
+                  selectableThemes.filter((theme) => !c.themes.includes(theme))
+                    .length === 0
                 }
-              }}
-              className="h-8 cursor-pointer rounded-full border border-dashed border-primary bg-surface px-2 text-xs font-medium text-primary outline-none focus:border-primary"
-            >
-              <option value="">＋ 테마 추가</option>
-              {ALLOWED_THEMES.filter((theme) => !c.themes.includes(theme)).map(
-                (theme) => (
-                  <option key={theme} value={theme}>
-                    {theme}
-                  </option>
-                ),
-              )}
-            </select>
-          </label>
-        </span>
+                onChange={(e) => {
+                  if (e.target.value && !c.themes.includes(e.target.value)) {
+                    setC({ ...c, themes: [...c.themes, e.target.value] });
+                  }
+                }}
+                className="h-8 cursor-pointer rounded-full border border-dashed border-primary bg-surface px-2 text-xs font-medium text-primary outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <option value="">＋ 테마 추가</option>
+                {selectableThemes
+                  .filter((theme) => !c.themes.includes(theme))
+                  .map((theme) => (
+                    <option key={theme} value={theme}>
+                      {theme}
+                      {themeCounts ? `(${themeCounts[theme] ?? 0}곳)` : ""}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          </span>
+          {themeCounts && selectableThemes.length < ALLOWED_THEMES.length && (
+            <span className="text-xs text-fg-subtle">
+              이 지역에 근거 장소가 충분한 테마만 보여드려요.
+            </span>
+          )}
+        </div>
       </Field>
 
       <Field
