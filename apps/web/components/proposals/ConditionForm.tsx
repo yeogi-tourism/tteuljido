@@ -1,15 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { PlusIcon, XIcon } from "@phosphor-icons/react/dist/ssr";
+import { CheckIcon, PlusIcon, XIcon } from "@phosphor-icons/react/dist/ssr";
 import { Button } from "@/components/ui/Button";
 import { PlacePickerModal } from "@/components/proposals/PlacePickerModal";
-import { getActualRegions } from "@/lib/api/regions";
-import { useAsync } from "@/lib/useAsync";
 import type { Conditions, ParsedConditions } from "@/types/proposalDetail";
-import { areaCodeOf } from "@/types/regions";
 
 const ALLOWED_THEMES = ["웰니스", "반려동물", "무장애", "걷기", "캠핑"];
+const AGE_OPTIONS = ["20대", "30대", "40대", "50대+"];
+const COMPANION_OPTIONS = ["혼자", "친구", "부부·커플", "가족(아동동반)", "반려동반", "단체"];
+// opportunities.ts DEFAULT_CONDITIONS.flags 와 같은 키 집합 — 파싱 결과 유무와
+// 무관하게 체크박스를 항상 같은 순서로 보여주기 위해 고정한다.
+const FLAG_KEYS = ["반려동물", "무장애", "숙박포함", "음식", "체험", "실내대체"] as const;
 const FLAG_LABELS: Record<string, string> = {
   반려동물: "반려동물 동반",
   무장애: "접근성(무장애) 우선",
@@ -19,14 +21,58 @@ const FLAG_LABELS: Record<string, string> = {
   실내대체: "실내 대체 필요",
 };
 
+/** 파싱/기회카드 제안이 아직 없을 때의 시작 상태. 지역은 페이지 상단 드롭다운이 따로 관리한다. */
+const EMPTY_CONDITIONS: ParsedConditions = {
+  ldongCode: null,
+  regionLabel: null,
+  nights: null,
+  days: null,
+  themes: [],
+  audience: null,
+  mustPlaces: [],
+  excludePlaces: [],
+  flags: Object.fromEntries(FLAG_KEYS.map((key) => [key, false])),
+};
+
+/** 페이지 상단 지역 드롭다운이 확정한 값. null 이면 아직 미확정 */
+export type SelectedRegion = { ldongCode: string; regionLabel: string };
+
+/** 나이대·동반유형 칩과 자유 텍스트를 백엔드 `audience: string` 하나로 합친다 */
+function composeAudience(ages: string[], companion: string | null, note: string): string {
+  const primary = [...ages, companion].filter((v): v is string => Boolean(v)).join(" ");
+  const extra = note.trim();
+  if (primary && extra) return `${primary}, ${extra}`;
+  return primary || extra;
+}
+
+/**
+ * composeAudience 의 역변환. 이 폼이 만든 조합 문자열이면 칩을 그대로 복원하고,
+ * 그 외(과거 자유 텍스트, LLM 파싱 결과)는 잃어버리지 않도록 "추가 설명"에 담는다.
+ */
+function parseAudience(raw: string | null): { ages: string[]; companion: string | null; note: string } {
+  if (!raw) return { ages: [], companion: null, note: "" };
+  const [primaryPart, ...restParts] = raw.split(",");
+  const tokens = primaryPart.trim().split(/\s+/).filter(Boolean);
+  const ages = tokens.filter((t) => AGE_OPTIONS.includes(t));
+  const companion = tokens.find((t) => COMPANION_OPTIONS.includes(t)) ?? null;
+  const consumed = new Set<string>([...ages, ...(companion ? [companion] : [])]);
+  const leftoverPrimary = tokens.filter((t) => !consumed.has(t)).join(" ");
+  const note = [leftoverPrimary, ...restParts.map((p) => p.trim())].filter(Boolean).join(", ");
+  return { ages, companion, note };
+}
+
 /**
  * 확정 전 파싱 결과를 상품 생성 API가 받는 완전한 조건으로 변환한다.
- * 지역 코드와 기간이 없거나 서로 모순되면 기본값을 꾸며내지 않고 제출을 거부한다.
+ * 지역과 기간이 없거나 서로 모순되면 기본값을 꾸며내지 않고 제출을 거부한다.
  */
-function toConfirmedConditions(draft: ParsedConditions): Conditions | null {
+function toConfirmedConditions(
+  draft: ParsedConditions,
+  region: SelectedRegion | null,
+  audience: string,
+  extraNote: string,
+): Conditions | null {
   if (
-    !draft.ldongCode ||
-    !draft.regionLabel?.trim() ||
+    !region ||
     draft.nights === null ||
     draft.days === null ||
     draft.days !== draft.nights + 1
@@ -34,55 +80,87 @@ function toConfirmedConditions(draft: ParsedConditions): Conditions | null {
     return null;
   }
 
+  const note = extraNote.trim();
+
   return {
     ...draft,
-    ldongCode: draft.ldongCode,
-    regionLabel: draft.regionLabel,
+    ldongCode: region.ldongCode,
+    regionLabel: region.regionLabel,
     nights: draft.nights,
     days: draft.days,
-    audience: draft.audience ?? "",
+    audience,
+    extraNote: note ? note : undefined,
   };
 }
 
 /**
  * 파싱 결과 확인·수정 폼 (TTJ035, 036).
- * unresolved 필드는 노란 테두리 + "확인 못 했어요" — 임의 확정값 채우기 금지.
+ * 파싱 여부와 무관하게 항상 렌더된다 — 빈 조건에서 시작해 손으로 채워도 되고,
+ * "조건 분석"이 돌아오면 `autofill`로 비어 있는 필드만 채운다(사용자가 이미 채운
+ * 값은 덮어쓰지 않는다). unresolved 필드는 노란 테두리 + "확인 못 했어요" — 임의
+ * 확정값 채우기 금지. 지역은 페이지 상단 드롭다운(항상 노출)에서 확정하고, 이
+ * 폼은 그 값을 받아 쓴다.
  */
 export function ConditionForm({
-  initial,
+  autofill,
   unresolved,
+  region,
+  extraNote,
   onSubmit,
 }: {
-  initial: ParsedConditions;
+  /** 최신 파싱/기회카드 제안값. null 이면 아직 아무 제안도 없다는 뜻 */
+  autofill: ParsedConditions | null;
   unresolved: string[];
+  region: SelectedRegion | null;
+  /** 상단 자유 텍스트 원문 — 파싱 여부와 무관하게 제출 시 그대로 실린다 */
+  extraNote: string;
   onSubmit: (c: Conditions) => void;
 }) {
-  const [c, setC] = useState<ParsedConditions>(initial);
+  const [c, setC] = useState<ParsedConditions>(EMPTY_CONDITIONS);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // 아직 제출을 시도하지 않았으면 기간이 비어 있어도 "확인 못 했어요"를 띄우지
+  // 않는다 — 그 경고는 "채우려 했는데 못 채웠다"는 뜻이라 아무것도 안 한 상태에
+  // 뜨면 안 된다.
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   const [placePicker, setPlacePicker] = useState<"must" | "exclude" | null>(null);
-  const regionQuery = useAsync(getActualRegions);
-  const regions = regionQuery.status === "ready" ? regionQuery.data.regions : [];
-  const areaCodes = Array.from(new Set(regions.map((r) => areaCodeOf(r.ldongCode))));
-  const selectedArea = c.ldongCode ? areaCodeOf(c.ldongCode) : "";
-  const audienceMissing =
-    unresolved.includes("audience") && !(c.audience ?? "").trim();
-  const regionMissing = !c.ldongCode || !c.regionLabel?.trim();
+  const [ages, setAges] = useState<string[]>([]);
+  const [companion, setCompanion] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+
+  // 파싱/기회카드 제안이 새로 도착할 때마다 "비어 있는 필드만" 채운다. key
+  // 리마운트를 쓰지 않으므로 사용자가 이미 고친 값은 그대로 남는다. effect 본문
+  // 동기 setState는 린트가 막으므로(apps/web/CLAUDE.md), React 공식 "prop 변화에
+  // 맞춰 state 조정" 패턴대로 렌더 중 비교 후 setState한다. 지역은 페이지가 별도
+  // 드롭다운으로 관리하므로 여기서는 손대지 않는다.
+  const [appliedAutofill, setAppliedAutofill] = useState<ParsedConditions | null>(null);
+  if (autofill && autofill !== appliedAutofill) {
+    setAppliedAutofill(autofill);
+    setC((prev) => ({
+      ...prev,
+      nights: prev.nights ?? autofill.nights,
+      days: prev.days ?? autofill.days,
+      themes: prev.themes.length ? prev.themes : autofill.themes,
+      mustPlaces: prev.mustPlaces.length ? prev.mustPlaces : autofill.mustPlaces,
+      excludePlaces: prev.excludePlaces.length ? prev.excludePlaces : autofill.excludePlaces,
+      // 하나라도 체크돼 있으면 사용자가 손댄 것으로 보고 전체를 유지한다.
+      flags: Object.values(prev.flags).some(Boolean) ? prev.flags : { ...prev.flags, ...autofill.flags },
+    }));
+    // 대상 칩도 같은 규칙 — 나이대·동반유형·추가설명 셋 다 비어 있을 때만 채운다.
+    if (!ages.length && !companion && !note.trim() && autofill.audience) {
+      const parsedAudience = parseAudience(autofill.audience);
+      setAges(parsedAudience.ages);
+      setCompanion(parsedAudience.companion);
+      setNote(parsedAudience.note);
+    }
+  }
+
+  const audience = composeAudience(ages, companion, note);
+  const audienceMissing = unresolved.includes("audience") && !audience;
   const periodMissing = c.nights === null || c.days === null;
   const periodInvalid =
     !periodMissing && c.days !== null && c.nights !== null
       ? c.days !== c.nights + 1
       : false;
-
-  /** REGION 응답에서 선택한 값만 조건에 기록해 코드와 표시명의 불일치를 막는다. */
-  function selectRegion(ldongCode: string) {
-    const region = regions.find((item) => item.ldongCode === ldongCode);
-    if (!region) return;
-    setC({
-      ...c,
-      ldongCode: region.ldongCode,
-      regionLabel: `${region.areaName} ${region.sigunguName}`,
-    });
-  }
 
   /** 필수·제외 장소는 중복시키지 않고 반대 목록에서도 제거한다. */
   function addPlace(kind: "must" | "exclude", name: string) {
@@ -106,7 +184,8 @@ export function ConditionForm({
       className="flex flex-col gap-5 rounded-xl border border-line bg-surface p-5"
       onSubmit={(e) => {
         e.preventDefault();
-        const confirmed = toConfirmedConditions(c);
+        setSubmitAttempted(true);
+        const confirmed = toConfirmedConditions(c, region, audience, extraNote);
         if (!confirmed) {
           setSubmitError("지역과 기간을 확인한 뒤 상품을 생성해 주세요.");
           return;
@@ -116,60 +195,9 @@ export function ConditionForm({
       }}
     >
       <Field
-        label="지역"
-        error={
-          regionQuery.status === "error"
-            ? "지역 목록을 불러오지 못했습니다"
-            : regionMissing
-              ? "확인 못 했어요 — 지역을 선택해 주세요"
-              : undefined
-        }
-      >
-        <span className="flex flex-wrap gap-2">
-          <select
-            aria-label="광역 지역 선택"
-            value={selectedArea}
-            disabled={regionQuery.status === "loading"}
-            onChange={(e) => {
-              const first = regions.find(
-                (region) => areaCodeOf(region.ldongCode) === e.target.value,
-              );
-              if (first) selectRegion(first.ldongCode);
-            }}
-            className="h-11 min-w-36 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg outline-none focus:border-primary disabled:opacity-60"
-          >
-            <option value="">{regionQuery.status === "loading" ? "불러오는 중…" : "광역 선택"}</option>
-            {areaCodes.map((code) => {
-              const region = regions.find((item) => areaCodeOf(item.ldongCode) === code);
-              return <option key={code} value={code}>{region?.areaName}</option>;
-            })}
-          </select>
-          <select
-            aria-label="기초 지역 선택"
-            value={c.ldongCode ?? ""}
-            disabled={!selectedArea || regionQuery.status !== "ready"}
-            onChange={(e) => selectRegion(e.target.value)}
-            className="h-11 min-w-36 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg outline-none focus:border-primary disabled:opacity-60"
-          >
-            <option value="">기초 지역 선택</option>
-            {regions
-              .filter((region) => areaCodeOf(region.ldongCode) === selectedArea)
-              .map((region) => (
-                <option key={region.ldongCode} value={region.ldongCode}>
-                  {region.sigunguName}
-                </option>
-              ))}
-          </select>
-          {regionQuery.status === "error" && (
-            <Button type="button" size="sm" onClick={regionQuery.retry}>다시 시도</Button>
-          )}
-        </span>
-      </Field>
-
-      <Field
         label="기간"
         error={
-          periodMissing
+          periodMissing && submitAttempted
             ? "확인 못 했어요 — 박·일 수를 입력해 주세요"
             : periodInvalid
               ? "여행 일수는 숙박 일수보다 1일 많아야 합니다"
@@ -231,16 +259,39 @@ export function ConditionForm({
         </span>
       </Field>
 
-      <Field label="대상" error={audienceMissing ? "확인 못 했어요 — 입력해 주세요" : undefined}>
-        <input
-          value={c.audience ?? ""}
-          onChange={(e) => setC({ ...c, audience: e.target.value })}
-          placeholder="예: 30~40대 반려인 부부"
-          aria-invalid={audienceMissing}
-          className={`h-11 w-full rounded-md border bg-surface px-3 text-sm text-fg outline-none placeholder:text-fg-subtle focus:border-primary ${
-            audienceMissing ? "border-warning bg-warning-bg" : "border-line-strong"
-          }`}
-        />
+      <Field label="대상" error={audienceMissing ? "확인 못 했어요 — 선택해 주세요" : undefined}>
+        <div className="flex flex-col gap-2">
+          <span className="flex flex-wrap gap-1.5">
+            {AGE_OPTIONS.map((age) => (
+              <ToggleChip
+                key={age}
+                active={ages.includes(age)}
+                onClick={() =>
+                  setAges(ages.includes(age) ? ages.filter((a) => a !== age) : [...ages, age])
+                }
+              >
+                {age}
+              </ToggleChip>
+            ))}
+          </span>
+          <span className="flex flex-wrap gap-1.5">
+            {COMPANION_OPTIONS.map((type) => (
+              <ToggleChip
+                key={type}
+                active={companion === type}
+                onClick={() => setCompanion(companion === type ? null : type)}
+              >
+                {type}
+              </ToggleChip>
+            ))}
+          </span>
+          <input
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="추가 설명 (선택)"
+            className="h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-fg outline-none placeholder:text-fg-subtle focus:border-primary"
+          />
+        </div>
       </Field>
 
       <Field label="필수 장소">
@@ -291,7 +342,7 @@ export function ConditionForm({
           type="submit"
           variant="primary"
           size="lg"
-          disabled={regionMissing || periodMissing || periodInvalid}
+          disabled={!region || periodMissing || periodInvalid}
         >
           상품 3안 생성
         </Button>
@@ -312,6 +363,33 @@ export function ConditionForm({
         onClose={() => setPlacePicker(null)}
       />
     </form>
+  );
+}
+
+/** 나이대·동반유형 칩. 색만으로 선택 여부를 나타내지 않도록 체크 아이콘을 함께 쓴다 */
+function ToggleChip({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium ${
+        active
+          ? "border-primary bg-primary-subtle text-primary"
+          : "border-line-strong bg-surface text-fg-muted hover:border-primary"
+      }`}
+    >
+      {active && <CheckIcon size={12} weight="bold" aria-hidden />}
+      {children}
+    </button>
   );
 }
 

@@ -111,7 +111,7 @@ Main도 그 판단을 못 좁히는 경우(여러 파일 설계가 서로 모순
 
 ## 확정 사항
 - 스택: Next.js(TypeScript) + FastAPI(Python), 별도 배포(프론트/백 분리)
-- LLM API: **Google Gemini 확정** — 무료 티어, 카드 등록 불필요. `app/shared/llm/` 추상화 인터페이스로 격리(교체 시 도메인 코드 무변경). 모델: `gemini-3.7-flash`(프로필 3종 공통, `LLM_MODEL_STRICT/_BALANCED/_CREATIVE`), 임베딩: `gemini-embedding-2`(768차원)
+- LLM API: **Google Gemini 확정** — 무료 티어, 카드 등록 불필요. `app/shared/llm/` 추상화 인터페이스로 격리(교체 시 도메인 코드 무변경). 모델: `gemini-3.5-flash-lite`(프로필 3종 공통, `LLM_MODEL_STRICT/_BALANCED/_CREATIVE`, 2026-09-14 Flash-Lite로 전환 — 구 `gemini-3.7-flash`는 무료 티어 RPD 20건뿐이라 하루 한도 소진 시 복구 불가), 임베딩: `gemini-embedding-2`(768차원)
 - 공공API: 한국관광공사 TourAPI/데이터랩 (방문자수, 집중률예측, 국문관광정보) — 공모전 필수 요건
 - 지역코드: 법정동 시군구 5자리(구 TourAPI 코드 아님). 데모 대상: 춘천시(`51110`)·곡성군(`12720`)
 - 기획안 원본: `../공고문/과제7·9 서비스 기획안.docx`

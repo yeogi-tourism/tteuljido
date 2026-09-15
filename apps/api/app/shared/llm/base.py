@@ -29,6 +29,9 @@ class LLMResult:
     stop_reason: StopReason
     model: str
     latency_ms: int
+    # stop_reason="rate_limited"일 때만 프로바이더가 응답에서 파싱해 준 대기 시간(초).
+    # `EmbeddingResult.retry_after_sec`와 같은 목적 — 없으면 None.
+    retry_after_sec: float | None = None
 
 
 class LLMClient(Protocol):

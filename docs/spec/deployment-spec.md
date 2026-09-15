@@ -143,7 +143,7 @@ IP 주소로는 Let's Encrypt 인증서를 발급받을 수 없다 → 도메인
    ┌──────────────────┐                   ┌──────────────────┐
    │ 한국관광공사      │                   │ Google Gemini     │
    │ TourAPI (개발계정)│                   │ (2026-08-18 확정) │
-   │ API 1종당        │                   │ gemini-3.7-flash  │
+   │ API 1종당        │                   │gemini-3.5-flash-lite│
    │ 1,000건/일       │                   └──────────────────┘
    └──────────────────┘
 
@@ -388,7 +388,7 @@ TTJ055 관광사진 후보를 자체 호스팅할 경우에만. **1차는 도입
 | **LLM** (`prompt-spec.md` 10장) |||||
 | `LLM_PROVIDER` | `mock` | `mock`\|`gemini` | 구현 | **2026-08-18 확정 — Google Gemini.** 기본값이 `mock`이라 키 없이도 전 구간 개발 가능 |
 | `LLM_API_KEY` | — | (Gemini API 키, `aistudio.google.com/apikey` 발급) | 구현 | `LLM_PROVIDER=gemini` 인데 비어 있으면 **기동이 아니라 첫 호출에서** `ValueError` |
-| `LLM_MODEL_STRICT` / `_BALANCED` / `_CREATIVE` | `gemini-3.7-flash` (셋 다 동일) | 동일 | 구현 | 무료 티어가 Flash 계열 하나뿐이라 지금은 3개가 같은 값. 프로필 분리는 유지(`prompt-spec.md` 5-2) |
+| `LLM_MODEL_STRICT` / `_BALANCED` / `_CREATIVE` | `gemini-3.5-flash-lite` (셋 다 동일) | 동일 | 구현 | 2026-09-14 Flash-Lite로 전환(구 `gemini-3.7-flash`의 무료 티어 RPD가 20건뿐이라 하루 한도 소진 시 복구 불가). 프로필 분리는 유지(`prompt-spec.md` 5-2) |
 | `LLM_DAILY_CALL_BUDGET` | `300` | 동일 | 구현 | 한도 강제 로직은 생성 엔드포인트 구현 시 붙는다 |
 | `LLM_RETRY_MAX` | `2` | 동일 | 구현 | |
 | `LLM_DAILY_COST_ALERT_USD` | `5` | 동일 | **예정** | 8-4·9-2가 참조하지만 `config.py`에 아직 없다 |
