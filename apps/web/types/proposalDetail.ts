@@ -27,6 +27,8 @@ export interface Conditions {
   mustPlaces: string[];
   excludePlaces: string[];
   flags: Record<string, boolean>;
+  /** 폼 항목으로 담기 어려운 자유 서술. 500자 이하, 빈 문자열이면 생략(undefined) */
+  extraNote?: string;
 }
 
 /**

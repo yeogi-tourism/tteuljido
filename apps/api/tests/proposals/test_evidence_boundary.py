@@ -32,6 +32,26 @@ class EvidenceBoundaryTests(unittest.TestCase):
         self.assertEqual(request.themes, ["무장애", "걷기"])
         self.assertIn("섬진강 기차마을", request.query or "")
 
+    def test_extra_note_is_appended_to_evidence_query(self) -> None:
+        conditions = conditions_fixture().model_copy(
+            update={"extraNote": "노을 명소를 하루 일정에 넣고 싶어요"}
+        )
+
+        request = build_evidence_request(conditions)
+
+        self.assertIn("노을 명소를 하루 일정에 넣고 싶어요", request.query or "")
+
+    def test_blank_extra_note_is_not_appended(self) -> None:
+        without_note = build_evidence_request(conditions_fixture()).query
+        blank_note_conditions = conditions_fixture().model_copy(
+            update={"extraNote": "   "}
+        )
+
+        with_blank_note = build_evidence_request(blank_note_conditions).query
+
+        # 공백만 있는 extraNote는 검색어를 그대로 둔다(빈 토큰을 더하지 않는다).
+        self.assertEqual(without_note, with_blank_note)
+
     def test_injected_fixture_provider_avoids_real_rag(self) -> None:
         received_requests: list[EvidenceRequest] = []
 
