@@ -57,43 +57,26 @@ const EMPTY_CONDITIONS: ParsedConditions = {
 /** 페이지 상단 지역 드롭다운이 확정한 값. null 이면 아직 미확정 */
 export type SelectedRegion = { ldongCode: string; regionLabel: string };
 
-/** 나이대·동반유형 칩과 자유 텍스트를 백엔드 `audience: string` 하나로 합친다 */
-function composeAudience(
-  ages: string[],
-  companion: string | null,
-  note: string,
-): string {
-  const primary = [...ages, companion]
-    .filter((v): v is string => Boolean(v))
-    .join(" ");
-  const extra = note.trim();
-  if (primary && extra) return `${primary}, ${extra}`;
-  return primary || extra;
+/** 나이대·동반유형 칩을 백엔드 `audience: string` 하나로 합친다 */
+function composeAudience(ages: string[], companion: string | null): string {
+  return [...ages, companion].filter((v): v is string => Boolean(v)).join(" ");
 }
 
 /**
- * composeAudience 의 역변환. 이 폼이 만든 조합 문자열이면 칩을 그대로 복원하고,
- * 그 외(과거 자유 텍스트, LLM 파싱 결과)는 잃어버리지 않도록 "추가 설명"에 담는다.
+ * composeAudience 의 역변환 — 기회 카드 제안값(audience 문자열)에서 칩 상태만
+ * 복원한다. 칩으로 안 걸리는 나머지 텍스트는 버린다(대상 전용 자유 텍스트를
+ * 없애고 폼 맨 아래 "추가 메모" 하나로 합쳤다, 2026-09-15 — 같은 성격의 빈칸이
+ * 둘이면 뭘 어디에 적어야 할지 헷갈린다는 지적).
  */
 function parseAudience(raw: string | null): {
   ages: string[];
   companion: string | null;
-  note: string;
 } {
-  if (!raw) return { ages: [], companion: null, note: "" };
-  const [primaryPart, ...restParts] = raw.split(",");
-  const tokens = primaryPart.trim().split(/\s+/).filter(Boolean);
+  if (!raw) return { ages: [], companion: null };
+  const tokens = raw.trim().split(/\s+/).filter(Boolean);
   const ages = tokens.filter((t) => AGE_OPTIONS.includes(t));
   const companion = tokens.find((t) => COMPANION_OPTIONS.includes(t)) ?? null;
-  const consumed = new Set<string>([
-    ...ages,
-    ...(companion ? [companion] : []),
-  ]);
-  const leftoverPrimary = tokens.filter((t) => !consumed.has(t)).join(" ");
-  const note = [leftoverPrimary, ...restParts.map((p) => p.trim())]
-    .filter(Boolean)
-    .join(", ");
-  return { ages, companion, note };
+  return { ages, companion };
 }
 
 /**
@@ -164,7 +147,6 @@ export function ConditionForm({
   );
   const [ages, setAges] = useState<string[]>([]);
   const [companion, setCompanion] = useState<string | null>(null);
-  const [note, setNote] = useState("");
   // 구조화 항목으로 못 담는 내용만 적는 참고 메모. 상품 생성 시 Conditions.
   // extraNote 로 그대로 실려서 프롬프트에 참고 정도로만 반영된다(강제 매칭 아님).
   const [extraNote, setExtraNote] = useState("");
@@ -195,16 +177,15 @@ export function ConditionForm({
         ? prev.flags
         : { ...prev.flags, ...autofill.flags },
     }));
-    // 대상 칩도 같은 규칙 — 나이대·동반유형·추가설명 셋 다 비어 있을 때만 채운다.
-    if (!ages.length && !companion && !note.trim() && autofill.audience) {
+    // 대상 칩도 같은 규칙 — 나이대·동반유형 둘 다 비어 있을 때만 채운다.
+    if (!ages.length && !companion && autofill.audience) {
       const parsedAudience = parseAudience(autofill.audience);
       setAges(parsedAudience.ages);
       setCompanion(parsedAudience.companion);
-      setNote(parsedAudience.note);
     }
   }
 
-  const audience = composeAudience(ages, companion, note);
+  const audience = composeAudience(ages, companion);
   const audienceMissing = unresolved.includes("audience") && !audience;
   const periodMissing = c.nights === null || c.days === null;
   const periodInvalid =
@@ -366,12 +347,6 @@ export function ConditionForm({
               </ToggleChip>
             ))}
           </span>
-          <input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="추가 설명 (선택)"
-            className="h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-fg outline-none placeholder:text-fg-subtle focus:border-primary"
-          />
         </div>
       </Field>
 
@@ -486,7 +461,7 @@ export function ConditionForm({
       <PlacePickerModal
         open={placePicker !== null}
         title={placePicker === "exclude" ? "제외 장소 검색" : "필수 장소 검색"}
-        regionCode={c.ldongCode ?? ""}
+        regionCode={region?.ldongCode ?? ""}
         onPick={(place) => {
           if (placePicker) addPlace(placePicker, place.name);
         }}
