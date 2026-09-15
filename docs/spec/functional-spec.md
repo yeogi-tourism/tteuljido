@@ -205,7 +205,7 @@ freshness = "fresh"(ageDays ≤ FRESH_DAYS) | "aging"(≤ STALE_DAYS) | "stale"(
 
 ### F-D4. 파생지표 계산식 (TTJ015)
 
-완료 조건이 "화면의 모든 파생지표에 산출 근거 표시"라 각 식은 `METRIC_SNAPSHOT.formula`에 변수 대입된 문자열로 함께 저장한다(화면에 그대로 노출 가능한 형태). 구현: `app/metrics/derive.py`(순수 계산) + `derive_metrics.py`(배치).
+완료 조건이 "화면의 모든 파생지표에 산출 근거 표시"라 각 식의 계산 결과를 `METRIC_SNAPSHOT.formula`에 문장으로 저장한다. **2026-09-15부터 원본 수식 그대로(`0.5×percentile(...)` 식)가 아니라 사용자가 읽기 쉬운 한 줄 설명으로 담는다** — 개발자용 수식 문자열은 근거 상세 모달을 처음 열어본 사용자에게 그대로 노출하기엔 너무 기술적이라는 지적(사용자=팀원1)에 따른 변경, `docs/change-log.md` 참고. 구현: `app/metrics/derive.py`(순수 계산) + `derive_metrics.py`(배치).
 
 | 지표 | 식 | 범위 | 결측 처리 |
 |---|---|---|---|

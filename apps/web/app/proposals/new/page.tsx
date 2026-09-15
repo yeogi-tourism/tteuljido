@@ -11,6 +11,7 @@ import {
 import { opportunityToProposal } from "@/lib/api/opportunities";
 import { createProposal } from "@/lib/api/proposals";
 import { getActualRegions } from "@/lib/api/regions";
+import { useRegion } from "@/lib/regionContext";
 import { useAsync } from "@/lib/useAsync";
 import { ApiError, API_ERROR_MESSAGE } from "@/lib/fetchJson";
 import { Button } from "@/components/ui/Button";
@@ -70,6 +71,19 @@ function NewProposal() {
   const areaCodes = Array.from(
     new Set(regions.map((r) => areaCodeOf(r.ldongCode))),
   );
+  // 헤더에서 보고 있던 지역을 기본값으로 미리 채운다 — 기회 카드·수동 선택이
+  // 없을 때만 쓰는 최후순위 제안이라 사용자가 폼에서 바꾸면 그대로 우선한다.
+  // (헤더 지역 셀렉터와 이 폼의 지역을 매번 따로 고르게 하는 게 중복이라는 지적)
+  const { ldongCode: headerLdongCode } = useRegion();
+  const headerRegion: SelectedRegion | null = (() => {
+    const found = regions.find((r) => r.ldongCode === headerLdongCode);
+    return found
+      ? {
+          ldongCode: found.ldongCode,
+          regionLabel: `${found.areaName} ${found.sigunguName}`,
+        }
+      : null;
+  })();
 
   // 기회 카드 경유 진입이면 조건을 미리 받아둔다 (TTJ024) — 카드→조건 변환은
   // 서버가 미리 계산해 둔 결정론적 결과라 LLM을 새로 호출하지 않는다.
@@ -89,7 +103,7 @@ function NewProposal() {
           regionLabel: prefill.conditions.regionLabel,
         }
       : null;
-  const region = manualRegion ?? resolvedRegion;
+  const region = manualRegion ?? resolvedRegion ?? headerRegion;
   // 드롭다운이 이미 채워져 있으면 "확인 필요" 경고를 다시 띄우지 않는다 — 실제
   // 미확정 상태 기준으로만 판단한다 (백엔드 필드명 regionCode, api-contract.md 2장).
   const unresolvedFields =

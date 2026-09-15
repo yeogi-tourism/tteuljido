@@ -22,7 +22,7 @@ import type {
 const MAX_COMPARE = 3;
 
 /**
- * S3. 지역 비교 — 최대 3개 지역, 전국 백분위 순위(TTJ018).
+ * S3. 지역 비교 — 최대 3개 지역(현재 보고 있는 지역 포함), 전국 백분위 순위(TTJ018).
  *
  * 서버는 지표마다 `normalized`(0~100)를 주는데, 전국 표본이 2곳 미만이면 null 이다.
  * 그 경우 막대를 그리지 않고 "비교 기준 부족"으로 표시한다 — 지금 `concentrationRisk`
@@ -37,28 +37,17 @@ export function RegionCompare() {
     [base, others],
   );
 
-  const { status, data, error, slow, retry } = useAsync(() =>
-    getTrendsCompare(codes),
-  );
-
   const candidates = regions.filter((r) => !codes.includes(r.ldongCode));
   const full = codes.length >= MAX_COMPARE;
-
-  const asOf =
-    status === "ready"
-      ? latestAsOf(
-          data.regions.flatMap((r) => TREND_METRIC_KEYS.map((k) => r[k])),
-        )
-      : null;
 
   return (
     <section className="flex h-fit flex-col gap-3 rounded-lg border border-line bg-surface p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold text-fg">지역 강점 비교</h2>
-        {asOf && <AsOf date={asOf} />}
       </div>
       <p className="text-xs text-fg-subtle">
-        전국 지역 분포에서의 순위(백분위)로 비교합니다. 최대 {MAX_COMPARE}곳.
+        전국 지역 분포에서의 순위(백분위)로 비교합니다. 현재 지역 포함 최대{" "}
+        {MAX_COMPARE}곳.
       </p>
 
       <div className="flex flex-wrap items-center gap-1.5">
@@ -97,7 +86,7 @@ export function RegionCompare() {
           className="h-9 cursor-pointer rounded-md border border-line-strong bg-surface px-2 text-[13px] text-fg disabled:cursor-not-allowed disabled:opacity-45"
         >
           <option value="">
-            {full ? `최대 ${MAX_COMPARE}곳` : "+ 비교 지역 추가"}
+            {full ? `현재 지역 포함 최대 ${MAX_COMPARE}곳` : "+ 비교 지역 추가"}
           </option>
           {candidates.map((r) => (
             <option key={r.ldongCode} value={r.ldongCode}>
@@ -109,6 +98,35 @@ export function RegionCompare() {
           <PlusIcon size={14} className="text-fg-subtle" aria-hidden />
         )}
       </div>
+
+      {/* codes 가 바뀔 때마다 통째로 다시 마운트한다 — useAsync 는 마운트 시점
+          함수를 한 번만 캡처해서(lib/useAsync.ts), 그냥 두면 비교 지역을 추가해도
+          최초 로드 시점의 결과만 계속 보여준다(실측된 버그, TrendCards가 이미
+          쓰는 key 리마운트 패턴을 그대로 따른다). */}
+      <CompareData key={codes.join(",")} codes={codes} base={base} />
+    </section>
+  );
+}
+
+function CompareData({ codes, base }: { codes: string[]; base: string }) {
+  const { status, data, error, slow, retry } = useAsync(() =>
+    getTrendsCompare(codes),
+  );
+
+  const asOf =
+    status === "ready"
+      ? latestAsOf(
+          data.regions.flatMap((r) => TREND_METRIC_KEYS.map((k) => r[k])),
+        )
+      : null;
+
+  return (
+    <>
+      {asOf && (
+        <div className="flex justify-end">
+          <AsOf date={asOf} />
+        </div>
+      )}
 
       {status === "loading" && (
         <LoadingRegion slow={slow} label="지역 비교 불러오는 중">
@@ -145,7 +163,7 @@ export function RegionCompare() {
           </details>
         </>
       )}
-    </section>
+    </>
   );
 }
 

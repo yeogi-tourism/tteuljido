@@ -24,6 +24,20 @@ export async function searchPlaces(
   return fetchJson<{ places: Place[] }>(`/api/places?${params}`);
 }
 
+export interface ThemeAvailability {
+  theme: string;
+  /** 이 지역에서 실제 근거로 쓸 수 있는 장소 수(검증된 태그 + PLACE 연결된 것만) */
+  count: number;
+}
+
+export async function getThemeAvailability(
+  regionCode: string,
+): Promise<{ themes: ThemeAvailability[] }> {
+  return fetchJson<{ themes: ThemeAvailability[] }>(
+    `/api/places/theme-availability?${new URLSearchParams({ regionCode })}`,
+  );
+}
+
 export async function getAlternatives(
   proposalId: string,
   itemId: string,
