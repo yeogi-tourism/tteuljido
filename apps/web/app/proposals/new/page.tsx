@@ -6,11 +6,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeftIcon,
   SealCheckIcon,
-  SparkleIcon,
   WarningIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import { opportunityToProposal } from "@/lib/api/opportunities";
-import { createProposal, parseRequest } from "@/lib/api/proposals";
+import { createProposal } from "@/lib/api/proposals";
 import { getActualRegions } from "@/lib/api/regions";
 import { useAsync } from "@/lib/useAsync";
 import { ApiError, API_ERROR_MESSAGE } from "@/lib/fetchJson";
@@ -20,28 +19,16 @@ import {
   ConditionForm,
   type SelectedRegion,
 } from "@/components/proposals/ConditionForm";
-import type { Conditions, ParseResponse } from "@/types/proposalDetail";
+import type { Conditions } from "@/types/proposalDetail";
 import { areaCodeOf } from "@/types/regions";
 
-const MAX = 500;
-const EXAMPLE = "곡성에서 당일치기 무장애 걷기 코스";
-const ACCESSIBILITY_INTENT = /장애인|이동약자|휠체어|거동\s*불편|무장애|배리어프리/;
-
-function applyExplicitAccessibilityIntent(result: ParseResponse, request: string): ParseResponse {
-  if (!ACCESSIBILITY_INTENT.test(request)) return result;
-  return {
-    ...result,
-    conditions: {
-      ...result.conditions,
-      themes: Array.from(new Set([...result.conditions.themes, "무장애"])),
-      flags: { ...result.conditions.flags, 무장애: true },
-    },
-  };
-}
-
 /**
- * S4. 조건 입력 — 지역은 페이지 상단 드롭다운으로 항상 확정 가능(TTJ035, 036),
- * 자연어 입력(TTJ034)은 기간·테마·대상 등 나머지 조건을 채우는 보조 도구다.
+ * S4. 조건 입력 — 지역·기간·테마·대상·장소·체크박스 전부 선택형으로 즉시 채운다
+ * (TTJ035, 036). 구조화 항목으로 못 담는 내용은 폼 맨 아래 "추가 메모"에
+ * 적으면 상품 3안 생성 시 참고로만 반영된다(강제 매칭 아님) — 자연어 문장을
+ * 통째로 분석해 자동 채우던 기능은 없앴다: 대상·필수/제외 장소까지 포함한
+ * 조건을 문장 하나로 정확히 적는 게 항목별로 고르는 것보다 느리다는 게
+ * 실사용 판단이었다(2026-09-15).
  */
 export default function NewProposalPage() {
   return (
@@ -54,14 +41,12 @@ export default function NewProposalPage() {
 function NewProposal() {
   const router = useRouter();
   const fromCard = useSearchParams().get("from");
-  const [text, setText] = useState("");
-  const [parsing, setParsing] = useState(false);
-  const [parsed, setParsed] = useState<ParseResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
-  // 429 재시도 대기시간(TTJ066과 별개 — LLM_RATE_LIMITED 전용). retryAfterSec 을
-  // 못 받으면 null 로 두고 기존처럼 즉시 재시도 가능한 일반 에러로 다룬다.
+  // 429 재시도 대기시간 — 상품 3안 생성(candidate_generation)이 LLM_RATE_LIMITED로
+  // 실패했을 때만 쓴다. retryAfterSec 을 못 받으면 null 로 두고 즉시 재시도 가능한
+  // 일반 에러로 다룬다.
   const [retryAt, setRetryAt] = useState<number | null>(null);
   const [retryRemainingSec, setRetryRemainingSec] = useState(0);
 
@@ -76,8 +61,8 @@ function NewProposal() {
   }, [retryAt]);
   const rateLimited = retryAt !== null && retryRemainingSec > 0;
 
-  // 지역은 자연어 파싱 성공 여부와 무관하게 상시 노출된 드롭다운으로 확정한다.
-  // 사용자가 직접 고르면 그 값이 이후 재파싱 결과보다 우선한다.
+  // 지역은 상시 노출된 드롭다운으로 확정한다. 기회 카드 경유 진입이면 카드가
+  // 넘겨준 값을 먼저 보여주되, 사용자가 직접 고르면 그 값이 우선한다.
   const [manualRegion, setManualRegion] = useState<SelectedRegion | null>(null);
   const regionQuery = useAsync(getActualRegions);
   const regions =
@@ -86,29 +71,29 @@ function NewProposal() {
     new Set(regions.map((r) => areaCodeOf(r.ldongCode))),
   );
 
-  // 기회 카드 경유 진입이면 조건을 미리 받아둔다 (TTJ024).
+  // 기회 카드 경유 진입이면 조건을 미리 받아둔다 (TTJ024) — 카드→조건 변환은
+  // 서버가 미리 계산해 둔 결정론적 결과라 LLM을 새로 호출하지 않는다.
   // 부모 state 를 렌더 중에 건드리지 않도록 setState 대신 파생값으로 합친다.
   const card = useAsync(() =>
     fromCard ? opportunityToProposal(fromCard) : Promise.resolve(null),
   );
   // 서버가 이미 `unresolvedFields`(period·target)를 채워 준다 — 프론트가 임의로
   // 덧붙이지 않는다 (TTJ024·TTJ035)
-  const prefill: ParseResponse | null =
+  const prefill =
     card.status === "ready" && card.data ? card.data.parsed : null;
-  const conditions = parsed ?? prefill;
 
   const resolvedRegion: SelectedRegion | null =
-    conditions?.conditions.ldongCode && conditions.conditions.regionLabel
+    prefill?.conditions.ldongCode && prefill.conditions.regionLabel
       ? {
-          ldongCode: conditions.conditions.ldongCode,
-          regionLabel: conditions.conditions.regionLabel,
+          ldongCode: prefill.conditions.ldongCode,
+          regionLabel: prefill.conditions.regionLabel,
         }
       : null;
   const region = manualRegion ?? resolvedRegion;
   // 드롭다운이 이미 채워져 있으면 "확인 필요" 경고를 다시 띄우지 않는다 — 실제
   // 미확정 상태 기준으로만 판단한다 (백엔드 필드명 regionCode, api-contract.md 2장).
   const unresolvedFields =
-    conditions?.unresolvedFields.filter((f) =>
+    prefill?.unresolvedFields.filter((f) =>
       f === "regionCode" ? !region : true,
     ) ?? [];
 
@@ -121,21 +106,15 @@ function NewProposal() {
     });
   }
 
-  const tooLong = text.length > MAX;
-  const empty = text.trim().length === 0;
-  const inputError = empty
-    ? "여행 조건을 입력해 주세요"
-    : tooLong
-      ? `요청이 너무 깁니다(최대 ${MAX}자)`
-      : null;
-
-  /** 실제 파싱 API를 호출하고 로딩·실패·성공 상태를 화면 상태로 반영한다. */
-  async function analyze() {
-    setParsing(true);
+  async function create(conditions: Conditions) {
+    setCreating(true);
     setError(null);
     try {
-      const result = await parseRequest(text);
-      setParsed(applyExplicitAccessibilityIntent(result, text));
+      const { id } = await createProposal(
+        conditions,
+        card.status === "ready" ? card.data?.sourceCardId : undefined,
+      );
+      router.push(`/proposals/${id}`);
     } catch (e) {
       if (
         e instanceof ApiError &&
@@ -148,29 +127,9 @@ function NewProposal() {
         setError(
           e instanceof ApiError
             ? e.message
-            : API_ERROR_MESSAGE.UPSTREAM_API_ERROR,
+            : API_ERROR_MESSAGE.LLM_GENERATION_FAILED,
         );
       }
-    } finally {
-      setParsing(false);
-    }
-  }
-
-  async function create(conditions: Conditions) {
-    setCreating(true);
-    setError(null);
-    try {
-      const { id } = await createProposal(
-        conditions,
-        card.status === "ready" ? card.data?.sourceCardId : undefined,
-      );
-      router.push(`/proposals/${id}`);
-    } catch (e) {
-      setError(
-        e instanceof ApiError
-          ? e.message
-          : API_ERROR_MESSAGE.LLM_GENERATION_FAILED,
-      );
       setCreating(false);
     }
   }
@@ -264,69 +223,6 @@ function NewProposal() {
           ) : null}
         </section>
 
-        <section className="flex flex-col gap-2">
-          <label htmlFor="request" className="text-sm font-medium text-fg">
-            여행 조건
-          </label>
-          <textarea
-            id="request"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            rows={3}
-            placeholder="강원도에서 2박3일 반려동물 동반 웰니스 여행"
-            aria-describedby="request-desc request-help"
-            className="w-full rounded-lg border border-line-strong bg-surface p-3 text-md leading-relaxed text-fg outline-none placeholder:text-fg-subtle focus:border-primary"
-          />
-          <p id="request-desc" className="text-xs text-fg-subtle">
-            아래 항목으로 담기 어려운 내용이 있으면 적어 주세요 (선택).
-            &ldquo;조건 분석&rdquo;을 누르면 아래 항목 중 비어 있는 것만
-            자동으로 채워드려요.
-          </p>
-          <div
-            id="request-help"
-            className="flex flex-wrap items-center justify-between gap-2 text-xs"
-          >
-            <span className="text-fg-subtle">
-              예시:{" "}
-              <button
-                type="button"
-                onClick={() => setText(EXAMPLE)}
-                className="cursor-pointer text-primary underline underline-offset-2"
-              >
-                &ldquo;{EXAMPLE}&rdquo;
-              </button>
-            </span>
-            <span
-              className={`tabular ${tooLong ? "text-danger" : "text-fg-subtle"}`}
-              data-numeric
-            >
-              {text.length}/{MAX}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Button
-              variant="primary"
-              onClick={analyze}
-              disabled={Boolean(inputError) || rateLimited}
-              loading={parsing}
-            >
-              <SparkleIcon size={16} weight="fill" aria-hidden />
-              조건 분석
-            </Button>
-            {rateLimited ? (
-              <span className="text-xs text-warning-text">
-                AI 요청이 잠시 많습니다. {retryRemainingSec}초 후 다시 시도 가능
-              </span>
-            ) : (
-              inputError &&
-              !empty && (
-                <span className="text-xs text-danger">{inputError}</span>
-              )
-            )}
-          </div>
-        </section>
-
         {card.status === "loading" && fromCard && (
           <LoadingRegion slow={card.slow} label="기회 카드 불러오는 중">
             <Skeleton className="h-12 w-full" />
@@ -350,8 +246,11 @@ function NewProposal() {
           </p>
         )}
 
-        {error && !rateLimited && (
-          <ErrorState message={error} onRetry={analyze} />
+        {error && <ErrorState message={error} />}
+        {rateLimited && (
+          <ErrorState
+            message={`AI 요청이 잠시 많습니다. ${retryRemainingSec}초 후 다시 시도해 주세요.`}
+          />
         )}
 
         {unresolvedFields.length > 0 && (
@@ -367,10 +266,10 @@ function NewProposal() {
           </p>
         )}
         <ConditionForm
-          autofill={conditions?.conditions ?? null}
+          autofill={prefill?.conditions ?? null}
           unresolved={unresolvedFields}
           region={region}
-          extraNote={text}
+          submitDisabled={rateLimited}
           onSubmit={create}
         />
       </div>
