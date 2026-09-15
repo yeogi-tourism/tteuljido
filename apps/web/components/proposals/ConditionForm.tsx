@@ -7,11 +7,31 @@ import { PlacePickerModal } from "@/components/proposals/PlacePickerModal";
 import type { Conditions, ParsedConditions } from "@/types/proposalDetail";
 
 const ALLOWED_THEMES = ["웰니스", "반려동물", "무장애", "걷기", "캠핑"];
+const EXTRA_NOTE_MAX = 500; // 백엔드 Conditions.extraNote max_length과 일치
+const EXTRA_NOTE_EXAMPLE = "예: 수영장 있는 숙소면 좋겠어요";
+// 문장에 접근성 관련 단어가 있으면 무장애 테마·체크박스를 자동으로 켠다(팀원2
+// 원 구현, LLM 아닌 정규식 — 자연어 파싱 기능을 없애면서도 이 부분만 이식했다).
+const ACCESSIBILITY_INTENT =
+  /장애인|이동약자|휠체어|거동\s*불편|무장애|배리어프리/;
 const AGE_OPTIONS = ["20대", "30대", "40대", "50대+"];
-const COMPANION_OPTIONS = ["혼자", "친구", "부부·커플", "가족(아동동반)", "반려동반", "단체"];
+const COMPANION_OPTIONS = [
+  "혼자",
+  "친구",
+  "부부·커플",
+  "가족(아동동반)",
+  "반려동반",
+  "단체",
+];
 // opportunities.ts DEFAULT_CONDITIONS.flags 와 같은 키 집합 — 파싱 결과 유무와
 // 무관하게 체크박스를 항상 같은 순서로 보여주기 위해 고정한다.
-const FLAG_KEYS = ["반려동물", "무장애", "숙박포함", "음식", "체험", "실내대체"] as const;
+const FLAG_KEYS = [
+  "반려동물",
+  "무장애",
+  "숙박포함",
+  "음식",
+  "체험",
+  "실내대체",
+] as const;
 const FLAG_LABELS: Record<string, string> = {
   반려동물: "반려동물 동반",
   무장애: "접근성(무장애) 우선",
@@ -38,8 +58,14 @@ const EMPTY_CONDITIONS: ParsedConditions = {
 export type SelectedRegion = { ldongCode: string; regionLabel: string };
 
 /** 나이대·동반유형 칩과 자유 텍스트를 백엔드 `audience: string` 하나로 합친다 */
-function composeAudience(ages: string[], companion: string | null, note: string): string {
-  const primary = [...ages, companion].filter((v): v is string => Boolean(v)).join(" ");
+function composeAudience(
+  ages: string[],
+  companion: string | null,
+  note: string,
+): string {
+  const primary = [...ages, companion]
+    .filter((v): v is string => Boolean(v))
+    .join(" ");
   const extra = note.trim();
   if (primary && extra) return `${primary}, ${extra}`;
   return primary || extra;
@@ -49,15 +75,24 @@ function composeAudience(ages: string[], companion: string | null, note: string)
  * composeAudience 의 역변환. 이 폼이 만든 조합 문자열이면 칩을 그대로 복원하고,
  * 그 외(과거 자유 텍스트, LLM 파싱 결과)는 잃어버리지 않도록 "추가 설명"에 담는다.
  */
-function parseAudience(raw: string | null): { ages: string[]; companion: string | null; note: string } {
+function parseAudience(raw: string | null): {
+  ages: string[];
+  companion: string | null;
+  note: string;
+} {
   if (!raw) return { ages: [], companion: null, note: "" };
   const [primaryPart, ...restParts] = raw.split(",");
   const tokens = primaryPart.trim().split(/\s+/).filter(Boolean);
   const ages = tokens.filter((t) => AGE_OPTIONS.includes(t));
   const companion = tokens.find((t) => COMPANION_OPTIONS.includes(t)) ?? null;
-  const consumed = new Set<string>([...ages, ...(companion ? [companion] : [])]);
+  const consumed = new Set<string>([
+    ...ages,
+    ...(companion ? [companion] : []),
+  ]);
   const leftoverPrimary = tokens.filter((t) => !consumed.has(t)).join(" ");
-  const note = [leftoverPrimary, ...restParts.map((p) => p.trim())].filter(Boolean).join(", ");
+  const note = [leftoverPrimary, ...restParts.map((p) => p.trim())]
+    .filter(Boolean)
+    .join(", ");
   return { ages, companion, note };
 }
 
@@ -94,10 +129,12 @@ function toConfirmedConditions(
 }
 
 /**
- * 파싱 결과 확인·수정 폼 (TTJ035, 036).
- * 파싱 여부와 무관하게 항상 렌더된다 — 빈 조건에서 시작해 손으로 채워도 되고,
- * "조건 분석"이 돌아오면 `autofill`로 비어 있는 필드만 채운다(사용자가 이미 채운
- * 값은 덮어쓰지 않는다). unresolved 필드는 노란 테두리 + "확인 못 했어요" — 임의
+ * 조건 확인·수정 폼 (TTJ035, 036). 항상 렌더되고 전부 선택형이다 — 빈 조건에서
+ * 시작해 손으로 채운다. 기회 카드 경유 진입이면 `autofill`로 비어 있는 필드만
+ * 채운다(사용자가 이미 채운 값은 덮어쓰지 않는다). 자연어 문장을 통째로 분석해
+ * 자동 채우던 "조건 분석" 기능은 없앴다 — 대상·장소까지 포함한 조건을 정확한
+ * 문장으로 적는 게 항목별로 고르는 것보다 느리다는 게 실사용 판단이었다
+ * (2026-09-15). unresolved 필드는 노란 테두리 + "확인 못 했어요" — 임의
  * 확정값 채우기 금지. 지역은 페이지 상단 드롭다운(항상 노출)에서 확정하고, 이
  * 폼은 그 값을 받아 쓴다.
  */
@@ -105,15 +142,15 @@ export function ConditionForm({
   autofill,
   unresolved,
   region,
-  extraNote,
+  submitDisabled,
   onSubmit,
 }: {
-  /** 최신 파싱/기회카드 제안값. null 이면 아직 아무 제안도 없다는 뜻 */
+  /** 기회 카드 경유 제안값. null 이면 아직 아무 제안도 없다는 뜻 */
   autofill: ParsedConditions | null;
   unresolved: string[];
   region: SelectedRegion | null;
-  /** 상단 자유 텍스트 원문 — 파싱 여부와 무관하게 제출 시 그대로 실린다 */
-  extraNote: string;
+  /** 상품 3안 생성이 429로 막힌 동안 재제출을 막는다(페이지가 대기시간을 안다) */
+  submitDisabled?: boolean;
   onSubmit: (c: Conditions) => void;
 }) {
   const [c, setC] = useState<ParsedConditions>(EMPTY_CONDITIONS);
@@ -122,17 +159,24 @@ export function ConditionForm({
   // 않는다 — 그 경고는 "채우려 했는데 못 채웠다"는 뜻이라 아무것도 안 한 상태에
   // 뜨면 안 된다.
   const [submitAttempted, setSubmitAttempted] = useState(false);
-  const [placePicker, setPlacePicker] = useState<"must" | "exclude" | null>(null);
+  const [placePicker, setPlacePicker] = useState<"must" | "exclude" | null>(
+    null,
+  );
   const [ages, setAges] = useState<string[]>([]);
   const [companion, setCompanion] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  // 구조화 항목으로 못 담는 내용만 적는 참고 메모. 상품 생성 시 Conditions.
+  // extraNote 로 그대로 실려서 프롬프트에 참고 정도로만 반영된다(강제 매칭 아님).
+  const [extraNote, setExtraNote] = useState("");
+  const extraNoteTooLong = extraNote.length > EXTRA_NOTE_MAX;
 
   // 파싱/기회카드 제안이 새로 도착할 때마다 "비어 있는 필드만" 채운다. key
   // 리마운트를 쓰지 않으므로 사용자가 이미 고친 값은 그대로 남는다. effect 본문
   // 동기 setState는 린트가 막으므로(apps/web/CLAUDE.md), React 공식 "prop 변화에
   // 맞춰 state 조정" 패턴대로 렌더 중 비교 후 setState한다. 지역은 페이지가 별도
   // 드롭다운으로 관리하므로 여기서는 손대지 않는다.
-  const [appliedAutofill, setAppliedAutofill] = useState<ParsedConditions | null>(null);
+  const [appliedAutofill, setAppliedAutofill] =
+    useState<ParsedConditions | null>(null);
   if (autofill && autofill !== appliedAutofill) {
     setAppliedAutofill(autofill);
     setC((prev) => ({
@@ -140,10 +184,16 @@ export function ConditionForm({
       nights: prev.nights ?? autofill.nights,
       days: prev.days ?? autofill.days,
       themes: prev.themes.length ? prev.themes : autofill.themes,
-      mustPlaces: prev.mustPlaces.length ? prev.mustPlaces : autofill.mustPlaces,
-      excludePlaces: prev.excludePlaces.length ? prev.excludePlaces : autofill.excludePlaces,
+      mustPlaces: prev.mustPlaces.length
+        ? prev.mustPlaces
+        : autofill.mustPlaces,
+      excludePlaces: prev.excludePlaces.length
+        ? prev.excludePlaces
+        : autofill.excludePlaces,
       // 하나라도 체크돼 있으면 사용자가 손댄 것으로 보고 전체를 유지한다.
-      flags: Object.values(prev.flags).some(Boolean) ? prev.flags : { ...prev.flags, ...autofill.flags },
+      flags: Object.values(prev.flags).some(Boolean)
+        ? prev.flags
+        : { ...prev.flags, ...autofill.flags },
     }));
     // 대상 칩도 같은 규칙 — 나이대·동반유형·추가설명 셋 다 비어 있을 때만 채운다.
     if (!ages.length && !companion && !note.trim() && autofill.audience) {
@@ -161,6 +211,26 @@ export function ConditionForm({
     !periodMissing && c.days !== null && c.nights !== null
       ? c.days !== c.nights + 1
       : false;
+
+  /**
+   * 접근성 관련 단어가 새로 나타나면 무장애를 추가한다(있던 선택은 안 건드림
+   * — 합집합이라 사용자가 나중에 직접 빼면 그대로 빠진다).
+   */
+  function handleExtraNoteChange(next: string) {
+    setExtraNote(next);
+    if (
+      ACCESSIBILITY_INTENT.test(next) &&
+      !ACCESSIBILITY_INTENT.test(extraNote)
+    ) {
+      setC((prev) => ({
+        ...prev,
+        themes: prev.themes.includes("무장애")
+          ? prev.themes
+          : [...prev.themes, "무장애"],
+        flags: { ...prev.flags, 무장애: true },
+      }));
+    }
+  }
 
   /** 필수·제외 장소는 중복시키지 않고 반대 목록에서도 제거한다. */
   function addPlace(kind: "must" | "exclude", name: string) {
@@ -251,15 +321,22 @@ export function ConditionForm({
               className="h-8 cursor-pointer rounded-full border border-dashed border-primary bg-surface px-2 text-xs font-medium text-primary outline-none focus:border-primary"
             >
               <option value="">＋ 테마 추가</option>
-              {ALLOWED_THEMES.filter((theme) => !c.themes.includes(theme)).map((theme) => (
-                <option key={theme} value={theme}>{theme}</option>
-              ))}
+              {ALLOWED_THEMES.filter((theme) => !c.themes.includes(theme)).map(
+                (theme) => (
+                  <option key={theme} value={theme}>
+                    {theme}
+                  </option>
+                ),
+              )}
             </select>
           </label>
         </span>
       </Field>
 
-      <Field label="대상" error={audienceMissing ? "확인 못 했어요 — 선택해 주세요" : undefined}>
+      <Field
+        label="대상"
+        error={audienceMissing ? "확인 못 했어요 — 선택해 주세요" : undefined}
+      >
         <div className="flex flex-col gap-2">
           <span className="flex flex-wrap gap-1.5">
             {AGE_OPTIONS.map((age) => (
@@ -267,7 +344,11 @@ export function ConditionForm({
                 key={age}
                 active={ages.includes(age)}
                 onClick={() =>
-                  setAges(ages.includes(age) ? ages.filter((a) => a !== age) : [...ages, age])
+                  setAges(
+                    ages.includes(age)
+                      ? ages.filter((a) => a !== age)
+                      : [...ages, age],
+                  )
                 }
               >
                 {age}
@@ -299,7 +380,12 @@ export function ConditionForm({
           items={c.mustPlaces}
           addLabel="필수 장소 검색"
           onAdd={() => setPlacePicker("must")}
-          onRemove={(name) => setC({ ...c, mustPlaces: c.mustPlaces.filter((item) => item !== name) })}
+          onRemove={(name) =>
+            setC({
+              ...c,
+              mustPlaces: c.mustPlaces.filter((item) => item !== name),
+            })
+          }
         />
       </Field>
 
@@ -308,7 +394,12 @@ export function ConditionForm({
           items={c.excludePlaces}
           addLabel="제외 장소 검색"
           onAdd={() => setPlacePicker("exclude")}
-          onRemove={(name) => setC({ ...c, excludePlaces: c.excludePlaces.filter((item) => item !== name) })}
+          onRemove={(name) =>
+            setC({
+              ...c,
+              excludePlaces: c.excludePlaces.filter((item) => item !== name),
+            })
+          }
         />
       </Field>
 
@@ -333,16 +424,55 @@ export function ConditionForm({
           ))}
         </div>
         <p className="text-xs leading-relaxed text-fg-subtle">
-          접근성(무장애) 우선은 장애인·이동약자가 이용 가능한지 공식 데이터로 확인된 장소만 우선 조회합니다.
+          접근성(무장애) 우선은 장애인·이동약자가 이용 가능한지 공식 데이터로
+          확인된 장소만 우선 조회합니다.
         </p>
       </fieldset>
+
+      <Field
+        label="추가 메모"
+        error={
+          extraNoteTooLong ? `너무 깁니다(최대 ${EXTRA_NOTE_MAX}자)` : undefined
+        }
+      >
+        <div className="flex flex-col gap-1">
+          <textarea
+            value={extraNote}
+            onChange={(e) => handleExtraNoteChange(e.target.value)}
+            rows={2}
+            placeholder={EXTRA_NOTE_EXAMPLE}
+            aria-invalid={extraNoteTooLong}
+            className={`w-full rounded-md border bg-surface p-2.5 text-sm text-fg outline-none placeholder:text-fg-subtle focus:border-primary ${
+              extraNoteTooLong ? "border-danger" : "border-line-strong"
+            }`}
+          />
+          <span className="flex items-center justify-between text-xs text-fg-subtle">
+            <span>
+              위 항목에 없는 내용만 적어 주세요 (선택) — 상품 생성 시 참고로만
+              반영돼요
+            </span>
+            <span
+              className={`tabular ${extraNoteTooLong ? "text-danger" : ""}`}
+              data-numeric
+            >
+              {extraNote.length}/{EXTRA_NOTE_MAX}
+            </span>
+          </span>
+        </div>
+      </Field>
 
       <div className="flex justify-end">
         <Button
           type="submit"
           variant="primary"
           size="lg"
-          disabled={!region || periodMissing || periodInvalid}
+          disabled={
+            !region ||
+            periodMissing ||
+            periodInvalid ||
+            extraNoteTooLong ||
+            submitDisabled
+          }
         >
           상품 3안 생성
         </Button>
@@ -408,9 +538,16 @@ function PlaceList({
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       {items.map((name) => (
-        <span key={name} className="inline-flex items-center gap-1 rounded-full bg-unverified-bg px-2.5 py-1 text-xs text-fg">
+        <span
+          key={name}
+          className="inline-flex items-center gap-1 rounded-full bg-unverified-bg px-2.5 py-1 text-xs text-fg"
+        >
           {name}
-          <button type="button" onClick={() => onRemove(name)} aria-label={`${name} 제거`}>
+          <button
+            type="button"
+            onClick={() => onRemove(name)}
+            aria-label={`${name} 제거`}
+          >
             <XIcon size={12} weight="bold" aria-hidden />
           </button>
         </span>
