@@ -198,10 +198,10 @@ def visitor_change_rate(
             STATUS_UNAVAILABLE,
         )
     rate = (current_total - previous_total) / previous_total * 100.0
+    trend = "늘었어요" if rate >= 0 else "줄었어요"
     formula = (
-        f"({_fmt(current_total)} − {_fmt(previous_total)}) / {_fmt(previous_total)} × 100"
-        f" = {_fmt(rate)}%"
-        f"  [{current_label} vs {previous_label}, 양쪽 모두 적재된 {shared_days}일 합계]"
+        f"작년 같은 기간({previous_label})보다 방문자가 {abs(rate):.1f}% {trend}"
+        f" ({current_label} 대비, 두 해 모두 기록된 {shared_days}일 기준)"
     )
     return Derived(Decimal(f"{rate:.4f}"), formula, STATUS_OK)
 
@@ -239,7 +239,7 @@ def demand_score(
         )
 
     weight_sum = sum(DEMAND_WEIGHTS[g] for g in available)
-    parts: list[str] = []
+    used_groups: list[str] = []
     score = 0.0
     for group in DEMAND_WEIGHTS:  # 항상 같은 순서로 — 근거 문자열의 재현성
         if group not in available:
@@ -247,15 +247,12 @@ def demand_score(
         n = percentiles[group]
         w = DEMAND_WEIGHTS[group] / weight_sum
         score += w * n
-        parts.append(f"{w:.3f}×percentile({group} {_fmt(available[group])})={w:.3f}×{_fmt(n)}")
+        used_groups.append(group)
 
-    formula = " + ".join(parts) + f" = {_fmt(score)} (0~100)"
+    formula = f"{'·'.join(used_groups)} 지표를 종합해 전국 순위 기준 100점 만점에 {_fmt(score)}점이에요"
     missing = [g for g in DEMAND_WEIGHTS if g not in available]
     if missing:
-        formula += (
-            f"  ※ 일부 지표 제외({'·'.join(missing)}) — 가용 지표만으로 가중치 재정규화"
-            f"(원 가중치 합 {weight_sum:.1f})"
-        )
+        formula += f" ({'·'.join(missing)} 데이터가 없어 나머지 지표로만 계산했어요)"
     return Derived(Decimal(f"{score:.4f}"), formula, STATUS_OK)
 
 
@@ -295,10 +292,10 @@ def diversity_gap(
     n_region = percentile_rank(region_value, national_values)
     assert n_med is not None and n_region is not None  # 표본 ≥2 확인됨 — 위에서 이미 걸렀다
     gap = (n_med - n_region) / 100.0
+    state = "부족해요" if gap > 0 else "이미 다양해요"
     formula = (
-        f"(percentile(전국 중앙값 {_fmt(med)})={_fmt(n_med)} − percentile(해당 지역"
-        f" {_fmt(region_value)})={_fmt(n_region)}) / 100 = {gap:+.3f}"
-        f"  [전국 {len(national_values)}개 지역 순위 기준]"
+        f"전국 중간 수준과 비교했을 때 이 지역은 테마 다양성이 {state}"
+        f" (전국 {len(national_values)}개 지역 순위 기준, 값이 클수록 새 테마를 시도할 여지가 커요)"
     )
     return Derived(Decimal(f"{gap:.4f}"), formula, STATUS_OK)
 
@@ -326,10 +323,8 @@ def concentration_risk(
     peak = max(values)
     risk = peak / baseline
     formula = (
-        f"max({_fmt(peak)}, {peak_label}) / 예측창 평균({_fmt(baseline)}, {len(values)}일)"
-        f" = {risk:.3f}배"
-        f"  [{base_label} 기준 예측창. F-D4 원문의 '과거 90일 평균'은 A3 가 과거를 주지 않아"
-        f" 산출 불가 — 같은 예측창 평균을 기준선으로 사용]"
+        f"앞으로 {len(values)}일 동안 가장 붐비는 날({peak_label})이 이 기간 평균보다"
+        f" {risk:.1f}배 붐빌 것으로 예측돼요 ({base_label} 기준 예측)"
     )
     return Derived(Decimal(f"{risk:.4f}"), formula, STATUS_OK)
 
