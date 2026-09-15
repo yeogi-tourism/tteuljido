@@ -7,6 +7,9 @@
 > 관련: `backend-structure.md` · `frontend-structure.md` · `external-api-spec.md`(트래픽 한도) · `prompt-spec.md`(LLM 비용) · `test-plan.md`(9장 데모)
 > 작성일 2026-08-10. 개정 2026-08-10 — 프론트 호스팅을 Vercel → 동일 EC2로 변경(0-1 참고).
 > 개정 2026-08-19 — **5-1 환경변수 표를 `app/config.py` 실물과 대조해 정정**했다(없는 키 `SESSION_SECRET` 삭제, 실재하는 키 6종 추가). LLM 프로바이더는 Gemini로 확정됐다.
+> 개정 2026-09-15 — **6-1에 pg_dump 이관 단계(6-1a)를 추가**했다. 기존 절차대로면 EC2가
+> 로컬에서 이미 임베딩 끝낸 지역까지 처음부터 재수집·재임베딩해 Gemini 무료 티어 할당량을
+> 이중으로 소모한다 — 로컬 DB를 그대로 복원하고 신규 지역만 증분 수집하도록 바꿨다.
 
 ---
 
@@ -473,13 +476,49 @@ export async function fetchJson<T>(path: string, init?: RequestInit): Promise<T>
    https://<도메인>/api/docs → FastAPI 자동 문서 확인
 ⑬ DB 마이그레이션 + 프롬프트 시드 (prompt-spec 9-2)
    + 회사·관리자 계정 시드 (TTJ067) — 심사 시연 계정 2개 포함
-⑭ 수집 배치 1회 수동 실행 → 데이터 확인
-⑮ 브라우저 개발자도구 Network 탭에서 /api 호출 200 확인
+⑭ **로컬 pg_dump 백업을 EC2 DB로 restore** — 아래 6-1a. 로컬에서 이미
+   청킹·임베딩까지 끝낸 지역은 이 한 단계로 끝난다
+⑮ **로컬에 없던 지역만** 수집 배치 실행(증분) → 데이터 확인
+⑯ 브라우저 개발자도구 Network 탭에서 /api 호출 200 확인
 ```
 
 **⑥과 ⑪ 사이 순서를 지킨다.** 도메인 A 레코드가 EIP를 가리키기 전에 Caddy를 올리면 인증서 발급이 실패하고, Let's Encrypt는 실패를 반복하면 일시적으로 요청을 제한한다(약 1시간). 서두르다 데모 전날 인증서를 못 받는 상황이 나온다.
 
 **⑫에서 두 URL을 모두 확인한다.** 프론트만 뜨고 `/api`가 404면 Caddyfile `handle` 순서 문제다.
+
+### 6-1a. 왜 ⑭에서 EC2가 처음부터 재수집·재임베딩하면 안 되나 [2026-09-15]
+
+**⑬ 직후 그대로 ⑮(수집 배치)만 돌리면, 로컬에서 이미 끝낸 지역까지 EC2가
+청킹·임베딩을 처음부터 다시 한다.** 청킹(`collect_chunks.py`)은 Gemini를 안
+쓰니 문제없지만, **임베딩(`collect_embeddings.py`)은 지역마다 Gemini
+`embed_content` 호출이 수백 건 나간다** — 로컬에서 이미 쓴 무료 티어 할당량을
+EC2에서 통째로 한 번 더 소모하는 꼴이다. 지역을 여러 곳(17곳 후보, `docs/change-log.md`
+2026-09-15) 늘릴수록 이 이중 소모 폭도 같이 커진다.
+
+**그래서 ⑭를 먼저 넣는다** — 로컬 `pgdata`(청킹·임베딩 결과가 들어있는 볼륨)를
+`pg_dump`로 내보내 EC2 DB로 그대로 복원한다. `PLACE_CHUNK.embedding`까지 이미
+채워진 상태로 들어오므로, EC2는 그 지역들을 **다시 임베딩할 필요가 없다**
+(`collect_embeddings.py`가 `embedded_content_hash == content_hash`인 행은
+자동으로 건너뛴다 — 재실행해도 안전).
+
+```bash
+# 로컬 — 백업 (10-1과 동일한 형태, 배포 직전 최신 상태로 새로 뜬다)
+docker compose exec -T db pg_dump -U tteuljido -d tteuljido | gzip > backup/db-deploy.sql.gz
+
+# 로컬 → EC2 전송
+scp -i ~/.ssh/tteuljido.pem backup/db-deploy.sql.gz ubuntu@tteuljido.duckdns.org:~/
+
+# EC2 — 마이그레이션·시드(⑬) 끝난 직후, 빈 스키마에 restore
+ssh -i ~/.ssh/tteuljido.pem ubuntu@tteuljido.duckdns.org
+cd ~/tteuljido-api
+gunzip -c ~/db-deploy.sql.gz | docker compose exec -T db psql -U tteuljido -d tteuljido
+```
+
+**⑮가 "로컬에 없던 지역만"인 이유** — 로컬 백업에 이미 포함된 지역까지 수집
+배치를 또 돌리면 `Place`·`PlaceTheme`는 upsert라 무해하지만, 청크는 원본이 같으면
+`content_hash`가 같아 재임베딩되지 않는다 — 즉 다시 돌려도 사고는 안 나지만
+**필요가 없다.** 신규 지역만 골라 돌리면 그만큼 배치 시간·API 호출이 준다
+(t3.micro 메모리 여유가 400MB뿐이라는 4-1의 제약과도 맞물린다).
 
 ### 6-2. 이후 배포 (반복)
 
