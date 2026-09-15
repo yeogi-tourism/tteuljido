@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { getOpportunities } from "@/lib/api/opportunities";
 import { MAP_VIEW, PROVINCES } from "@/lib/koreaProvinces";
+import { useRegion } from "@/lib/regionContext";
 import { useAsync } from "@/lib/useAsync";
 import { areaCodeOf } from "@/types/regions";
 import { ErrorState, LoadingRegion } from "@/components/ui/States";
@@ -16,6 +17,7 @@ import { ErrorState, LoadingRegion } from "@/components/ui/States";
  */
 export function KoreaMap() {
   const router = useRouter();
+  const { setArea } = useRegion();
   const { status, data, error, slow, retry } = useAsync(() =>
     getOpportunities(),
   );
@@ -31,8 +33,10 @@ export function KoreaMap() {
   }
   const max = Math.max(1, ...countByArea.values());
 
+  // RegionProvider는 레이아웃에 상주해 페이지 이동으로 안 바뀐다 —
+  // `?area=` 쿼리는 최초 마운트에만 읽히므로 여기서 직접 setArea 로 공유 상태를 바꾼다.
   function enter(areaCode: string) {
-    sessionStorage.setItem("tj:area", areaCode);
+    setArea(areaCode);
     router.push(`/dashboard?area=${areaCode}`);
   }
 
