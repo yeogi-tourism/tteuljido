@@ -69,7 +69,9 @@ class Settings(BaseSettings):
     # 데모 대상 시군구 (법정동 5자리, `deployment-spec.md` 참고).
     # A3(집중률 예측)가 일일 한도 절반을 먹는 유일한 API라 전국이 아니라 이 목록만 수집한다.
     # 곡성군은 2026-08-18 실측으로 46720(전라남도)에서 12720(전남광주통합특별시)으로 옮겼다.
-    COLLECT_TARGET_REGIONS: str = "51110,12720"
+    # 11680(서울 강남구)은 2026-09-15 실사용 판단으로 시연 커버리지 확대 차 추가 — 전국
+    # 확장은 안 함(RAG 임베딩 무료 티어가 병목이라 마감 전 리스크가 큼, change-log 참고).
+    COLLECT_TARGET_REGIONS: str = "51110,12720,11680"
 
     @property
     def collect_target_region_list(self) -> list[str]:
