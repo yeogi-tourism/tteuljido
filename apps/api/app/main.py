@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.auth.router import auth_router, org_router
+from app.documents.router import documents_router
 from app.config import settings
 from app.opportunities.router import opportunities_router
 from app.places.router import places_router
@@ -46,6 +47,7 @@ app.include_router(trends_router, prefix="/api/trends", tags=["trends"])
 app.include_router(opportunities_router, prefix="/api/opportunities", tags=["opportunities"])
 app.include_router(places_router, prefix="/api/places", tags=["places"])
 app.include_router(proposals_router, prefix="/api/proposals", tags=["proposals"])
+app.include_router(documents_router, prefix="/api/proposals", tags=["documents"])
 
 
 @app.get("/api/health", tags=["health"])

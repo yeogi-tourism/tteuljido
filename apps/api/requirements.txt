@@ -12,6 +12,7 @@ psycopg[binary]==3.2.13           # PostgreSQL 드라이버 (psycopg2 아님)
 pgvector==0.3.6                   # RAG 벡터 컬럼 (P6). 지금은 확장만 준비
 
 httpx==0.28.1                     # 공공API 호출 (shared/tour_api.py). 비동기 + 타임아웃 제어
+python-docx==1.2.0                # 업로드된 Word 양식의 문단·표 구조를 보존해 결과물을 채운다
 
 bcrypt==4.2.1                     # 비밀번호 해시 (TTJ070) — 복호화 불가
 

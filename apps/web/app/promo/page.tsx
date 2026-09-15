@@ -23,8 +23,8 @@ import {
  */
 const DOC_TABS = [
   { key: "full", label: "기획서" },
-  { key: "summary", label: "1p" },
-  { key: "report", label: "보고서" },
+
+
   { key: "itinerary", label: "일정표" },
   { key: "promo", label: "홍보" },
 ] as const;
@@ -56,7 +56,7 @@ export default function DocumentsPage() {
           문서·홍보물
         </h1>
         <p className="text-sm text-fg-muted">
-          확정한 상품 데이터로 만든 기획서·보고서·일정표·홍보 콘텐츠입니다.
+          기획의 근거부터 여행의 매력까지. 기획서·일정표·홍보 콘텐츠를 한곳에서 완성하세요.
         </p>
       </div>
 
@@ -191,3 +191,4 @@ function Td({
     </td>
   );
 }
+

@@ -7,7 +7,6 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import { getItinerary } from "@/lib/api/documents";
 import { useAsync } from "@/lib/useAsync";
-import { UnverifiedTag } from "@/components/ui/EvidenceBadge";
 import {
   EmptyState,
   ErrorState,
@@ -66,7 +65,7 @@ export function ItineraryPanel({ proposalId }: { proposalId: string }) {
           <h3 className="text-base font-semibold text-fg">{day.day}일차</h3>
           <ol className="flex flex-col gap-2">
             {day.items.map((item) => {
-              const Icon = KIND_ICON[item.kind];
+              const Icon = KIND_ICON[item.kind as keyof typeof KIND_ICON] ?? MapPinIcon;
               return (
                 <li
                   key={`${day.day}-${item.slot}-${item.placeName}`}
@@ -80,11 +79,8 @@ export function ItineraryPanel({ proposalId }: { proposalId: string }) {
                     {item.placeName}
                   </span>
                   <span className="rounded-full bg-unverified-bg px-2 py-0.5 text-xs text-fg-muted">
-                    {item.kind}
+                    {item.kind === "음식" ? "식사" : item.kind}
                   </span>
-                  {item.unverified.map((u) => (
-                    <UnverifiedTag key={u}>{`${u} 확인 필요`}</UnverifiedTag>
-                  ))}
                   {item.note && (
                     <span className="w-full text-xs text-fg-subtle">
                       {item.note}
@@ -97,10 +93,10 @@ export function ItineraryPanel({ proposalId }: { proposalId: string }) {
         </section>
       ))}
 
-      <p className="border-t border-line pt-4 text-sm text-unverified">
-        ※ 이동시간은 직선거리 기준입니다. 운영시간·요금·예약 가능 여부는 방문
-        전 확인이 필요합니다.
+      <p className="border-t border-line pt-4 text-xs text-fg-subtle">
+        세부 운영 정보는 공식 관광 데이터의 근거 보기에서 확인할 수 있습니다.
       </p>
     </article>
   );
 }
+

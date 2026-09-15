@@ -156,8 +156,9 @@ export interface ItineraryDay {
   items: {
     slot: string;
     placeName: string;
-    kind: "관광지" | "음식" | "숙박";
+    kind: string;
     note?: string;
     unverified: string[];
   }[];
 }
+
