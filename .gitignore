@@ -48,3 +48,6 @@ _workspace/*.local.md
 
 # isolation:"worktree"로 띄운 subagent가 만드는 git worktree
 .claude/worktrees/
+
+# 로컬 DB 백업(pg_dump) — 개인 스크래치, deployment-spec.md 10-1 참고
+/backup/
