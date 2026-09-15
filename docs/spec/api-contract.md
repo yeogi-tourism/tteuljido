@@ -377,7 +377,7 @@
 확인, `period`/`target`/`mustInclude`/`mustExclude` 규칙 확인, 없는 id(`404`)·UUID
 아님(`400`)·미로그인(`401`)·정상(`200`, `sourceCardId` 일치) 전부 기대대로.
 
-### GET `/api/places?q=&regionCode=&category=&limit=20`
+### GET `/api/places?q=&regionCode=&category=&exclude=&limit=20`
 장소 검색 — 필수/제외 장소 지정(S4), 코스에 장소 추가(S6)에 사용. TTJ046.
 
 응답:
@@ -505,13 +505,14 @@
 ### PATCH `/api/proposals/{id}/course`
 장소 순서 변경/교체/추가/제외. TTJ044~047.
 
-요청: `{ "operation": "reorder" | "replace" | "add" | "remove", "day": 1, "slot": "오전", "contentId": "..." }`
+요청: `{ "operation": "reorder" | "replace" | "add" | "remove", "itemId": "item-1", "targetItemId": "item-2", "day": 1, "slot": "오전", "contentId": "...", "acknowledgePinnedRemoval": false }`
 
 응답: 갱신된 course + 재검증 결과
 ```json
 {
   "course": [ "..." ],
-  "validation": { "themeOk": true, "conflicts": [], "warnings": ["숙박 미포함"] }
+  "validation": { "themeOk": true, "conflicts": [], "warnings": [{ "id": "missing-lodging", "message": "숙박 일정에 숙박 장소가 없습니다." }] },
+  "diff": { "added": [], "removed": [] }
 }
 ```
 - 조건 위반 시 `validation.themeOk: false` + 대체 후보 제시, 사용자가 확인 전 최종 확정 불가(TTJ047)

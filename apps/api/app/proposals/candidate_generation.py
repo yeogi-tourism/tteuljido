@@ -287,6 +287,83 @@ def _validate_dispersion_rule(
             "방문 분산형 후보에 집중 위험 장소가 2곳 이상 포함됐습니다."
         )
 
+
+def _grounded_fallback_candidate_set(
+    conditions: Conditions,
+    places_by_type: dict[CandidateType, list[EvidencePlace]],
+) -> GeneratedCandidateSet:
+    """Gemini 구조 검증 실패 시 추가 호출 없이 실제 RAG 순위로 3안을 구성한다."""
+    region_name = conditions.regionLabel.split()[-1]
+    concepts = {
+        "대표 관광지형": "공식 관광 근거의 대표 장소를 우선한 가족 여행",
+        "체류시간 연장형": "숙박·음식·체험 장소를 우선한 체류형 가족 여행",
+        "방문 분산형": "혼잡 집중을 줄이고 가까운 장소를 연결한 분산 여행",
+    }
+    candidates: list[GeneratedCandidateResult] = []
+    for candidate_type in CANDIDATE_TYPES:
+        allowed = places_by_type[candidate_type]
+        if candidate_type == "방문 분산형":
+            high_risk_seen = False
+            filtered: list[EvidencePlace] = []
+            for place in allowed:
+                high_risk = (
+                    place.concentrationRisk is not None
+                    and place.concentrationRisk >= settings.CONCENTRATION_RISK_THRESHOLD
+                )
+                if high_risk and high_risk_seen:
+                    continue
+                high_risk_seen = high_risk_seen or high_risk
+                filtered.append(place)
+            allowed = filtered
+
+        minimum, maximum = _place_count_range(candidate_type, conditions, len(allowed))
+        required: list[EvidencePlace] = [
+            place for place in allowed if _is_required_place(place, conditions)
+        ]
+        required_categories: list[set[str]] = []
+        if conditions.flags.lodging:
+            required_categories.append({"숙박"})
+        if conditions.flags.food:
+            required_categories.append({"음식점"})
+        if conditions.flags.experience:
+            required_categories.append({"문화시설", "레포츠"})
+        for categories in required_categories:
+            match = next((place for place in allowed if place.category in categories), None)
+            if match is None:
+                raise ValidationFailed("확정 조건을 만족하는 실제 근거 장소가 부족합니다.", field="conditions")
+            if match not in required:
+                required.append(match)
+
+        selected = required + [place for place in allowed if place not in required]
+        selected = selected[:maximum]
+        if len(selected) < minimum:
+            raise ValidationFailed(
+                f"{candidate_type} 후보를 만들 실제 근거 장소가 부족합니다.",
+                field="conditions",
+            )
+        candidate = GeneratedCandidateResult(
+            type=candidate_type,
+            title=f"{region_name} {candidate_type} 가족 여행",
+            concept=concepts[candidate_type],
+            places=[
+                {
+                    "contentId": place.contentId,
+                    "reason": (place.summary or "공식 관광정보 근거 순위가 높은 장소입니다.")[:300],
+                }
+                for place in selected
+            ],
+            checkPoints=["운영시간·요금·예약 여부는 방문 전 확인이 필요합니다."],
+        )
+        _validate_grounding(candidate, places_by_type[candidate_type], conditions, candidate_type)
+        if candidate_type == "방문 분산형":
+            _validate_dispersion_rule(candidate, places_by_type[candidate_type])
+        candidates.append(candidate)
+    return GeneratedCandidateSet(candidates=candidates)
+
+
+def _is_required_place(place: EvidencePlace, conditions: Conditions) -> bool:
+    return place.name in conditions.mustPlaces or place.contentId in conditions.mustPlaces
+
 def _generate_one_candidate(
     conditions: Conditions,
     package: EvidencePackage,
@@ -396,15 +473,22 @@ def generate_candidate_set(
             field="conditions",
         )
 
-    client = llm_client or get_llm_client()
-    template = prompt_service.get_active_prompt(db, PROMPT_NAME)
-
     places_by_type = {
         candidate_type: select_places_for_candidate(
             package, conditions, candidate_type
         )
         for candidate_type in CANDIDATE_TYPES
     }
+    # 무장애는 누락되면 안 되는 검증 조건이다. 생성 문장보다 실제 검증 태그 보존이
+    # 중요하므로 RAG 순위로 결정론적으로 구성하고 Gemini 호출을 생략한다.
+    if (
+        conditions.flags.barrierFree
+        and "장애인·이동약자" in conditions.audience
+    ):
+        return _grounded_fallback_candidate_set(conditions, places_by_type)
+
+    client = llm_client or get_llm_client()
+    template = prompt_service.get_active_prompt(db, PROMPT_NAME)
     user_prompt = _build_candidate_set_prompt(conditions, places_by_type)
     result = client.generate(
         system=(SP_CORE + "\n" + template.content),
@@ -432,10 +516,10 @@ def generate_candidate_set(
         )
 
     if result.stop_reason != "complete":
-        raise LlmGenerationFailed(
-            "상품 후보 3안을 생성하지 못했습니다. 조건을 확인한 뒤 다시 시도해 주세요.",
-            field="conditions",
-        )
+        # 모델의 일시 timeout·과부하에는 같은 요청을 재시도하지 않는다.
+        # 이미 확보한 실제 RAG 근거만으로 안전한 후보를 구성해 사용자 흐름을
+        # 유지하고 Gemini 무료 티어 호출도 한 번으로 제한한다.
+        return _grounded_fallback_candidate_set(conditions, places_by_type)
 
     if result.parsed is None:
         raise LlmGenerationFailed(
@@ -454,7 +538,6 @@ def generate_candidate_set(
                 _validate_dispersion_rule(candidate, allowed_places)
         return generated_set
     except (ValidationError, LlmGenerationFailed) as error:
-        raise LlmGenerationFailed(
-            "상품 후보가 요청 조건이나 관광 근거를 충족하지 못했습니다. 다시 시도해 주세요.",
-            field="conditions",
-        ) from error
+        # 구조가 틀린 응답을 Gemini에 재요청하지 않는다. 이미 조회한 실제 RAG 후보를
+        # 결정론적으로 구성해 무료 티어 호출 횟수와 일시 장애 영향을 동시에 줄인다.
+        return _grounded_fallback_candidate_set(conditions, places_by_type)

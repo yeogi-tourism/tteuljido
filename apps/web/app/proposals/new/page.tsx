@@ -25,6 +25,19 @@ import { areaCodeOf } from "@/types/regions";
 
 const MAX = 500;
 const EXAMPLE = "곡성에서 당일치기 무장애 걷기 코스";
+const ACCESSIBILITY_INTENT = /장애인|이동약자|휠체어|거동\s*불편|무장애|배리어프리/;
+
+function applyExplicitAccessibilityIntent(result: ParseResponse, request: string): ParseResponse {
+  if (!ACCESSIBILITY_INTENT.test(request)) return result;
+  return {
+    ...result,
+    conditions: {
+      ...result.conditions,
+      themes: Array.from(new Set([...result.conditions.themes, "무장애"])),
+      flags: { ...result.conditions.flags, 무장애: true },
+    },
+  };
+}
 
 /**
  * S4. 조건 입력 — 지역은 페이지 상단 드롭다운으로 항상 확정 가능(TTJ035, 036),
@@ -121,7 +134,8 @@ function NewProposal() {
     setParsing(true);
     setError(null);
     try {
-      setParsed(await parseRequest(text));
+      const result = await parseRequest(text);
+      setParsed(applyExplicitAccessibilityIntent(result, text));
     } catch (e) {
       if (
         e instanceof ApiError &&

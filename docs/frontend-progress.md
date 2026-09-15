@@ -18,11 +18,11 @@
 | `/login` | S0 로그인 | 팀원1 | 완료 — **실 API 연결됨** (회사코드+아이디+비번, 서버 세션 쿠키) |
 | `/password` | S0-1 비밀번호 변경 | 팀원1 | 완료 — 실 API 연결됨 |
 | `/org` | S8 조직 관리 (관리자 전용) | 팀원1 | 완료 — 실 API 연결됨 |
-| `/home` | S1 앱 홈 — 지도·기회 알림·최근 기획 | 공통 | 완료 (알림·지도 **실 API**, 최근 기획만 mock) |
+| `/home` | S1 앱 홈 — 지도·기회 알림·최근 기획 | 공통 | 완료 (**실 API**) |
 | `/dashboard` | S2 트렌드 레이더 + S3 지역 비교 | 팀원1 | 완료 — **실 API 연결됨** |
-| `/proposals/new` | S4 조건 입력 | 팀원2 | 완료 (기회카드 사전채움·조건분석 실 API, 생성은 mock) |
-| `/proposals` | 내 기획 목록 | 팀원2 | 완료 (mock) |
-| `/proposals/[id]` | S5 후보 비교 + S6 코스 편집 | 팀원2 | 완료 (mock) |
+| `/proposals/new` | S4 조건 입력 | 팀원2 | 완료 (**실 API**) |
+| `/proposals` | 내 기획 목록 | 팀원2 | 완료 (**실 API**) |
+| `/proposals/[id]` | S5 후보 비교 + S6 코스 편집 | 팀원2 | 완료 (**실 API**) |
 | `/promo` | 문서·홍보물 목록 | 팀원2 | 완료 (mock) |
 | `/promo/[proposalId]` | S7 기획서·1p요약·개조식보고서·일정표·홍보 | 팀원2 | 완료 (mock) |
 
@@ -72,7 +72,7 @@
 
 ### 프론트 (백엔드 진행하며 틈틈이)
 - [ ] 코스 편집 드래그 순서변경 (지금은 위/아래 버튼)
-- [ ] 음식·숙박 후보 교체 (지금은 관광지만)
+- [x] 음식·숙박을 포함한 동일 유형 실제 후보 교체
 - [ ] 후보 4종 — 기획서는 테마 특화형 포함 4종, 현재 3종
 - [ ] 필수 관광지 고정, 당일형↔체류형 전환
 - [ ] 다국어 뱃지를 장소 단위로 (지금은 홍보 탭에만)
@@ -88,13 +88,14 @@
 - [x] **이슈 #17:** `POST /api/proposals` 실제 연결. `sourceCardId`를 요청 바디에 포함해
       기회 카드 근거를 유지하며 실제 TourAPI·RAG·Gemini 후보 비교 화면까지 연결 완료
 - [x] **이슈 #18** — `POST /api/proposals`가 운영 경로에서 실제 `build_evidence_package()`를 호출하고 `sourceCardId`를 저장. 기획·기회카드 프론트의 운영 mock 분기 제거 (09-11)
-- [ ] `apps/web/lib/api/{documents,places}.ts` 의 `USE_MOCK` 분기 제거 — 해당 백엔드 API 구현 이슈에서 처리
+- [ ] `apps/web/lib/api/documents.ts` 의 `USE_MOCK` 분기 제거 — 문서 백엔드 API 구현 이슈에서 처리
+- [x] `apps/web/lib/api/places.ts` 운영 mock 제거, 실제 `/api/places`와 기획별 RAG 대체 후보 API 연결 (이슈 #19)
 - [x] `apps/web/lib/mocks/{proposals,store,opportunities}.ts` 삭제. `proposalDetail.ts`는 아직 API가 없는 문서·장소 편집 fixture만 남김
 - [x] `apps/web/lib/api/proposals.ts` 의 데모 전용 블록 + `components/proposals/ResetDemoData.tsx` 삭제
 - [ ] 로컬 `.env.local` 에 `NEXT_PUBLIC_DATA_SOURCE=api` — **데모 전 반드시.** 예제 파일은 api가 기본이며 기획·기회카드는 값과 무관하게 실 API 고정
       경고가 없어서, 로그인은 되는데 대시보드 숫자만 가짜인 상태가 조용히 성립한다
 - [ ] 생성 직후 목록 재조회 정책 결정
-- [ ] `GET /api/places` 미구현 — 장소 검색·대체 후보(S4·S6)는 계속 mock (TTJ046)
+- [x] `GET /api/places` 실제 `PLACE`·`PLACE_CHUNK` 검색 구현 및 S6 추가 화면 연결 (TTJ046)
 
 > **08-15 정리 완료** — `lib/mocks/` 를 `lib/api/` 밖에서 부르던 4곳을 없앴다.
 > 이제 `app/`·`components/` 어디에도 mock import 가 없으므로, 위 작업은 `lib/` 안에서만 끝난다.

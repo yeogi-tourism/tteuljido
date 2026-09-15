@@ -22,6 +22,7 @@ from app.proposals import prompt_service
 from app.proposals.schema import (
     ConditionFlags,
     Conditions,
+    CourseItem,
     ParseResponse,
     ParseConditionsResponse,
     ParsedConditions,
@@ -75,6 +76,11 @@ _THEME_TAXONOMY: dict[str, list[str]] = json.loads(
     _THEME_TAXONOMY_PATH.read_text(encoding="utf-8")
 )
 _SUPPORTED_THEMES = set(_THEME_TAXONOMY)
+_EXPLICIT_REGION = re.compile(r"(?P<region>[가-힣]{2,12}?)(?:에서|으로|의)\s*")
+_EXPLICIT_PERIOD = re.compile(
+    r"(?P<nights>\d{1,2})\s*박\s*(?P<days>\d{1,2})\s*일"
+)
+_AUDIENCE_WORDS = ("가족", "아이", "부모님", "연인", "친구", "혼자", "단체")
 
 
 def _build_parse_user_prompt(text: str) -> str:
@@ -202,10 +208,44 @@ def _to_parse_response(db: Session, parsed: ParsedConditions) -> ParseResponse:
     )
 
 
+def _try_parse_explicit_request(db: Session, text: str) -> ParseResponse | None:
+    """지역·기간·대상이 명시된 단순 요청은 LLM 없이 안전하게 구조화한다."""
+    region_match = _EXPLICIT_REGION.search(text)
+    period_match = _EXPLICIT_PERIOD.search(text)
+    if region_match is None or period_match is None:
+        return None
+    nights = int(period_match.group("nights"))
+    days = int(period_match.group("days"))
+    if days != nights + 1:
+        return None
+    audience = next((word for word in _AUDIENCE_WORDS if word in text), None)
+    if audience is None:
+        return None
+    accessibility_requested = any(
+        alias in text for alias in _THEME_TAXONOMY["무장애"]
+    )
+    parsed = ParsedConditions(
+        regionText=region_match.group("region"),
+        period={"nights": nights, "days": days},
+        theme=[],
+        target=(f"장애인·이동약자 {audience}" if accessibility_requested else audience),
+        mustInclude=[],
+        mustExclude=[],
+        # 명시적 파싱에서도 테마 사전은 그대로 적용한다. 예: 장애인·휠체어 → 무장애.
+        extraConditions=[text],
+        unresolvedFields=[],
+    )
+    response = _to_parse_response(db, parsed)
+    return response if response.conditions.ldongCode is not None else None
+
+
 def parse_request_conditions(
     db: Session, text: str, *, client: LLMClient | None = None
 ) -> ParseResponse:
     """활성 PRM-01과 LLM 팩토리로 자연어를 파싱하고 DB 지역 코드로 변환한다."""
+    explicit = _try_parse_explicit_request(db, text)
+    if explicit is not None:
+        return explicit
     template = prompt_service.get_active_prompt(db, PARSE_PROMPT_NAME)
     llm = client or get_llm_client()
     schema = ParsedConditions.model_json_schema()
@@ -701,7 +741,7 @@ def _sync_normalized_storage(db: Session, row: Proposal, detail: ProposalDetail)
                 day=item.day,
                 slot=item.slot,
                 order_in_slot=order_by_slot[key],
-                is_pinned=item.placeName in detail.conditions.mustPlaces,
+                is_pinned=item.isPinned,
                 operation_note=", ".join(item.unverified) or item.evidence.note,
                 payload=item.model_dump(mode="json"),
             )
@@ -768,7 +808,7 @@ def _sync_normalized_storage(db: Session, row: Proposal, detail: ProposalDetail)
             day=item.day,
             slot=item.slot,
             order_in_slot=order_by_slot[key],
-            is_pinned=item.placeName in detail.conditions.mustPlaces,
+            is_pinned=item.isPinned,
             operation_note=", ".join(item.unverified) or item.evidence.note,
             payload=item.model_dump(mode="json"),
         )
@@ -796,7 +836,7 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
     changes = payload.model_dump(
         mode="json",
         exclude_none=True,
-        exclude={"summary", "acknowledgedWarningIds", "saveMode"},
+        exclude={"summary", "acknowledgedWarningIds", "saveMode", "additionalRequest"},
     )
     selected_id = changes.get("selectedCandidateId")
     if selected_id is not None and selected_id not in {item.get("id") for item in detail.get("candidates", [])}:
@@ -808,6 +848,22 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
         )
         changes["course"] = selected_candidate.get("preview", [])
     if changes.get("status") == "confirmed":
+        # 저장돼 있던 프론트 판정은 신뢰하지 않고 실제 PLACE_THEME로 다시 확인한다.
+        from app.proposals.course_editing import revalidate_course
+
+        active_conditions = Conditions.model_validate(
+            changes.get("conditions", detail.get("conditions", {}))
+        )
+        active_course = [
+            CourseItem.model_validate(item)
+            for item in changes.get("course", detail.get("course", []))
+        ]
+        if active_course:
+            active_course, current_validation = revalidate_course(
+                db, active_conditions, active_course
+            )
+            changes["course"] = [item.model_dump(mode="json") for item in active_course]
+            changes["validation"] = current_validation.model_dump(mode="json")
         validation = changes.get("validation", detail.get("validation", {}))
         warning_ids = {warning.get("id") for warning in validation.get("warnings", [])}
         acknowledged = set(payload.acknowledgedWarningIds)
@@ -819,6 +875,8 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
                 details={"unacknowledgedWarnings": unacknowledged},
             )
     detail.update(changes)
+    if "conditions" in changes:
+        row.conditions = changes["conditions"]
     if "status" in changes:
         row.status = changes["status"]
     row.detail = detail

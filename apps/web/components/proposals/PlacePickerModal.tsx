@@ -3,21 +3,24 @@
 import { useEffect, useState } from "react";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr";
 import { getAlternatives, searchPlaces, type Place } from "@/lib/api/places";
+import { ApiError, API_ERROR_MESSAGE } from "@/lib/fetchJson";
 import { Modal } from "@/components/ui/Modal";
-import { UnverifiedTag } from "@/components/ui/EvidenceBadge";
 import { EmptyState, Skeleton } from "@/components/ui/States";
 
 /**
  * 장소 교체·추가 공용 피커.
  *
  * mode="alternatives" 는 같은 유형 후보만 보여준다 (TTJ045).
- * 후보 목록에도 출처와 "확인 필요"를 그대로 표시한다 — 여기서 빠지면
- * 사용자가 근거 없는 장소를 스스로 집어넣게 된다.
+ * 후보 목록은 실제 API 출처만 요약한다. 누락된 운영정보를 추측해 표시하지 않는다.
  */
 export function PlacePickerModal({
   open,
   title,
   mode = "search",
+  proposalId,
+  itemId,
+  regionCode,
+  excludeContentIds = [],
   category,
   excludeName,
   onPick,
@@ -26,6 +29,10 @@ export function PlacePickerModal({
   open: boolean;
   title: string;
   mode?: "search" | "alternatives";
+  proposalId?: string;
+  itemId?: string;
+  regionCode: string;
+  excludeContentIds?: string[];
   category?: string;
   /** 교체 대상 자신은 후보에서 뺀다 */
   excludeName?: string;
@@ -34,6 +41,8 @@ export function PlacePickerModal({
 }) {
   const [q, setQ] = useState("");
   const [places, setPlaces] = useState<Place[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const excludeKey = excludeContentIds.join(",");
 
   useEffect(() => {
     if (!open) return;
@@ -43,12 +52,22 @@ export function PlacePickerModal({
     // React 19 린트가 막는다 (lib/useAsync.ts 와 같은 이유).
     const timer = setTimeout(() => {
       const load =
-        mode === "alternatives"
-          ? getAlternatives(category ?? "관광지", excludeName)
-          : searchPlaces(q);
+        mode === "alternatives" && itemId && proposalId
+          ? getAlternatives(proposalId, itemId)
+          : searchPlaces(q, regionCode, category, excludeKey ? excludeKey.split(",") : []);
 
       load.then((res) => {
-        if (alive) setPlaces(res.places);
+        if (alive) {
+          setLoadError(null);
+          setPlaces(res.places);
+        }
+      }).catch((error) => {
+        if (alive) {
+          setPlaces([]);
+          setLoadError(
+            error instanceof ApiError ? error.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR,
+          );
+        }
       });
     }, 200);
 
@@ -56,7 +75,7 @@ export function PlacePickerModal({
       alive = false;
       clearTimeout(timer);
     };
-  }, [open, q, mode, category, excludeName]);
+  }, [open, q, mode, category, excludeName, proposalId, itemId, regionCode, excludeKey]);
 
   return (
     <Modal open={open} title={title} onClose={onClose}>
@@ -88,6 +107,8 @@ export function PlacePickerModal({
           </div>
         )}
 
+        {loadError && <p role="alert" className="text-sm text-danger">{loadError}</p>}
+
         {places?.length === 0 && (
           <EmptyState
             title="조건에 맞는 장소가 없습니다"
@@ -112,9 +133,6 @@ export function PlacePickerModal({
                     <span className="rounded-full bg-unverified-bg px-2 py-0.5 text-xs text-fg-muted">
                       {p.category}
                     </span>
-                    {p.unverified.map((u) => (
-                      <UnverifiedTag key={u}>{`${u} 확인 필요`}</UnverifiedTag>
-                    ))}
                   </span>
                   <span className="text-xs text-fg-subtle">
                     출처 {p.evidence.sourceApi} · 조회{" "}

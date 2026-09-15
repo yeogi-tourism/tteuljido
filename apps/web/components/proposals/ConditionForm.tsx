@@ -12,6 +12,14 @@ const COMPANION_OPTIONS = ["혼자", "친구", "부부·커플", "가족(아동�
 // opportunities.ts DEFAULT_CONDITIONS.flags 와 같은 키 집합 — 파싱 결과 유무와
 // 무관하게 체크박스를 항상 같은 순서로 보여주기 위해 고정한다.
 const FLAG_KEYS = ["반려동물", "무장애", "숙박포함", "음식", "체험", "실내대체"] as const;
+const FLAG_LABELS: Record<string, string> = {
+  반려동물: "반려동물 동반",
+  무장애: "접근성(무장애) 우선",
+  숙박포함: "숙박 포함",
+  음식: "음식 포함",
+  체험: "체험 포함",
+  실내대체: "실내 대체 필요",
+};
 
 /** 파싱/기회카드 제안이 아직 없을 때의 시작 상태. 지역은 페이지 상단 드롭다운이 따로 관리한다. */
 const EMPTY_CONDITIONS: ParsedConditions = {
@@ -320,10 +328,13 @@ export function ConditionForm({
                 }
                 className="size-4 cursor-pointer accent-[var(--tj-primary)]"
               />
-              {key}
+              {FLAG_LABELS[key] ?? key}
             </label>
           ))}
         </div>
+        <p className="text-xs leading-relaxed text-fg-subtle">
+          접근성(무장애) 우선은 장애인·이동약자가 이용 가능한지 공식 데이터로 확인된 장소만 우선 조회합니다.
+        </p>
       </fieldset>
 
       <div className="flex justify-end">
@@ -345,6 +356,7 @@ export function ConditionForm({
       <PlacePickerModal
         open={placePicker !== null}
         title={placePicker === "exclude" ? "제외 장소 검색" : "필수 장소 검색"}
+        regionCode={c.ldongCode ?? ""}
         onPick={(place) => {
           if (placePicker) addPlace(placePicker, place.name);
         }}

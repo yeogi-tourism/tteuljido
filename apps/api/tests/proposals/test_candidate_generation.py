@@ -216,6 +216,81 @@ def test_rate_limited_candidate_set_is_not_retried(monkeypatch):
     assert caught.value.field == "conditions"
 
 
+def test_invalid_candidate_set_uses_grounded_fallback_without_second_llm_call(monkeypatch):
+    package = _package_with_six_places()
+    client = FixedClient({"candidates": []})
+    monkeypatch.setattr(
+        "app.proposals.candidate_generation.prompt_service.get_active_prompt",
+        lambda *_args, **_kwargs: type("Prompt", (), {"content": "근거만 사용한다."})(),
+    )
+
+    result = generate_candidate_set(
+        object(), conditions_fixture(), llm_client=client, package=package
+    )
+
+    assert client.call_count == 1
+    assert len(result.candidates) == 3
+    allowed_ids = {place.contentId for place in package.places}
+    assert all(
+        {place.contentId for place in candidate.places} <= allowed_ids
+        for candidate in result.candidates
+    )
+
+
+def test_incomplete_candidate_set_uses_grounded_fallback_without_retry(monkeypatch):
+    package = _package_with_six_places()
+    client = FixedClient({})
+
+    def timed_out(**_kwargs):
+        client.call_count += 1
+        return LLMResult(
+            text="",
+            parsed=None,
+            input_tokens=0,
+            output_tokens=0,
+            stop_reason="timeout",
+            model="fixed-test-provider",
+            latency_ms=1,
+        )
+
+    client.generate = timed_out
+    monkeypatch.setattr(
+        "app.proposals.candidate_generation.prompt_service.get_active_prompt",
+        lambda *_args, **_kwargs: type("Prompt", (), {"content": "근거만 사용한다."})(),
+    )
+
+    result = generate_candidate_set(
+        object(), conditions_fixture(), llm_client=client, package=package
+    )
+
+    assert client.call_count == 1
+    assert len(result.candidates) == 3
+
+
+def test_barrier_free_candidate_set_uses_verified_rag_without_llm(monkeypatch):
+    package = _package_with_six_places()
+    package = package.model_copy(update={
+        "places": [
+            place.model_copy(update={"themes": list(set(place.themes + ["무장애"]))})
+            for place in package.places
+        ]
+    })
+    conditions = conditions_fixture().model_copy(update={
+        "themes": ["무장애"],
+        "audience": "장애인·이동약자 가족",
+        "flags": conditions_fixture().flags.model_copy(update={"barrierFree": True}),
+    })
+    client = FixedClient({})
+
+    result = generate_candidate_set(
+        object(), conditions, llm_client=client, package=package
+    )
+
+    assert client.call_count == 0
+    assert len(result.candidates) == 3
+    assert all(candidate.places for candidate in result.candidates)
+
+
 def test_planning_builds_slots_evidence_and_metrics():
     package = _package_with_six_places()
     conditions = conditions_fixture()
