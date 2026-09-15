@@ -20,13 +20,12 @@ import { ItineraryPanel } from "@/components/documents/ItineraryPanel";
 import { ProposalDocument } from "@/components/documents/ProposalDocument";
 import { PromoPanel } from "@/components/documents/PromoPanel";
 import type { DocumentType } from "@/types/proposalDetail";
+import { TemplateUpload } from "@/components/documents/TemplateUpload";
 
 type Tab = DocumentType | "itinerary" | "promo";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "full", label: "기획서" },
-  { key: "summary", label: "1p 요약" },
-  { key: "report", label: "개조식 보고서" },
   { key: "itinerary", label: "일정표" },
   { key: "promo", label: "홍보 콘텐츠" },
 ];
@@ -56,10 +55,11 @@ function PromoView({ proposalId }: { proposalId: string }) {
     requested && TABS.some((t) => t.key === requested) ? requested : "full",
   );
 
+
   return (
     <div
       data-page="promo"
-      className="mx-auto flex max-w-[1100px] flex-col gap-6 px-4 py-8 md:px-6"
+      className="mx-auto flex max-w-[1320px] flex-col gap-6 px-4 py-8 md:px-6"
     >
       <div className="flex flex-wrap items-center gap-3 print:hidden">
         <Link
@@ -107,8 +107,10 @@ function PromoView({ proposalId }: { proposalId: string }) {
         ))}
       </nav>
 
-      <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
-        <ResultMeta proposalId={proposalId} />
+      {tab === "full" && <TemplateUpload proposalId={proposalId} />}
+
+      <div className={tab === "promo" ? "flex flex-col gap-6" : "grid gap-6 lg:grid-cols-[220px_1fr]"}>
+        {tab !== "promo" && <ResultMeta proposalId={proposalId} />}
 
         <div className="min-w-0">
           {tab === "promo" ? (
@@ -150,7 +152,7 @@ function ResultHeader({ proposalId }: { proposalId: string }) {
       </span>
       <h1 className="text-2xl font-bold tracking-tight text-fg">{data.title}</h1>
       <p className="text-sm text-fg-muted">
-        확정한 상품 데이터로 행정·기획·홍보용 문서를 만들었습니다.
+        {confirmed ? "확정한 코스를 기획서와 홍보 콘텐츠로 완성하세요." : "편집 중인 코스의 미리보기입니다. 코스를 확정한 뒤 최종 출력하세요."}
       </p>
     </div>
   );
@@ -200,3 +202,5 @@ function Row({
     </div>
   );
 }
+
+

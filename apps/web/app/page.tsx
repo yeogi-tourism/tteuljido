@@ -102,7 +102,7 @@ const STEPS = [
   {
     Icon: ChartLineUpIcon,
     title: "행정 문서까지 이어집니다",
-    body: "기획서·1페이지 요약·개조식 보고서·채널별 홍보 문구를 한 번에 만듭니다. 인쇄해서 PDF로 저장할 수 있습니다.",
+    body: "기획서·일정표·채널별 홍보 콘텐츠를 한 번에 만듭니다. 인쇄해서 PDF로 저장할 수 있습니다.",
   },
 ];
 
@@ -220,7 +220,7 @@ function DemoSection() {
         <DemoCard
           tag="지자체"
           title="곡성군 · 방문 분산"
-          body="집중률이 높은 관광지의 부담을 인근으로 나누는 체류형 코스를 만들고, 개조식 행정보고서까지 뽑습니다."
+          body="집중률이 높은 관광지의 부담을 인근으로 나누는 체류형 코스를 만들고, 장소별 근거를 담은 기획서까지 만듭니다."
           href="/dashboard"
         />
         <DemoCard
@@ -286,3 +286,4 @@ function ClosingCta() {
     </section>
   );
 }
+
