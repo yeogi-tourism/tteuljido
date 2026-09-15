@@ -981,21 +981,23 @@ JSON만 출력한다.
 
 프로바이더별 실제 파라미터 매핑은 `shared/llm/{provider}_provider.py` 에 둔다. **프롬프트 명세는 프로필명까지만 안다.**
 
-### 5-2. 모델 선택 [확정 2026-08-18 — Google Gemini]
+### 5-2. 모델 선택 [확정 2026-08-18 — Google Gemini, 2026-09-14 Flash-Lite로 변경]
 
 | 프로필 | 모델 | 환경변수 | 비고 |
 |---|---|---|---|
-| `strict` | `gemini-3.7-flash` | `LLM_MODEL_STRICT` | |
-| `balanced` | `gemini-3.7-flash` | `LLM_MODEL_BALANCED` | |
-| `creative` | `gemini-3.7-flash` | `LLM_MODEL_CREATIVE` | |
+| `strict` | `gemini-3.5-flash-lite` | `LLM_MODEL_STRICT` | |
+| `balanced` | `gemini-3.5-flash-lite` | `LLM_MODEL_BALANCED` | |
+| `creative` | `gemini-3.5-flash-lite` | `LLM_MODEL_CREATIVE` | |
 
-**셋이 같은 값인 것은 실수가 아니다.** Gemini 무료 티어에서 실제로 쓸 수 있는 것이 Flash 계열
-하나뿐이라 지금은 프로필별로 갈릴 모델이 없다. 그래도 **환경변수는 3개로 분리해 둔다** — 나중에
-프로필별로 달라져도 코드를 안 고치기 위해서다. 프로필→모델 매핑은 `gemini_provider.py::_PROFILE_MODEL`.
+**셋이 같은 값인 것은 실수가 아니다.** 지금은 프로필별로 갈릴 모델이 없다. 그래도 **환경변수는
+3개로 분리해 둔다** — 나중에 프로필별로 달라져도 코드를 안 고치기 위해서다. 프로필→모델 매핑은
+`gemini_provider.py::_PROFILE_MODEL`.
 
-> **모델 ID는 2026-08-18 Google 공식 문서 실측값이다.** 학습 시점 지식(`gemini-2.0-flash` 등)과
-> 다르고, SDK 호출 표면도 `client.interactions.create()`로 바뀌어 있었다 — 추측대로 짰으면
-> 조용히 틀렸을 것이다. 경위는 `gemini_provider.py` 상단 주석.
+> **모델 ID는 2026-09-14 Google 공식 문서(`ai.google.dev/gemini-api/docs/models`) 실측값이다.**
+> 이전 값 `gemini-3.7-flash`(Flash, Flash-Lite 아님)의 무료 티어 한도가 AI Studio
+> 프로젝트 실측 기준 RPD 20건뿐이라 하루 한도 소진 후 당일 복구가 안 됐다 — Flash-Lite
+> 계열(`gemini-3.5-flash-lite`)로 낮춰 무료 티어 RPD를 확보했다. 전환 경위는
+> `docs/change-log.md` 2026-09-14 항목.
 >
 > **무료 티어(카드 등록 불필요)를 고른 이유**는 학생팀이라 결제 수단을 걸지 않기 위해서다.
 > 따라서 아래 8장의 달러 비용 추정은 **유료 프로바이더를 가정한 상한선**으로 읽는다.
@@ -1180,7 +1182,7 @@ JSON만 출력한다.
 | 파라미터 | 초기값 | 관련 |
 |---|---|---|
 | `LLM_PROVIDER` | `mock` (`mock`\|`gemini`) | 요구사항 4.3 — 개발 중 mock |
-| `LLM_MODEL_STRICT` / `_BALANCED` / `_CREATIVE` | `gemini-3.7-flash` (셋 다) | 5-2 |
+| `LLM_MODEL_STRICT` / `_BALANCED` / `_CREATIVE` | `gemini-3.5-flash-lite` (셋 다) | 5-2 |
 | `LLM_DAILY_CALL_BUDGET` | `300` | 8-4 |
 | `LLM_DAILY_COST_ALERT_USD` | `5` | 8-4 — **`config.py`에 아직 없다** (`deployment-spec.md` 5-1) |
 | `MAX_OUTPUT_TOKENS_{PRM_ID}` | 3장 각 항목 | |
@@ -1195,7 +1197,7 @@ JSON만 출력한다.
 
 | # | 항목 | 결정 시점 |
 |---|---|---|
-| 1 | ~~LLM 프로바이더~~ | **확정 2026-08-18 — Google Gemini** (`gemini-3.7-flash`). 개발 기본값은 여전히 `mock` |
+| 1 | ~~LLM 프로바이더~~ | **확정 2026-08-18 — Google Gemini** (`gemini-3.5-flash-lite`, 2026-09-14 Flash→Flash-Lite 전환). 개발 기본값은 여전히 `mock` |
 | 2 | PRM-08 도입 여부 (F-Q1 룰 vs LLM) | TTJ062 평가 후 (`functional-spec.md` 10장 #3과 동일 항목) |
 | 3 | 프롬프트 캐싱 실제 적용 범위 | **Gemini 캐싱 API 실측 후.** 프로바이더는 정해졌지만 캐시 최소 토큰 요건은 아직 확인하지 않았다 — 확인 전까지 8-3 #2는 "배치 순서만 지켜 둔 상태"다 |
 | 4 | Few-shot 도입 여부 | TTJ063 A/B 결과 |

@@ -221,11 +221,20 @@ def parse_request_conditions(
         )
         if result.stop_reason == "rate_limited":
             # 같은 요청을 즉시 반복하면 무료 티어 한도만 더 압박한다.
+            # Gemini가 429 응답에 실어준 실측 대기시간(`retry_after_sec`)이 있으면
+            # 안내 문구와 `details.retryAfterSec`에 그대로 반영한다.
+            retry_sec = round(result.retry_after_sec) if result.retry_after_sec else None
+            message = (
+                f"AI 요청이 잠시 많습니다. {retry_sec}초 후 다시 시도해 주세요."
+                if retry_sec
+                else "AI 요청이 잠시 많습니다. 잠시 후 다시 시도해 주세요."
+            )
             raise LlmGenerationFailed(
-                "AI 요청이 잠시 많습니다. 1분 후 다시 시도해 주세요.",
+                message,
                 field="text",
                 status_code=429,
                 code="LLM_RATE_LIMITED",
+                details={"retryAfterSec": retry_sec} if retry_sec else None,
             )
         if (
             result.stop_reason != "complete"
@@ -276,6 +285,9 @@ def _build_evidence_query(conditions: Conditions) -> str:
 
     if conditions.flags.indoorAlternative:
         parts.append("실내 대체 장소")
+
+    if conditions.extraNote and conditions.extraNote.strip():
+        parts.append(conditions.extraNote.strip())
 
     return " ".join(parts)
 

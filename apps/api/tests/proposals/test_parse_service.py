@@ -30,10 +30,15 @@ class StubClient:
 class RateLimitedClient(StubClient):
     """Gemini 무료 티어의 분당 호출 한도 초과를 재현한다."""
 
+    def __init__(self, parsed: dict, retry_after_sec: float | None = None) -> None:
+        super().__init__(parsed)
+        self.retry_after_sec = retry_after_sec
+
     def generate(self, **kwargs) -> LLMResult:
         result = super().generate(**kwargs)
         result.parsed = None
         result.stop_reason = "rate_limited"
+        result.retry_after_sec = self.retry_after_sec
         return result
 
 
@@ -200,6 +205,32 @@ def test_rate_limit_is_reported_without_wasteful_retries() -> None:
     assert captured.value.status_code == 429
     assert captured.value.code == "LLM_RATE_LIMITED"
     assert len(client.calls) == 1
+
+
+def test_rate_limit_message_includes_measured_retry_after_sec() -> None:
+    """Gemini가 응답에 실어준 대기시간이 있으면 문구와 details.retryAfterSec에 반영한다."""
+    db = Mock()
+    db.scalar.return_value = SimpleNamespace(content="조건 추출 규칙")
+    client = RateLimitedClient(_parsed(), retry_after_sec=27.4)
+
+    with pytest.raises(LlmGenerationFailed) as captured:
+        parse_request_conditions(db, "춘천 2박 3일", client=client)
+
+    assert captured.value.details == {"retryAfterSec": 27}
+    assert "27초 후" in captured.value.message
+
+
+def test_rate_limit_without_retry_after_sec_omits_details() -> None:
+    """프로바이더가 대기시간을 못 준 경우 details를 비워 두고 일반 문구를 쓴다."""
+    db = Mock()
+    db.scalar.return_value = SimpleNamespace(content="조건 추출 규칙")
+    client = RateLimitedClient(_parsed())
+
+    with pytest.raises(LlmGenerationFailed) as captured:
+        parse_request_conditions(db, "춘천 2박 3일", client=client)
+
+    assert captured.value.details == {}
+    assert "잠시 후" in captured.value.message
 
 
 def test_unknown_region_is_null_instead_of_invented_code() -> None:

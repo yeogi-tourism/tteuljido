@@ -17,7 +17,14 @@ export type ApiErrorCode =
   | "PASSWORD_CHANGE_REQUIRED";
 
 export interface ApiErrorBody {
-  error: { code: ApiErrorCode | string; message: string; field?: string };
+  // 백엔드 `_body()`(app/shared/exceptions.py)가 details 딕셔너리를 error 객체에
+  // 바로 병합한다 — 중첩 아님. LLM_RATE_LIMITED 만 retryAfterSec 를 싣는다
+  error: {
+    code: ApiErrorCode | string;
+    message: string;
+    field?: string;
+    retryAfterSec?: number;
+  };
 }
 
 /** 에러 코드 → 화면 문구 (screen-design.md 2장). 화면마다 다시 쓰지 말 것 */
@@ -47,6 +54,8 @@ export class ApiError extends Error {
   readonly code: string;
   readonly field?: string;
   readonly status: number;
+  /** LLM_RATE_LIMITED 에만 실린다. 없으면 즉시 재시도 가능한 일반 에러로 다룬다 */
+  readonly retryAfterSec?: number;
 
   constructor(status: number, body?: ApiErrorBody) {
     const code = body?.error?.code ?? codeFromStatus(status);
@@ -60,6 +69,7 @@ export class ApiError extends Error {
     this.code = code;
     this.field = body?.error?.field;
     this.status = status;
+    this.retryAfterSec = body?.error?.retryAfterSec as number | undefined;
   }
 }
 

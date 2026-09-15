@@ -36,15 +36,30 @@
 }
 ```
 
+`details`가 있는 에러는 `error` 객체에 그대로 병합된다(예: 아래 `LLM_RATE_LIMITED`의
+`retryAfterSec`) — 별도 중첩 객체가 아니라 `error.retryAfterSec`로 온다.
+
 | code | 상황 |
 |---|---|
 | `VALIDATION_FAILED` | 요청 스키마 검증 실패 |
 | `UPSTREAM_API_ERROR` | 공공API 호출 실패 (폴백 후에도 실패 시) |
 | `LLM_GENERATION_FAILED` | LLM 생성/재시도 초과 |
+| `LLM_RATE_LIMITED` | LLM 무료 티어 분당/일일 한도 초과 (429). `error.retryAfterSec`(숫자, 선택) — Gemini가 응답에 실어준 실측 대기시간(초). 없으면 필드 자체가 안 옴 |
 | `NOT_FOUND` | 리소스 없음 |
 | `UNAUTHENTICATED` | 로그인하지 않음 / 세션 만료 |
 | `FORBIDDEN` | 로그인했으나 권한 없음 (관리자 전용 기능) |
 | `PASSWORD_CHANGE_REQUIRED` | 임시 비밀번호 상태 — 변경 전까지 다른 기능 사용 불가 |
+
+```json
+{
+  "error": {
+    "code": "LLM_RATE_LIMITED",
+    "message": "AI 요청이 잠시 많습니다. 27초 후 다시 시도해 주세요.",
+    "field": "text",
+    "retryAfterSec": 27
+  }
+}
+```
 
 ### 인증 — 전 엔드포인트 공통 *(2026-08-14 신설)*
 
@@ -410,6 +425,9 @@
 확정된 조건 → 상품 후보 3안 생성. TTJ036~040.
 
 요청: `{ "conditions": { "...위 conditions 구조 그대로..." } }`
+
+> `conditions.extraNote`(선택, string, 최대 500자) — 구조화 필드로 못 담는 추가 요청사항.
+> 강제 반영 조건 아님, 상품 생성 시 참고 정도로만 쓰인다(`app/proposals/schema.py::Conditions`).
 
 > 응답 지연 안내: LLM 생성 포함, **동기 응답이지만 3~10초 소요**. 프론트는 로딩 상태 필수 표시.
 

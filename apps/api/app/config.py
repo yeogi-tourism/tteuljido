@@ -89,14 +89,13 @@ class Settings(BaseSettings):
     LLM_PROVIDER: Literal["mock", "gemini"] = "mock"
     LLM_API_KEY: str = ""
 
-    # 프로필 3종(`prompt-spec.md` 5-2, 875행) — 코드에 모델명을 하드코딩하지 않는다.
-    # Gemini 무료 티어는 사실상 Flash 계열 하나뿐이라 지금은 셋 다 같은 값이지만,
-    # 나중에 프로필별로 갈라져도 코드 수정이 필요 없게 환경변수를 분리해 둔다.
-    # 모델 ID는 2026-08-18 Google 공식 문서(quickstart/api reference) 실측값이다 —
-    # 학습 시점 지식(`gemini-2.0-flash` 등)과 달라 그대로 썼다간 조용히 틀렸을 것.
-    LLM_MODEL_STRICT: str = "gemini-3.7-flash"
-    LLM_MODEL_BALANCED: str = "gemini-3.7-flash"
-    LLM_MODEL_CREATIVE: str = "gemini-3.7-flash"
+    # 프로필 3종(`prompt-spec.md` 5-2) — 코드에 모델명을 하드코딩하지 않는다.
+    # Flash-Lite로 전환(2026-09-14) — `gemini-3.7-flash`는 무료 티어 RPD가 낮아
+    # 하루 한도 소진 후 복구가 안 됐다. 판단 근거·실측은 `docs/change-log.md`
+    # 2026-09-14 항목, 모델 ID 확정 근거는 `prompt-spec.md` 5-2절 참고.
+    LLM_MODEL_STRICT: str = "gemini-3.5-flash-lite"
+    LLM_MODEL_BALANCED: str = "gemini-3.5-flash-lite"
+    LLM_MODEL_CREATIVE: str = "gemini-3.5-flash-lite"
 
     LLM_DAILY_CALL_BUDGET: int = 300  # deployment-spec.md 374행
     # 무료 티어 요청 한도를 보호하기 위해 애플리케이션 계층 재시도를 사용하지 않는다.

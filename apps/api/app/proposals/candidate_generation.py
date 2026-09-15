@@ -416,11 +416,19 @@ def generate_candidate_set(
 
     if result.stop_reason == "rate_limited":
         # 무료 티어 한도에서 즉시 재호출하면 성공 가능성 없이 호출 횟수만 늘어난다.
+        # `parse_request_conditions`와 같은 형태로 `retryAfterSec`를 실어 보낸다.
+        retry_sec = round(result.retry_after_sec) if result.retry_after_sec else None
+        message = (
+            f"AI 요청이 잠시 많습니다. {retry_sec}초 후 다시 시도해 주세요."
+            if retry_sec
+            else "AI 요청이 잠시 많습니다. 잠시 후 다시 시도해 주세요."
+        )
         raise LlmGenerationFailed(
-            "AI 요청이 잠시 많습니다. 1분 후 다시 시도해 주세요.",
+            message,
             field="conditions",
             status_code=429,
             code="LLM_RATE_LIMITED",
+            details={"retryAfterSec": retry_sec} if retry_sec else None,
         )
 
     if result.stop_reason != "complete":

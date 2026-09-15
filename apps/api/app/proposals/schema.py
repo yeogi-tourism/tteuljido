@@ -164,6 +164,11 @@ class Conditions(StrictModel):
         default_factory=ConditionFlags,
         description="사용자가 수정할 수 있는 상세 조건",
     )
+    extraNote: str | None = Field(
+        default=None,
+        max_length=500,
+        description="구조화 필드로 못 담는 추가 요청사항. 강제 반영 아님 — 상품 생성 시 참고 정도로만 쓰인다.",
+    )
 
     @model_validator(mode="after")
     def validate_period(self) -> "Conditions":
