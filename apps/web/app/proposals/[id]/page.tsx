@@ -14,6 +14,16 @@ import { QualityCard } from "@/components/proposals/QualityCard";
 import type { Evidence } from "@/types/evidence";
 import type { CourseItem, ProposalDetail } from "@/types/proposalDetail";
 
+function normalizeLodging(course: CourseItem[], nights: number): CourseItem[] {
+  const usedDays = new Set<number>();
+  return course.flatMap((item) => {
+    if (item.category !== "숙박") return [item];
+    if (item.day < 1 || item.day > nights || usedDays.has(item.day)) return [];
+    usedDays.add(item.day);
+    return [{ ...item, slot: "저녁" as const }];
+  });
+}
+
 /** S5(탭1) 후보 비교 · S6(탭2) 코스 편집 — 선택 완료 시에만 탭2 활성 */
 export default function ProposalDetailPage({
   params,
@@ -48,7 +58,9 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
   const [selectedId, setSelectedId] = useState<string | null>(
     proposal.selectedCandidateId,
   );
-  const [course, setCourse] = useState<CourseItem[]>(proposal.course);
+  const [course, setCourse] = useState<CourseItem[]>(
+    normalizeLodging(proposal.course, proposal.conditions.nights),
+  );
   const [conditions, setConditions] = useState(proposal.conditions);
   const [validation, setValidation] = useState(proposal.validation);
   const [evidence, setEvidence] = useState<{
