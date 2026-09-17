@@ -60,7 +60,8 @@
 
 | 영역 | 상태 |
 |---|---|
-| 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
+| 프론트 (`apps/web`) | **이 줄은 낡은 정보였다 — 2026-09-17 확인 시 이미 실 API 연동 완료 상태.** `grep -rln "mocks/" apps/web/app apps/web/components`가 빈 결과(실측). `frontend-progress.md`에 이미 "팀원1 도메인은 실 API에 붙었다"(09-07) 기록돼 있었는데 이 표만 안 고쳐져 있었다 — 상세는 `frontend-progress.md` |
+| 배포 | **착수 — 2026-09-17.** AWS 계정·IAM 사용자(`tteuljido`, `AmazonEC2FullAccess` 직접 정책 연결) 생성 완료. EC2 인스턴스 생성 완료: `i-0bd500a34e5d9cdce`(리전 서울 `ap-northeast-2`, `t3.micro`, Ubuntu Server **26.04** LTS — `deployment-spec.md` 4-1이 22.04로 적어놨지만 그건 2026-08 작성 시점 구버전 표기, 콘솔 기본값이 이미 26.04라 그대로 씀·프리티어 대상 동일), gp3 20GiB, 키페어 `tteuljido`(`~/Downloads/tteuljido.pem`, 로컬에 `chmod 400` 적용 완료), 보안그룹은 SSH만 생성 당시 접속 IP로 제한·HTTP/HTTPS는 전체 허용. **퍼블릭 IP `54.180.99.89`는 아직 자동 할당값이라 재부팅하면 바뀐다 — Elastic IP 할당·연결이 다음 필수 단계**(안 하면 DuckDNS A레코드가 매번 깨진다). 로컬에 demo 배포용 실물 파일 3개 신규 작성: `docker-compose.demo.yml`(caddy+web+api+db 4서비스, `deployment-spec.md` 4-3 규격), `Caddyfile`(도메인은 임시로 `tteuljido.duckdns.org` 넣어둠 — 실제 DuckDNS 서브도메인 확정되면 이 한 줄만 바꾸면 됨), `scripts/deploy-web.sh`(로컬 빌드→EC2 전송, 4-4 규격). **다음 세션이 이어갈 것**: ① Elastic IP 할당·연결 ② DuckDNS 서브도메인 생성·A레코드 연결 ③ SSH 접속(`ssh -i ~/Downloads/tteuljido.pem ubuntu@<IP>`) → 스왑 4GB·docker 설치(6-1 ⑦~⑧) ④ repo clone + `apps/api/.env`·루트 `.env`(POSTGRES_USER/PASSWORD) 작성 ⑤ `scripts/deploy-web.sh`로 프론트 빌드 전송 ⑥ `docker compose -f docker-compose.demo.yml up -d` ⑦ 마이그레이션+시드 ⑧ 로컬 `pg_dump` → EC2 restore(6-1a, 이미 청킹·임베딩 끝낸 지역 재소모 방지) ⑨ 로컬에 없는 지역만 증분 수집. **막힌 것**: `apps/api/.env.example`·`.env`는 세션 권한이 막아 직접 확인·작성 못 함 — 사용자가 5-1절 표 기준으로 직접 채워야 한다 |
 | 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5는 팀원1 몫 전부 완료(TTJ017~025 전부, TTJ024는 팀원1 몫만), 🎉 P6 전체 완료(TTJ026~**TTJ033** 전부, 2026-09-03) — **🎉 P7(TTJ055·TTJ056·TTJ061) 전체 완료(2026-09-04)**: TTJ055(관광사진 후보 매칭, 브랜치 `feat/p7-ttj055-photo-matching`)·TTJ056(공식 다국어 정보 매칭, 브랜치 `feat/p7-ttj056-lang-matching`, TTJ055 위 스택)·TTJ061(RAG 검색 품질 평가, 브랜치 `feat/p7-ttj061-rag-eval`) — `app/rag/evaluation.py`+`scripts/rag_eval.py`+`apps/api/evals/rag_eval_baseline.json`, 새 테이블 없음·런타임 경로 아님. **PR #31(TTJ055)·#33(TTJ056) 머지 완료. PR #34(TTJ061)는 rebase로 conflict 해소, 머지는 사용자 몫.** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·**`rag/evidence`**(F-R6 근거 패키지 조립 — TTJ031로 실구현 완료, mock 아님)·**`rag/verification`**(F-R7 생성 장소 존재 검증 — TTJ032, 생성 **후** 호출이라 `evidence.py`와 파일을 나눴다)·**`rag/attribution`**(TTJ033 장소별 출처 표시 — 검증 **후** 호출, DB를 모르는 순수 함수. 화면 M1 근거 상세 모달의 여섯 줄과 1:1)·`rag/chunking`·`rag/embedding`·**`rag/search`**(F-R3 필터+F-R4 하이브리드검색+F-R5 리랭킹 진입점)·**`rag/rerank`**(F-R5 4항목 가중합, 순수함수)·`regions`·`metrics`·`places`·`jobs`·`trends`·**`opportunities`** 동작. `shared/llm/`도 완료(생성+임베딩 둘 다, 아래 LLM 행) — TTJ020이 생성 첫 실사용(`generate()` 호출 실측 확인), TTJ021은 LLM 미사용(순수 규칙 기반), TTJ022는 `reason`에 LLM 텍스트를 아예 인용하지 않음(카드 생성 자체는 LLM 실패와 무관하게 동작, 실측 확인), TTJ027이 임베딩 첫 실사용. 도메인 라우터는 `auth`·`org`·`regions`·`trends`·**`opportunities`**(`GET /api/opportunities`+`POST /{id}/read`(TTJ025)+`POST /{id}/to-proposal`(TTJ024), 엔드포인트 3개 전부 등록 완료) 등록됨 — `proposals`·`documents`는 아직 빈 파일(TTJ024도 `POST /api/proposals`가 `sourceCardId`를 받는 쪽은 팀원2 몫으로 남아 있음). `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`(TTJ022)·`NOTIFICATION`(TTJ025)·**`PLACE_CHUNK`**(TTJ026, 이번 브랜치 rebase로 develop에 합류·TTJ027이 `embedding` 컬럼 확정)·**`RERANK_LOG`**(TTJ030) 테이블 — DB 테이블 총 21개(아래 DB 행). **`PLACE.data_completeness`가 그동안 전량 NULL이었던 것을 TTJ030이 발견·적재**(`places/{completeness,compute_completeness}.py` 신설). **TTJ031로 팀원1↔팀원2 RAG 경계가 실데이터로 이어졌다** — `app/proposals/service.py::get_evidence_package`가 mock 대신 실구현을 부르며 **호출부 수정 0줄**(실측 확인). **TTJ055로 `PLACE_MEDIA.relevance_verified`가 처음 채워졌다**(`places/{media_relevance,media_matching,verify_media}.py` 신설 — 판정 기준을 이번에 정의, 새 컬럼·마이그레이션 없음). **TTJ056이 그 판정을 다국어(A10)에 재사용했다**(`places/lang_content.py` 신설 — 새 판정 로직 없음, 배치 집계보다 쿼리 시점 재매칭이 실측 3건 더 찾음). TTJ031·TTJ032·TTJ033·TTJ055·TTJ056·TTJ061 여섯 다 새 테이블 없음 — **`LLM_RUN_LOG`는 TTJ064 소유라 만들지 않았고**, 결과를 그 테이블 jsonb에 바로 넣을 모양(`log_payload()`)으로 돌려주는 데서 그쳤다(`RERANK_LOG`까지 셋이 같은 방식이라 TTJ064가 한 번에 이어 붙이면 된다). 🚨 **TTJ032가 TTJ013 회귀를 발견했다 — 재수집(`collect_places`)이 병합을 되돌려 흡수됐던 `PLACE` 행 2개가 되살아나 있다**(`data-model.md` PLACE절, `places/` 소유라 미수정). **TTJ033이 그 회귀를 «같은 이름·다른 `contentId`»로 실제 재현**했고, 임의로 합치지 않고 `duplicateNames`로 드러내는 쪽을 택했다(합치면 동일성 판정 규칙이 `verification.py`와 두 벌이 된다) |
 | 하네스 | **2026-09-04 재구성.** `CLAUDE.md` 763줄(130KB)→**108줄** — 변경 이력 41+행을 **`docs/change-log.md`**로 이관(세션 시작 시 필수 읽기 아님, `/catchup`이 최근 날짜 2개만 뽑아 읽음). Agent 위임 원칙 신설(기본 Main 직접 처리, subagent는 예외 기준 충족 시만, 모델 기본 sonnet·opus는 Main이 판단 못 좁힌 경우만). **PR #30(누락된 후속 커밋 3개) 아직 미머지** — `/catchup` 관련 다음 세션은 이것부터 머지 확인 |
 | DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **16개** 적용됨(이 브랜치, P5 머지분 13개+P6분 3개 합산). 테이블 21개(TTJ027은 새 테이블 없이 `place_chunk`에 컬럼만 추가) — `organization`·`app_user`·`app_session`·`login_attempt`·`region`·`region_alias`·`region_legacy_code`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·`place_match_log`·`job_run`·`opportunity_card`·`opportunity_place`·`notification`·`place_chunk`·**`rerank_log`**. [2026-08-28 TTJ022가 12번째(`opportunity_card`/`opportunity_place`). 2026-08-29 TTJ025가 13번째(`notification`). **2026-09-01 TTJ026이 14번째**(`place_chunk`, `CREATE EXTENSION vector` 이번에 처음 활성화). **2026-09-01 TTJ027이 15번째**(`place_chunk.embedding`을 `vector(768)`로 확정 + `embedded_content_hash`·`deleted_at` 컬럼 + HNSW 부분 인덱스) — 이 브랜치(`feat/p6-ttj026-chunking`)를 P5 머지 후 `develop`(PR #23) 위로 rebase하면서 마이그레이션 체인을 job_run→opportunity_card→notification→place_chunk→embedding_dim 순으로 다시 이어붙였다. **2026-09-02 TTJ030이 16번째**(`rerank_log`) — autogenerate가 함께 제안한 `ix_place_merged_from_ids` DROP은 삭제했다(모델에 선언 안 된 손수 만든 GIN 인덱스일 뿐 실제로 쓰인다)] |
@@ -84,7 +85,41 @@ Gemini 모델 `gemini-3.7-flash`→`gemini-3.5-flash-lite` 전환 + 429 `retryAf
 안 됨)" 두 가지 새로 발견한 함정은 `change-log.md` 2026-09-15 항목 참고. 상세 근거는
 `change-log.md` 2026-09-14·15 항목 전부.
 
-**다음 세션이 바로 이어갈 것**: 🎉 **P5~P7 전부 완료·머지됨**(PR #31·#33·#34).
+**2026-09-16~17 세션 — 데이터 수집 지역 3곳→19곳 확장, 청킹 진행 중(A1 쿼터로 며칠에
+나눠 진행).** 팀원1이 같은 작업 디렉토리에서 세션 두 개를 동시에 돌려 지역 확장을
+각자 진행하다 서로의 uncommitted diff를 발견 — 한쪽은 부산 대표로 해운대구(26350),
+다른 쪽은 수영구(26500)를 골랐고, 두 세션 다 이미 A1 쿼터를 써서 두 지역 다 DB에
+place 데이터가 있어 **둘 다 유지, 19개 지역 전부로 병합 확정**. 수원·청주·천안·전주는
+"시" 상위코드가 A1 0건이라 하위 구 코드로 교정(수원→팔달구 41115, 청주→상당구 43111,
+천안→동남구 44131, 전주→완산구 52111), 세종(36110)은 A1 0건이라 제외.
+
+**확정 19개**: 51110 춘천·12720 곡성·11680 강남구·26350 해운대구·26500 수영구·
+11110 종로구·27110 대구중구·28125 제물포구·12210 광주동구·30200 유성구·31170 울산동구·
+41115 수원팔달구·43111 청주상당구·44131 천안동남구·52111 전주완산구·12130 여수시·
+47130 경주시·48310 거제시·50130 서귀포시. `config.py`·`.env` 둘 다 이 값으로 반영·
+컨테이너 재생성 완료(실측 확인, `docker compose exec api env`로 대조).
+
+**진행 상태 — `collect_places`·`collect_themes`·`compute_completeness`는 19곳
+전부 완료**(`place` 총 5,296건). `collect_chunks`(청킹)는 소개문 청크마다 A1
+`detailCommon2` 1콜을 쓰는 구조라 **하루 800건 정지선에 매일 걸린다** — 09-16·17
+이틀 다 800건 근처에서 `QuotaExceededError`로 중단(재실행은 idempotent, 이미 만든
+청크는 건너뜀). 09-17 기준 지역별 청크 수(실측): 종로구 204·강남구 487(완료)·
+여수시 169·광주동구 32·곡성군 117(완료)·해운대구 70·수영구 29·대구중구 31·
+제물포구 51·유성구 106·울산동구 22·수원팔달구 58·청주상당구 36·천안동남구 57·
+경주시 203·거제시 148·서귀포시 267·춘천시 477(완료)·전주완산구 120 — 5,296건
+대비 아직 다수 미완, **하루 800건 페이스로 최소 3~4일 더 필요**.
+
+**다음 세션이 바로 이어갈 것**: A1 쿼터 복구 후 `docker compose exec api python -m
+app.rag.collect_chunks --regions 26350,26500,11110,27110,28125,12210,30200,31170,
+41115,43111,44131,52111,12130,47130,48310,50130` 그대로 재실행(끝난 지역은 자동
+스킵) → 19곳 전부 완료되면 `rag.collect_embeddings`로 넘어갈 것(임베딩은 분당
+쿼터라 청킹과 별개 제약, 강남구 확장 때처럼 재시도 루프 필요할 수 있음). **`.env`
+반영은 사용자가 "완료함"이라고 답해도 `docker compose exec api env | grep
+COLLECT_TARGET_REGIONS`로 컨테이너 안 실제 값을 재확인하기 전엔 믿지 말 것** —
+이번에 두 번이나 반영 안 된 채로 "완료함" 응답을 받은 적이 있었다. 상세 근거는
+`change-log.md` 2026-09-16·17 항목 전부.
+
+🎉 **P5~P7 전부 완료·머지됨**(PR #31·#33·#34).
 **P9 "근거 완전성 % 서버 이관" 완료·머지됨**(PR #38) — `app/rag/coverage.py` 신규,
 상세는 P9 절 체크박스·`functional-spec.md` F-R10. **남은 건 팀원2가 그 함수를
 `proposals/`·`documents/`에 연결하는 것과 프론트 `evidenceCoverage.ts` 제거**(이슈
