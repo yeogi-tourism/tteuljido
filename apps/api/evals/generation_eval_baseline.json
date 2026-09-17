@@ -1,0 +1,5 @@
+{
+  "status": "not_measured",
+  "reason": "실제 Gemini 반복 측정 전 runner 기준선 자리표시자",
+  "runner": "python scripts/generation_eval.py"
+}

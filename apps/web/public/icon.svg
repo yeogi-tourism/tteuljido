@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="뜰지도">
+  <rect width="512" height="512" rx="92" fill="#f9f8f5"/>
+  <path d="M92 139 211 91v280l-119 48z" fill="#75bd86"/>
+  <path d="m211 91 90 55v280l-90-55z" fill="#4d9bd0"/>
+  <path d="m301 146 119-48v280l-119 48z" fill="#69c0dc"/>
+  <circle cx="294" cy="141" r="45" fill="#ff986e"/>
+  <path d="m343 73 13-29M388 103l29-12M246 82l-16-24" stroke="#ff986e" stroke-width="18" stroke-linecap="round"/>
+  <path d="M112 321c30-35 52-39 76-19 24 20 42 19 65-6 27-30 50-31 74-7 21 21 42 22 70-3" fill="none" stroke="#f7f8f5" stroke-width="20" stroke-linecap="round"/>
+  <path d="M354 222c0-23 18-41 41-41s41 18 41 41c0 31-41 77-41 77s-41-46-41-77Z" fill="#fff"/>
+  <circle cx="395" cy="222" r="13" fill="#2273ab"/>
+</svg>
