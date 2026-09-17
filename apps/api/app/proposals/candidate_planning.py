@@ -58,13 +58,20 @@ def _assign_slots(
     lodging = [place for place in places if place.category == "숙박"]
     others = [place for place in places if place.category != "숙박"]
 
-    if conditions.flags.lodging:
+    # 숙박 여부는 체크박스만 믿지 않고 박수로도 강제한다. 프론트 자동 체크가
+    # 누락되거나 오래된 요청이 들어와도 1박당 숙소 1곳 규칙을 깨지 않는다.
+    if conditions.flags.lodging or conditions.nights > 0:
         evening_slots = [slot for slot in slots if slot[1] == "저녁"]
         if not evening_slots or len(lodging) < min(conditions.nights, len(evening_slots)):
             raise ValidationFailed("숙박 일정에 필요한 숙박 장소가 부족합니다.", field="conditions")
         # 숙박은 1박당 1곳만 배치한다. 남는 숙박 근거를 일반 장소처럼
         # pending에 다시 넣으면 하루에 숙박이 2곳 이상 들어가는 문제가 생긴다.
-        for slot, place in zip(evening_slots[: conditions.nights], lodging):
+        unique_lodging = list(dict.fromkeys(place.contentId for place in lodging))
+        lodging_by_id = {place.contentId: place for place in lodging}
+        for slot, content_id in zip(
+            evening_slots[: conditions.nights], unique_lodging
+        ):
+            place = lodging_by_id[content_id]
             assignments[slot].append(place)
         lodging = []
 
