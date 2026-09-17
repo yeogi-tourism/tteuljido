@@ -16,7 +16,8 @@ import {
   type CompanionOption,
 } from "@/lib/proposalOptions";
 
-const ALLOWED_THEMES = ["웰니스", "반려동물", "무장애", "걷기", "캠핑"];
+// 반려동물·장애인·이동약자는 선호 테마가 아니라 필수 조건 체크박스다.
+const ALLOWED_THEMES = PROPOSAL_THEME_OPTIONS.map(({ value }) => value);
 // 상품 생성 최소 근거 기준(candidate_generation.py, 7곳)과 맞춘 휴리스틱 — 무장애·
 // 반려동물은 하드 필터라 이 수가 곧 상한이지만, 웰니스·걷기·캠핑은 재랭킹 가중치일
 // 뿐이라 이 값이 성공을 보장하진 않는다("최소한 이만큼은 있다"는 하한선).
