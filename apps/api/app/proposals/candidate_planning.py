@@ -62,9 +62,11 @@ def _assign_slots(
         evening_slots = [slot for slot in slots if slot[1] == "저녁"]
         if not evening_slots or len(lodging) < min(conditions.nights, len(evening_slots)):
             raise ValidationFailed("숙박 일정에 필요한 숙박 장소가 부족합니다.", field="conditions")
+        # 숙박은 1박당 1곳만 배치한다. 남는 숙박 근거를 일반 장소처럼
+        # pending에 다시 넣으면 하루에 숙박이 2곳 이상 들어가는 문제가 생긴다.
         for slot, place in zip(evening_slots[: conditions.nights], lodging):
             assignments[slot].append(place)
-        lodging = lodging[conditions.nights :]
+        lodging = []
 
     # 음식점은 오전에 놓을 수 없고 하루 최대 2곳이라는 제약이 있으므로 먼저
     # 배치한다. 일반 장소를 먼저 균등 배치하면 오후 슬롯이 선점되어, 실제로는
@@ -197,7 +199,11 @@ def plan_candidate(
     conditions: Conditions,
 ) -> Candidate:
     by_id = {place.contentId: place for place in package.places}
-    selected = [by_id[generated.contentId] for generated in draft.places]
+    # LLM이 같은 장소를 후보 안에 중복 반환해도 일정에는 한 번만 넣는다.
+    selected = list(
+        dict.fromkeys(by_id[generated.contentId].contentId for generated in draft.places)
+    )
+    selected = [by_id[content_id] for content_id in selected]
     reasons = {generated.contentId: generated.reason for generated in draft.places}
     selected, reasons = _make_schedulable(selected, package, conditions, reasons)
     assignments = _assign_slots(selected, conditions)
