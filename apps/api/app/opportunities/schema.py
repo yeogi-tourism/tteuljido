@@ -7,6 +7,8 @@
 
 from pydantic import BaseModel
 
+from app.proposals.schema import Conditions
+
 
 class NotificationOut(BaseModel):
     """그 카드에서 가장 최근에 발생한 알림 1건 (TTJ025). 알림이 없으면 카드의 이 필드가 `null`.
@@ -75,41 +77,6 @@ class OpportunityListResponse(BaseModel):
 # ================================================================== TTJ024 (to-proposal)
 
 
-class PeriodOut(BaseModel):
-    nights: int
-    days: int
-
-
-class ConditionsOut(BaseModel):
-    """`api-contract.md` 2장 `conditions` 스키마와 동일 shape (TTJ034 `parse` 응답과 필드가 같다).
-
-    카드에는 대응 정보가 없는 필드(`period`·`target`)는 `null` + `unresolvedFields`에
-    나열한다 — TTJ035 "불명확 필드는 null + unresolvedFields, 추론으로 채우지 않는다"
-    원칙을 그대로 따랐다(`functional-spec.md` 853줄). `theme`은 F-O2(테마) 카드만 값이
-    있고(`[card.theme]`), F-O3(분산) 카드는 `[]` — 이 경우는 "몰라서 비움"이 아니라
-    "이 카드엔 테마 개념 자체가 없음"(`data-model.md` OPPORTUNITY_CARD.theme 주석)이라
-    `unresolvedFields`엔 넣지 않는다("확인 못 했어요" 경고를 보여줄 대상이 없어서).
-
-    `mustInclude`/`mustExclude`는 항상 `[]` — 카드의 `evidencePlaces`를 여기로 옮기지
-    않는다. 근거: (1) 최대 15곳(`THEME_EVIDENCE_LIMIT`)에 달하는 근거 장소 전부를
-    "필수 포함"으로 강제하면 실제 코스 길이(5~8곳, `screen-design.md` S5)를 훨씬 넘어서고,
-    (2) 근거 장소의 최대 75%가 `place_id` 미매칭(TTJ009·013)이라 TTJ028의 완료 기준
-    ("필수 조건을 어긴 장소가 결과에 없음 — SQL 조인 제약으로 보장")을 만족시킬 방법이
-    없다 — 매칭 안 된 이름을 강제 조건으로 넣으면 지킬 수도, 어긴 걸 검출할 수도 없는
-    조건이 생긴다. 대신 근거는 `sourceCardId`(FK, `data-model.md` PROPOSAL.source_card_id)
-    로 유지한다 — "완료 기준: 선제형 근거가 최종 상품에도 유지된다"는 이 링크로
-    충족시키는 설계다(상세는 `functional-spec.md` F-O4 "TTJ024 구현" 절).
-    """
-
-    regionCode: str
-    period: PeriodOut | None
-    theme: list[str]
-    target: str | None
-    mustInclude: list[str]
-    mustExclude: list[str]
-    unresolvedFields: list[str]
-
-
 class SourceCardOut(BaseModel):
     """`to-proposal` 응답에만 있는 부가 정보 — `screen-design.md` S4 "기회 카드 경유 진입"
     배너("춘천시 웰니스 기회 카드에서 시작 — 근거 3건 유지됨")를 프론트가 별도 조회 없이
@@ -129,12 +96,21 @@ class SourceCardOut(BaseModel):
 class ToProposalResponse(BaseModel):
     """`POST /api/opportunities/{id}/to-proposal` 응답. TTJ024.
 
-    **`sourceCardId`는 이번 세션(팀원1 몫)이 만드는 선까지만이다** — `POST
-    /api/proposals`(팀원2 소유, `app/proposals/router.py` 여전히 빈 파일)가 이 값을 요청
-    바디 어느 필드로 받을지(`conditions` 안에 얹을지, 별도 최상위 필드로 받을지)는 정하지
-    않았다. **팀원2 확인 필요** — `docs/checklist-team1.md` TTJ024 절 참고.
+    `conditions`는 `app.proposals.schema.Conditions`(=`POST /api/proposals`가 그대로
+    받는 요청 스키마)를 재사용한다 — 프론트는 폼 프리필 없이 이 값을 곧장
+    `ProposalCreateRequest.conditions`에 실어 생성 호출을 할 수 있어야 한다(이슈 요구:
+    "조건 폼 생략하고 바로 3안 생성"). `Conditions`는 `ldongCode`/`regionLabel`/`nights`/
+    `days`가 전부 필수(옵셔널 아님)라, 카드에 없는 정보(체류 일수 등)는 널을 반환하는 대신
+    `service.build_proposal_conditions()`가 sensible default(1박 2일)로 채운다 —
+    그래야 프론트가 폼 검증 없이 바로 생성 요청을 보내도 실패하지 않는다.
+
+    `defaultedFields`는 그렇게 카드 근거가 아니라 기본값으로 채운 필드 이름 목록이다
+    (`conditions` 자체는 `Conditions`와 완전히 같은 shape을 유지해야 해서 여기 넣을 수
+    없다 — TTJ035의 `unresolvedFields`와 같은 투명성 목적, 다른 자리로 옮겼을 뿐이다).
+    프론트가 생성 전에 "1박 2일로 기본 설정했어요" 같은 안내를 보여줄 때 참고한다.
     """
 
     sourceCardId: str
-    conditions: ConditionsOut
+    conditions: Conditions
+    defaultedFields: list[str]
     sourceCard: SourceCardOut

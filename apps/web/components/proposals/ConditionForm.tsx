@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckIcon, PlusIcon, XIcon } from "@phosphor-icons/react/dist/ssr";
+import { PlusIcon, XIcon } from "@phosphor-icons/react/dist/ssr";
 import { Button } from "@/components/ui/Button";
 import { PlacePickerModal } from "@/components/proposals/PlacePickerModal";
 import { getThemeAvailability } from "@/lib/api/places";
@@ -18,15 +18,6 @@ const EXTRA_NOTE_EXAMPLE = "예: 수영장 있는 숙소면 좋겠어요";
 // 원 구현, LLM 아닌 정규식 — 자연어 파싱 기능을 없애면서도 이 부분만 이식했다).
 const ACCESSIBILITY_INTENT =
   /장애인|이동약자|휠체어|거동\s*불편|무장애|배리어프리/;
-const AGE_OPTIONS = ["20대", "30대", "40대", "50대+"];
-const COMPANION_OPTIONS = [
-  "혼자",
-  "친구",
-  "부부·커플",
-  "가족(아동동반)",
-  "반려동반",
-  "단체",
-];
 // opportunities.ts DEFAULT_CONDITIONS.flags 와 같은 키 집합 — 파싱 결과 유무와
 // 무관하게 체크박스를 항상 같은 순서로 보여주기 위해 고정한다.
 const FLAG_KEYS = [
@@ -62,36 +53,14 @@ const EMPTY_CONDITIONS: ParsedConditions = {
 /** 페이지 상단 지역 드롭다운이 확정한 값. null 이면 아직 미확정 */
 export type SelectedRegion = { ldongCode: string; regionLabel: string };
 
-/** 나이대·동반유형 칩을 백엔드 `audience: string` 하나로 합친다 */
-function composeAudience(ages: string[], companion: string | null): string {
-  return [...ages, companion].filter((v): v is string => Boolean(v)).join(" ");
-}
-
-/**
- * composeAudience 의 역변환 — 기회 카드 제안값(audience 문자열)에서 칩 상태만
- * 복원한다. 칩으로 안 걸리는 나머지 텍스트는 버린다(대상 전용 자유 텍스트를
- * 없애고 폼 맨 아래 "추가 메모" 하나로 합쳤다, 2026-09-15 — 같은 성격의 빈칸이
- * 둘이면 뭘 어디에 적어야 할지 헷갈린다는 지적).
- */
-function parseAudience(raw: string | null): {
-  ages: string[];
-  companion: string | null;
-} {
-  if (!raw) return { ages: [], companion: null };
-  const tokens = raw.trim().split(/\s+/).filter(Boolean);
-  const ages = tokens.filter((t) => AGE_OPTIONS.includes(t));
-  const companion = tokens.find((t) => COMPANION_OPTIONS.includes(t)) ?? null;
-  return { ages, companion };
-}
-
 /**
  * 확정 전 파싱 결과를 상품 생성 API가 받는 완전한 조건으로 변환한다.
  * 지역과 기간이 없거나 서로 모순되면 기본값을 꾸며내지 않고 제출을 거부한다.
+ * `audience`는 더 이상 폼에서 다루지 않아 보내지 않는다(Conditions.audience optional).
  */
 function toConfirmedConditions(
   draft: ParsedConditions,
   region: SelectedRegion | null,
-  audience: string,
   extraNote: string,
 ): Conditions | null {
   if (
@@ -106,12 +75,14 @@ function toConfirmedConditions(
   const note = extraNote.trim();
 
   return {
-    ...draft,
     ldongCode: region.ldongCode,
     regionLabel: region.regionLabel,
     nights: draft.nights,
     days: draft.days,
-    audience,
+    themes: draft.themes,
+    mustPlaces: draft.mustPlaces,
+    excludePlaces: draft.excludePlaces,
+    flags: draft.flags,
     extraNote: note ? note : undefined,
   };
 }
@@ -120,22 +91,19 @@ function toConfirmedConditions(
  * 조건 확인·수정 폼 (TTJ035, 036). 항상 렌더되고 전부 선택형이다 — 빈 조건에서
  * 시작해 손으로 채운다. 기회 카드 경유 진입이면 `autofill`로 비어 있는 필드만
  * 채운다(사용자가 이미 채운 값은 덮어쓰지 않는다). 자연어 문장을 통째로 분석해
- * 자동 채우던 "조건 분석" 기능은 없앴다 — 대상·장소까지 포함한 조건을 정확한
- * 문장으로 적는 게 항목별로 고르는 것보다 느리다는 게 실사용 판단이었다
- * (2026-09-15). unresolved 필드는 노란 테두리 + "확인 못 했어요" — 임의
- * 확정값 채우기 금지. 지역은 페이지 상단 드롭다운(항상 노출)에서 확정하고, 이
- * 폼은 그 값을 받아 쓴다.
+ * 자동 채우던 "조건 분석" 기능은 없앴다 — 장소까지 포함한 조건을 정확한 문장으로
+ * 적는 게 항목별로 고르는 것보다 느리다는 게 실사용 판단이었다. 임의 확정값
+ * 채우기는 금지 — 지역은 페이지 상단 드롭다운(항상 노출)에서 확정하고, 이 폼은
+ * 그 값을 받아 쓴다.
  */
 export function ConditionForm({
   autofill,
-  unresolved,
   region,
   submitDisabled,
   onSubmit,
 }: {
   /** 기회 카드 경유 제안값. null 이면 아직 아무 제안도 없다는 뜻 */
   autofill: ParsedConditions | null;
-  unresolved: string[];
   region: SelectedRegion | null;
   /** 상품 3안 생성이 429로 막힌 동안 재제출을 막는다(페이지가 대기시간을 안다) */
   submitDisabled?: boolean;
@@ -150,8 +118,6 @@ export function ConditionForm({
   const [placePicker, setPlacePicker] = useState<"must" | "exclude" | null>(
     null,
   );
-  const [ages, setAges] = useState<string[]>([]);
-  const [companion, setCompanion] = useState<string | null>(null);
   // 구조화 항목으로 못 담는 내용만 적는 참고 메모. 상품 생성 시 Conditions.
   // extraNote 로 그대로 실려서 프롬프트에 참고 정도로만 반영된다(강제 매칭 아님).
   const [extraNote, setExtraNote] = useState("");
@@ -215,16 +181,8 @@ export function ConditionForm({
         ? prev.flags
         : { ...prev.flags, ...autofill.flags },
     }));
-    // 대상 칩도 같은 규칙 — 나이대·동반유형 둘 다 비어 있을 때만 채운다.
-    if (!ages.length && !companion && autofill.audience) {
-      const parsedAudience = parseAudience(autofill.audience);
-      setAges(parsedAudience.ages);
-      setCompanion(parsedAudience.companion);
-    }
   }
 
-  const audience = composeAudience(ages, companion);
-  const audienceMissing = unresolved.includes("audience") && !audience;
   const periodMissing = c.nights === null || c.days === null;
   const periodInvalid =
     !periodMissing && c.days !== null && c.nights !== null
@@ -274,7 +232,7 @@ export function ConditionForm({
       onSubmit={(e) => {
         e.preventDefault();
         setSubmitAttempted(true);
-        const confirmed = toConfirmedConditions(c, region, audience, extraNote);
+        const confirmed = toConfirmedConditions(c, region, extraNote);
         if (!confirmed) {
           setSubmitError("지역과 기간을 확인한 뒤 상품을 생성해 주세요.");
           return;
@@ -361,42 +319,6 @@ export function ConditionForm({
               이 지역에 근거 장소가 충분한 테마만 보여드려요.
             </span>
           )}
-        </div>
-      </Field>
-
-      <Field
-        label="대상"
-        error={audienceMissing ? "확인 못 했어요 — 선택해 주세요" : undefined}
-      >
-        <div className="flex flex-col gap-2">
-          <span className="flex flex-wrap gap-1.5">
-            {AGE_OPTIONS.map((age) => (
-              <ToggleChip
-                key={age}
-                active={ages.includes(age)}
-                onClick={() =>
-                  setAges(
-                    ages.includes(age)
-                      ? ages.filter((a) => a !== age)
-                      : [...ages, age],
-                  )
-                }
-              >
-                {age}
-              </ToggleChip>
-            ))}
-          </span>
-          <span className="flex flex-wrap gap-1.5">
-            {COMPANION_OPTIONS.map((type) => (
-              <ToggleChip
-                key={type}
-                active={companion === type}
-                onClick={() => setCompanion(companion === type ? null : type)}
-              >
-                {type}
-              </ToggleChip>
-            ))}
-          </span>
         </div>
       </Field>
 
@@ -526,33 +448,6 @@ export function ConditionForm({
         onClose={() => setPlacePicker(null)}
       />
     </form>
-  );
-}
-
-/** 나이대·동반유형 칩. 색만으로 선택 여부를 나타내지 않도록 체크 아이콘을 함께 쓴다 */
-function ToggleChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium ${
-        active
-          ? "border-primary bg-primary-subtle text-primary"
-          : "border-line-strong bg-surface text-fg-muted hover:border-primary"
-      }`}
-    >
-      {active && <CheckIcon size={12} weight="bold" aria-hidden />}
-      {children}
-    </button>
   );
 }
 

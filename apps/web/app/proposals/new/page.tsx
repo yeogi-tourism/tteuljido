@@ -1,13 +1,9 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  ArrowLeftIcon,
-  SealCheckIcon,
-  WarningIcon,
-} from "@phosphor-icons/react/dist/ssr";
+import { ArrowLeftIcon, SealCheckIcon } from "@phosphor-icons/react/dist/ssr";
 import { opportunityToProposal } from "@/lib/api/opportunities";
 import { createProposal } from "@/lib/api/proposals";
 import { getActualRegions } from "@/lib/api/regions";
@@ -20,16 +16,19 @@ import {
   ConditionForm,
   type SelectedRegion,
 } from "@/components/proposals/ConditionForm";
-import type { Conditions } from "@/types/proposalDetail";
+import type { Conditions, ParsedConditions } from "@/types/proposalDetail";
 import { areaCodeOf } from "@/types/regions";
 
 /**
- * S4. 조건 입력 — 지역·기간·테마·대상·장소·체크박스 전부 선택형으로 즉시 채운다
+ * S4. 조건 입력 — 지역·기간·테마·장소·체크박스 전부 선택형으로 즉시 채운다
  * (TTJ035, 036). 구조화 항목으로 못 담는 내용은 폼 맨 아래 "추가 메모"에
  * 적으면 상품 3안 생성 시 참고로만 반영된다(강제 매칭 아님) — 자연어 문장을
- * 통째로 분석해 자동 채우던 기능은 없앴다: 대상·필수/제외 장소까지 포함한
- * 조건을 문장 하나로 정확히 적는 게 항목별로 고르는 것보다 느리다는 게
- * 실사용 판단이었다(2026-09-15).
+ * 통째로 분석해 자동 채우던 기능은 없앴다: 필수/제외 장소까지 포함한 조건을
+ * 문장 하나로 정확히 적는 게 항목별로 고르는 것보다 느리다는 게 실사용
+ * 판단이었다. 기회 카드에서 넘어온 조건은 `to-proposal` 응답이 이미
+ * `POST /api/proposals` 요청 그대로 쓸 수 있게 완전한 상태로 내려주므로(카드에
+ * 없는 정보는 서버가 기본값으로 채운다, `defaultedFields`로 어떤 필드인지만
+ * 알려줌), 폼을 보여주지 않고 곧바로 상품 3안 생성으로 넘어간다.
  */
 export default function NewProposalPage() {
   return (
@@ -91,25 +90,32 @@ function NewProposal() {
   const card = useAsync(() =>
     fromCard ? opportunityToProposal(fromCard) : Promise.resolve(null),
   );
-  // 서버가 이미 `unresolvedFields`(period·target)를 채워 준다 — 프론트가 임의로
-  // 덧붙이지 않는다 (TTJ024·TTJ035)
-  const prefill =
-    card.status === "ready" && card.data ? card.data.parsed : null;
+  // `to-proposal` 응답의 conditions는 이미 완전한 `Conditions`다 — 카드에 없는
+  // 정보(체류 일수 등)는 서버가 기본값으로 채우고 `defaultedFields`로만 알려준다.
+  const prefill = card.status === "ready" ? card.data : null;
 
-  const resolvedRegion: SelectedRegion | null =
-    prefill?.conditions.ldongCode && prefill.conditions.regionLabel
-      ? {
-          ldongCode: prefill.conditions.ldongCode,
-          regionLabel: prefill.conditions.regionLabel,
-        }
-      : null;
+  const resolvedRegion: SelectedRegion | null = prefill
+    ? {
+        ldongCode: prefill.conditions.ldongCode,
+        regionLabel: prefill.conditions.regionLabel,
+      }
+    : null;
   const region = manualRegion ?? resolvedRegion ?? headerRegion;
-  // 드롭다운이 이미 채워져 있으면 "확인 필요" 경고를 다시 띄우지 않는다 — 실제
-  // 미확정 상태 기준으로만 판단한다 (백엔드 필드명 regionCode, api-contract.md 2장).
-  const unresolvedFields =
-    prefill?.unresolvedFields.filter((f) =>
-      f === "regionCode" ? !region : true,
-    ) ?? [];
+  // ConditionForm은 부분 확정 상태(ParsedConditions)를 받는다 — 카드 조건은 전부
+  // 확정된 값이라 그대로 옮겨 담는다(널 필드 없음).
+  const autofill: ParsedConditions | null = prefill
+    ? {
+        ldongCode: prefill.conditions.ldongCode,
+        regionLabel: prefill.conditions.regionLabel,
+        nights: prefill.conditions.nights,
+        days: prefill.conditions.days,
+        themes: prefill.conditions.themes,
+        audience: prefill.conditions.audience ?? null,
+        mustPlaces: prefill.conditions.mustPlaces,
+        excludePlaces: prefill.conditions.excludePlaces,
+        flags: prefill.conditions.flags,
+      }
+    : null;
 
   function selectRegion(ldongCode: string) {
     const found = regions.find((r) => r.ldongCode === ldongCode);
@@ -120,33 +126,49 @@ function NewProposal() {
     });
   }
 
-  async function create(conditions: Conditions) {
-    setCreating(true);
-    setError(null);
-    try {
-      const { id } = await createProposal(
-        conditions,
-        card.status === "ready" ? card.data?.sourceCardId : undefined,
-      );
-      router.push(`/proposals/${id}`);
-    } catch (e) {
-      if (
-        e instanceof ApiError &&
-        e.code === "LLM_RATE_LIMITED" &&
-        e.retryAfterSec
-      ) {
-        setRetryAt(Date.now() + e.retryAfterSec * 1000);
-        setRetryRemainingSec(e.retryAfterSec);
-      } else {
-        setError(
-          e instanceof ApiError
-            ? e.message
-            : API_ERROR_MESSAGE.LLM_GENERATION_FAILED,
+  const create = useCallback(
+    async (conditions: Conditions) => {
+      setCreating(true);
+      setError(null);
+      try {
+        const { id } = await createProposal(
+          conditions,
+          card.status === "ready" ? card.data?.sourceCardId : undefined,
         );
+        router.push(`/proposals/${id}`);
+      } catch (e) {
+        if (
+          e instanceof ApiError &&
+          e.code === "LLM_RATE_LIMITED" &&
+          e.retryAfterSec
+        ) {
+          setRetryAt(Date.now() + e.retryAfterSec * 1000);
+          setRetryRemainingSec(e.retryAfterSec);
+        } else {
+          setError(
+            e instanceof ApiError
+              ? e.message
+              : API_ERROR_MESSAGE.LLM_GENERATION_FAILED,
+          );
+        }
+        setCreating(false);
       }
-      setCreating(false);
-    }
-  }
+    },
+    [card, router],
+  );
+
+  // 카드에서 왔으면(fromCard) 폼을 보여주지 않고 곧바로 3안 생성으로 넘어간다 —
+  // "이 아이디어로 상품" 클릭 후 빈 폼을 다시 채우게 하던 문제를 없앤다.
+  // `to-proposal` 응답의 conditions는 `POST /api/proposals`가 그대로 받는 완전한
+  // 값이라(카드에 없는 필드는 서버가 기본값으로 채움) 별도 검증 없이 바로 쓴다.
+  // ref로 1회만 트리거해 재시도 루프를 막는다.
+  const autoCreateFired = useRef(false);
+  useEffect(() => {
+    if (!fromCard || !prefill) return;
+    if (autoCreateFired.current || creating) return;
+    autoCreateFired.current = true;
+    void create(prefill.conditions);
+  }, [fromCard, prefill, creating, create]);
 
   return (
     <>
@@ -257,6 +279,11 @@ function NewProposal() {
             <span className="text-fg-muted">
               근거 {card.data.evidenceCount}건이 최종 상품까지 유지됩니다.
             </span>
+            {card.data.defaultedFields.length > 0 && (
+              <span className="text-fg-muted">
+                체류 기간은 1박 2일로 기본 설정했습니다.
+              </span>
+            )}
           </p>
         )}
 
@@ -267,21 +294,8 @@ function NewProposal() {
           />
         )}
 
-        {unresolvedFields.length > 0 && (
-          <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-bg px-3 py-2.5 text-sm text-warning-text">
-            <WarningIcon
-              size={16}
-              weight="fill"
-              aria-hidden
-              className="mt-0.5"
-            />
-            확인하지 못한 항목이 있습니다. 임의로 채우지 않았으니 직접 입력해
-            주세요.
-          </p>
-        )}
         <ConditionForm
-          autofill={prefill?.conditions ?? null}
-          unresolved={unresolvedFields}
+          autofill={autofill}
           region={region}
           submitDisabled={rateLimited}
           onSubmit={create}

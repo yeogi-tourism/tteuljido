@@ -14,6 +14,17 @@ from app.shared.llm.base import LLMResult
 from tests.fixtures.proposals import conditions_fixture, evidence_package_fixture
 
 
+def _llm_path_conditions():
+    """`conditions_fixture()`는 무장애(`flags.barrierFree=True`)가 기본값이라(`test_schema.py`
+    가 그 기본값 자체를 검증한다), LLM 호출 경로를 확인하는 테스트에서 그대로 쓰면
+    `generate_candidate_set()`의 무장애 결정적 폴백(candidate_generation.py)이 먼저
+    걸려 LLM을 호출하지 않는다. 무장애와 무관한 테스트만 이 조건으로 바꿔 쓴다."""
+    fixture = conditions_fixture()
+    return fixture.model_copy(
+        update={"flags": fixture.flags.model_copy(update={"barrierFree": False})}
+    )
+
+
 def _package_with_six_places() -> EvidencePackage:
     package = evidence_package_fixture()
     source = package.places[0]
@@ -141,7 +152,7 @@ def test_candidate_generation_accepts_grounded_required_places():
 
 def test_candidate_set_is_generated_with_one_llm_call(monkeypatch):
     package = _package_with_six_places()
-    conditions = conditions_fixture()
+    conditions = _llm_path_conditions()
     parsed = {
         "candidates": [
             {
@@ -207,7 +218,7 @@ def test_rate_limited_candidate_set_is_not_retried(monkeypatch):
 
     with pytest.raises(LlmGenerationFailed) as caught:
         generate_candidate_set(
-            object(), conditions_fixture(), llm_client=client, package=package
+            object(), _llm_path_conditions(), llm_client=client, package=package
         )
 
     assert client.call_count == 1
@@ -225,7 +236,7 @@ def test_invalid_candidate_set_uses_grounded_fallback_without_second_llm_call(mo
     )
 
     result = generate_candidate_set(
-        object(), conditions_fixture(), llm_client=client, package=package
+        object(), _llm_path_conditions(), llm_client=client, package=package
     )
 
     assert client.call_count == 1
@@ -260,7 +271,7 @@ def test_incomplete_candidate_set_uses_grounded_fallback_without_retry(monkeypat
     )
 
     result = generate_candidate_set(
-        object(), conditions_fixture(), llm_client=client, package=package
+        object(), _llm_path_conditions(), llm_client=client, package=package
     )
 
     assert client.call_count == 1
@@ -277,7 +288,6 @@ def test_barrier_free_candidate_set_uses_verified_rag_without_llm(monkeypatch):
     })
     conditions = conditions_fixture().model_copy(update={
         "themes": ["무장애"],
-        "audience": "장애인·이동약자 가족",
         "flags": conditions_fixture().flags.model_copy(update={"barrierFree": True}),
     })
     client = FixedClient({})

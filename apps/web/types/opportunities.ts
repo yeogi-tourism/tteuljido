@@ -4,6 +4,8 @@
  * 백엔드 `app/opportunities/schema.py` 와 1:1.
  */
 
+import type { Conditions } from "./proposalDetail";
+
 /**
  * 카드 근거 장소 1건.
  * `placeId` 는 `PLACE`(A1) 매칭에 성공한 경우에만 값이 있다(매칭 상한 최대 75%) —
@@ -73,25 +75,6 @@ export interface OpportunityQuery {
 
 /* ---------------------------------------------- POST /{id}/to-proposal (TTJ024) */
 
-export interface ToProposalPeriod {
-  nights: number;
-  days: number;
-}
-
-/**
- * 서버가 만들어 준 사전 채움 조건. 카드에 대응 정보가 없는 필드는 임의로 채우지
- * 않고 null + `unresolvedFields` 로 온다 (TTJ035).
- */
-export interface ToProposalConditions {
-  regionCode: string;
-  period: ToProposalPeriod | null;
-  theme: string[];
-  target: string | null;
-  mustInclude: string[];
-  mustExclude: string[];
-  unresolvedFields: string[];
-}
-
 /** S4 "기회 카드에서 시작" 배너용 참고 정보 */
 export interface ToProposalSourceCard {
   regionName: string;
@@ -102,9 +85,16 @@ export interface ToProposalSourceCard {
   evidencePlaces: OpportunityPlace[];
 }
 
+/**
+ * `conditions`는 `POST /api/proposals`가 받는 `Conditions`와 완전히 같은 shape이다 —
+ * 프론트는 폼을 거치지 않고 이 값을 그대로 생성 요청 바디에 실어 보낼 수 있다.
+ * 카드에 없는 `nights`/`days`는 서버가 기본값(1박 2일)으로 채우며, 그렇게 채운
+ * 필드 이름만 `defaultedFields`에 담아 알려준다(예: `["nights","days"]`).
+ */
 export interface ToProposalResponse {
   /** POST /api/proposals 에 그대로 실어 보낼 FK — 선제형 근거를 최종까지 유지한다 */
   sourceCardId: string;
-  conditions: ToProposalConditions;
+  conditions: Conditions;
+  defaultedFields: string[];
   sourceCard: ToProposalSourceCard;
 }

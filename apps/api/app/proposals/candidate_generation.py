@@ -481,10 +481,7 @@ def generate_candidate_set(
     }
     # 무장애는 누락되면 안 되는 검증 조건이다. 생성 문장보다 실제 검증 태그 보존이
     # 중요하므로 RAG 순위로 결정론적으로 구성하고 Gemini 호출을 생략한다.
-    if (
-        conditions.flags.barrierFree
-        and "장애인·이동약자" in conditions.audience
-    ):
+    if conditions.flags.barrierFree:
         return _grounded_fallback_candidate_set(conditions, places_by_type)
 
     client = llm_client or get_llm_client()
