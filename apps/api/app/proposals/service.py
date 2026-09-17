@@ -566,6 +566,25 @@ def _owned_proposal(db: Session, proposal_id: str, org_id, *, for_update: bool =
 
 def _detail(row: Proposal) -> ProposalDetail:
     payload = dict(row.detail)
+    # 과거 생성분에도 숙박 배치 버그가 남아 있을 수 있다. 조회 시에도
+    # 1박당 1곳·해당 일자의 마지막 슬롯 규칙을 적용해 화면에 잘못된 일정이
+    # 노출되지 않게 한다.
+    conditions = payload.get("conditions") or {}
+    nights = int(conditions.get("nights") or 0)
+    course = payload.get("course") or []
+    lodging_days: set[int] = set()
+    normalized_course = []
+    for item in course:
+        if item.get("category") != "숙박":
+            normalized_course.append(item)
+            continue
+        day = int(item.get("day") or 0)
+        if day < 1 or day > nights or day in lodging_days:
+            continue
+        lodging_days.add(day)
+        normalized_course.append({**item, "slot": "저녁"})
+    if normalized_course != course:
+        payload["course"] = normalized_course
     payload.update(id=str(row.id), docNo=row.doc_no, title=row.title, status=row.status)
     return ProposalDetail.model_validate(payload)
 
