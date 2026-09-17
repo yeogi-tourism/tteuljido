@@ -4,9 +4,7 @@
  */
 export const PROPOSAL_THEME_OPTIONS = [
   { value: "웰니스", label: "웰니스" },
-  { value: "반려동물", label: "반려동물" },
-  // 화면에는 이용자 관점의 표현을 쓰고, API에는 기존 정규값 `무장애`를 보낸다.
-  { value: "무장애", label: "장애인·이동약자" },
+  // 반려동물·장애인 조건은 아래 필수 체크박스로만 선택한다.
   { value: "걷기", label: "걷기" },
   { value: "캠핑", label: "캠핑" },
 ] as const;

@@ -293,52 +293,6 @@ export function ConditionForm({
       </Field>
 
       <Field label="테마">
-        <span className="flex flex-wrap gap-1.5">
-          <ToggleChip active={c.themes.length === 0} onClick={() => setC({ ...c, themes: [] })}>
-            전체
-          </ToggleChip>
-          {c.themes.map((t) => (
-            <span
-              key={t}
-              className="inline-flex items-center gap-1 rounded-full bg-primary-subtle px-2.5 py-1 text-xs font-medium text-primary"
-            >
-              {t}
-              <button
-                type="button"
-                aria-label={`${t} 테마 제거`}
-                onClick={() =>
-                  setC({ ...c, themes: c.themes.filter((x) => x !== t) })
-                }
-                className="cursor-pointer"
-              >
-                <XIcon size={12} weight="bold" aria-hidden />
-              </button>
-            </span>
-          ))}
-          <label className="inline-flex items-center">
-            <span className="sr-only">테마 추가</span>
-            <select
-              aria-label="테마 추가"
-              value=""
-              onChange={(e) => {
-                const theme = supportedThemes([e.target.value])[0];
-                if (theme && !c.themes.includes(theme)) {
-                  setC({ ...c, themes: [...c.themes, theme] });
-                }
-              }}
-              className="h-8 cursor-pointer rounded-full border border-dashed border-primary bg-surface px-2 text-xs font-medium text-primary outline-none focus:border-primary"
-            >
-              <option value="">＋ 테마 추가</option>
-              {PROPOSAL_THEME_OPTIONS.filter(({ value }) => !c.themes.includes(value)).map(
-                ({ value, label }) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ),
-              )}
-            </select>
-          </label>
-        </span>
         <div className="flex flex-col gap-1">
           <span className="flex flex-wrap gap-1.5">
             <ToggleChip active={c.themes.length === 0} onClick={() => setC({ ...c, themes: [] })}>전체</ToggleChip>
