@@ -31,6 +31,18 @@ class EvidenceBoundaryTests(unittest.TestCase):
         self.assertIsNone(request.petAllowed)
         self.assertEqual(request.themes, ["무장애", "걷기"])
         self.assertIn("섬진강 기차마을", request.query or "")
+        self.assertNotIn("곡성", request.query or "")
+        self.assertNotIn("가족", request.query or "")
+
+    def test_age_audience_is_not_used_as_unstructured_search_filter(self) -> None:
+        conditions = conditions_fixture().model_copy(
+            update={"audience": "20대", "mustPlaces": [], "extraNote": None}
+        )
+
+        request = build_evidence_request(conditions)
+
+        self.assertEqual(request.query, "숙박 포함")
+        self.assertEqual(request.regionCode, conditions.ldongCode)
 
     def test_extra_note_is_appended_to_evidence_query(self) -> None:
         conditions = conditions_fixture().model_copy(

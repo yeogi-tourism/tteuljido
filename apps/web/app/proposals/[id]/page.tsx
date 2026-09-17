@@ -2,7 +2,7 @@
 
 import { use, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeftIcon, LockSimpleIcon } from "@phosphor-icons/react/dist/ssr";
+import { ArrowLeftIcon, InfoIcon, LockSimpleIcon } from "@phosphor-icons/react/dist/ssr";
 import { getProposal, updateProposal } from "@/lib/api/proposals";
 import { useAsync } from "@/lib/useAsync";
 import { useAutosave } from "@/lib/useAutosave";
@@ -10,6 +10,7 @@ import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import { EvidenceModal } from "@/components/dashboard/EvidenceModal";
 import { CandidateCompare } from "@/components/proposals/CandidateCompare";
 import { CourseEditor } from "@/components/proposals/CourseEditor";
+import { QualityCard } from "@/components/proposals/QualityCard";
 import type { Evidence } from "@/types/evidence";
 import type { CourseItem, ProposalDetail } from "@/types/proposalDetail";
 
@@ -103,6 +104,21 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
           </Tab>
         </nav>
       </header>
+
+      <QualityCard
+        key={`${proposal.id}-${selectedId ?? "none"}-${course.length}`}
+        proposalId={proposal.id}
+      />
+
+      {proposal.fallbackMessage && (
+        <p
+          className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-bg px-3 py-2.5 text-sm text-warning-text"
+          role="status"
+        >
+          <InfoIcon size={16} weight="fill" aria-hidden className="mt-0.5 shrink-0" />
+          <span>{proposal.fallbackMessage}</span>
+        </p>
+      )}
 
       {tab === "compare" ? (
         <CandidateCompare

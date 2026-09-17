@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { getTrends } from "@/lib/api/trends";
+import { getActualRegions } from "@/lib/api/regions";
 import { useRegion } from "@/lib/regionContext";
 import { useAsync } from "@/lib/useAsync";
 import { AsOf } from "@/components/ui/EvidenceBadge";
@@ -29,6 +30,7 @@ export default function DashboardPage() {
 
   return (
     <div className="mx-auto flex max-w-[1440px] flex-col gap-8 px-4 py-6 md:px-6">
+      <DashboardRegionPicker />
       <TrendSection onOpenEvidence={openEvidence} />
       <OpportunitySection onOpenEvidence={openEvidence} />
 
@@ -38,6 +40,27 @@ export default function DashboardPage() {
         onClose={() => setEvidence(null)}
       />
     </div>
+  );
+}
+
+function DashboardRegionPicker() {
+  const { regions, ldongCode, setRegion } = useRegion();
+  const query = useAsync(getActualRegions);
+  const options = query.status === "ready" ? query.data.regions : regions;
+  const selected = options.find((r) => r.ldongCode === ldongCode);
+  return (
+    <section className="rounded-xl border border-line bg-surface p-4" aria-label="트렌드 지역 선택">
+      <div className="flex flex-wrap items-center gap-3">
+        <div>
+          <p className="text-xs font-semibold text-fg-subtle">트렌드 조회 지역</p>
+          <p className="mt-0.5 text-sm text-fg">{selected ? `${selected.areaName} ${selected.sigunguName}` : "지역을 선택해 주세요"}</p>
+        </div>
+        <select aria-label="트렌드 지역" value={ldongCode} onChange={(e) => setRegion(e.target.value)} className="h-10 min-w-52 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg">
+          {options.map((r) => <option key={r.ldongCode} value={r.ldongCode}>{r.areaName} {r.sigunguName}</option>)}
+        </select>
+        {query.status === "error" && <span className="text-xs text-warning-text">지역 목록을 새로 불러오지 못해 저장된 목록을 표시합니다.</span>}
+      </div>
+    </section>
   );
 }
 

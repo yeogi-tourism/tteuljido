@@ -12,6 +12,8 @@ from app.proposals.schema import (
     ProposalCreateRequest, ProposalCreateResponse, ProposalListResponse, ProposalRestoreResponse, ProposalUpdateRequest,
     ProposalUpdateResponse,
 )
+from app.observability.quality import evaluate_proposal
+from app.observability.schema import QualityResponse
 
 proposals_router = APIRouter(tags=["proposals"])
 
@@ -29,6 +31,8 @@ def parse_proposal_request(
     payload: ParseRequest, ctx: CurrentUser, db: DbSession
 ) -> ParseResponse:
     """로그인 사용자의 자연어 요청을 실제 LLM과 REGION DB로 구조화한다."""
+    if hasattr(ctx, "org_id"):
+        return service.parse_request_conditions(db, payload.text, org_id=ctx.org_id)
     return service.parse_request_conditions(db, payload.text)
 
 
@@ -45,6 +49,17 @@ def list_proposals(
 @proposals_router.get("/{proposal_id}", response_model=ProposalDetail)
 def get_proposal(proposal_id: str, ctx: CurrentUser, db: DbSession) -> ProposalDetail:
     return service.get_proposal(db, proposal_id, ctx.org_id)
+
+
+@proposals_router.get("/{proposal_id}/quality", response_model=QualityResponse)
+def get_proposal_quality(
+    proposal_id: str, ctx: CurrentUser, db: DbSession
+) -> QualityResponse:
+    row = service._owned_proposal(db, proposal_id, ctx.org_id)
+    detail = service._detail(row)
+    return QualityResponse.model_validate(
+        evaluate_proposal(db, detail, proactive=row.source_card_id is not None)
+    )
 
 
 @proposals_router.patch("/{proposal_id}", response_model=ProposalUpdateResponse)

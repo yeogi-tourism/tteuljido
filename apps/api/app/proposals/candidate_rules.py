@@ -26,16 +26,16 @@ def _distance_km(left: EvidencePlace, right: EvidencePlace) -> float:
 def _matches_required_conditions(
         place: EvidencePlace,
         conditions: Conditions,
+        package: EvidencePackage,
 )-> bool:
     """사용자가 지정한 필수 조건을 장소가 만족하는지 검사"""
 
-    if conditions.flags.pet and "반려동물" not in place.themes:
+    relaxed = set(getattr(package, "relaxedConditions", []))
+
+    if conditions.flags.pet and "petAllowed" not in relaxed and "반려동물" not in place.themes:
         return False
 
-    if conditions.flags.barrierFree and "무장애" not in place.themes:
-        return False
-
-    if conditions.themes and not set(conditions.themes).intersection(place.themes):
+    if conditions.flags.barrierFree and "barrierFree" not in relaxed and "무장애" not in place.themes:
         return False
 
     if (
@@ -87,9 +87,9 @@ def _dispersion_sort_key(
     )
 
     return (
-        int(place.isDispersionCandidate),
-        -concentration_risk,
-        place.rerankScore,
+        -int(place.isDispersionCandidate),
+        concentration_risk,
+        -place.rerankScore,
     )
 
 def select_places_for_candidate(
@@ -102,7 +102,7 @@ def select_places_for_candidate(
     eligible_places = [
         place
         for place in package.places
-        if _matches_required_conditions(place, conditions)
+        if _matches_required_conditions(place, conditions, package)
     ]
 
     if not eligible_places:
@@ -129,7 +129,6 @@ def select_places_for_candidate(
         ordered = sorted(
             eligible_places,
             key=_dispersion_sort_key,
-            reverse=True,
         )
         anchor = ordered[0]
         ordered = [place for place in ordered if _distance_km(anchor, place) <= 15]

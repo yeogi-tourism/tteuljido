@@ -66,10 +66,13 @@ class Settings(BaseSettings):
     TOUR_API_TIMEOUT_SEC: float = 5.0
     TOUR_API_MAX_RETRIES: int = 3  # F-D1 지수 백오프 2s→4s→8s
 
-    # 데모 대상 시군구 (법정동 5자리, `deployment-spec.md` 참고).
-    # A3(집중률 예측)가 일일 한도 절반을 먹는 유일한 API라 전국이 아니라 이 목록만 수집한다.
-    # 곡성군은 2026-08-18 실측으로 46720(전라남도)에서 12720(전남광주통합특별시)으로 옮겼다.
-    COLLECT_TARGET_REGIONS: str = "51110,12720"
+    # 강원특별자치도 18개 시군의 법정동 시군구 코드. 장소/테마/청크 수집기의
+    # 공통 기본 범위이며 화면에서 선택 가능한 강원 지역과 1:1로 맞춘다.
+    COLLECT_TARGET_REGIONS: str = (
+        "51110,51130,51150,51170,51190,51210,51230,"
+        "51720,51730,51750,51760,51770,51780,51790,"
+        "51800,51810,51820,51830"
+    )
 
     @property
     def collect_target_region_list(self) -> list[str]:
@@ -98,6 +101,9 @@ class Settings(BaseSettings):
     LLM_MODEL_CREATIVE: str = "gemini-3.5-flash-lite"
 
     LLM_DAILY_CALL_BUDGET: int = 300  # deployment-spec.md 374행
+    LLM_DAILY_COST_ALERT_USD: float = 5.0
+    LLM_INPUT_COST_PER_MILLION_USD: float = 0.0
+    LLM_OUTPUT_COST_PER_MILLION_USD: float = 0.0
     # 무료 티어 요청 한도를 보호하기 위해 애플리케이션 계층 재시도를 사용하지 않는다.
     LLM_RETRY_MAX: int = 0
 

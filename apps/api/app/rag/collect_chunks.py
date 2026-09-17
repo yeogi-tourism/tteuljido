@@ -10,7 +10,10 @@
 
 **설계 결정 — 코드 밖에도 근거를 남겨둔다:**
 
-1. **소개문(overview)은 이번에 A1 `detailCommon2`를 처음 호출한다.** `PLACE`엔 소개문이
+1. **기본 청크는 A1 `areaBasedList2`로 이미 수집한 구조화 사실에서 만든다.** 장소명,
+   유형, 주소, 관광 분류만 사용하며 설명을 만들어내지 않는다. 강원 18개 시군 전체를
+   장소당 추가 호출 없이 검색 가능하게 하기 위한 최소 근거다. 상세 소개문은
+   `--details`를 준 경우에만 A1 `detailCommon2`를 호출한다. `PLACE`엔 소개문이
    없다(`places/models.py` Place docstring, `collect_places.py`는 `areaBasedList2`만
    부른다) — `API_FETCH_LOG`에 `A1:detailCommon2` 행이 이 세션 이전엔 0건이었다(실측).
    장소당 1콜이고, 대상 지역 435건이 A1 일일한도(1,000, 정지선 800) 안에 든다.
@@ -158,6 +161,30 @@ async def collect_overview_chunk_of_place(
     return f"    {place.name} — {len(drafts)}청크(신규 {created})"
 
 
+def collect_list_chunk_of_place(db: Session, place: Place) -> int:
+    """A1 목록 응답에서 확인된 사실만으로 최소 검색 청크를 만든다.
+
+    외부 API 호출이나 추론은 없다. 원본 목록 호출 시각과 출처를 그대로 사용한다.
+    """
+    fields = [place.name, place.category]
+    if place.addr1:
+        fields.append(place.addr1)
+    if place.addr2:
+        fields.append(place.addr2)
+    classifications = [
+        value for value in (place.lcls_systm1, place.lcls_systm2, place.lcls_systm3) if value
+    ]
+    if classifications:
+        fields.append("관광 분류 " + " ".join(classifications))
+    content = ". ".join(fields)
+    drafts = build_overview_chunks(
+        content,
+        fetched_at=place.last_fetched_at or datetime.now(timezone.utc),
+        source_api="A1:areaBasedList2",
+    )
+    return sum(_upsert_chunk(db, place, draft).is_new for draft in drafts)
+
+
 def collect_theme_chunks_of_place(db: Session, place: Place) -> tuple[int, set[uuid.UUID]]:
     """DB의 기존 `PLACE_THEME`(place_id 매칭된 것만)로 테마 청크를 만든다. API 호출 없음.
 
@@ -208,7 +235,7 @@ def _soft_delete_stale_theme_chunks(
     return len(stale)
 
 
-async def run(ldong_codes: list[str]) -> None:
+async def run(ldong_codes: list[str], *, include_details: bool = False) -> None:
     db = SessionLocal()
     client = TourApiClient(quota=DbQuotaTracker(db))
     try:
@@ -233,18 +260,24 @@ async def run(ldong_codes: list[str]) -> None:
 
         print(f"[대상] {len(places)}곳 ({', '.join(r.sigungu_name for r in target_regions)})")
 
-        # -- 1) 소개문 청크 (A1 detailCommon2 호출) --
+        # -- 1) 전 지역 최소 청크 (기존 A1 목록 데이터 재사용, 추가 API 호출 없음) --
+        list_created = sum(collect_list_chunk_of_place(db, place) for place in places)
+        db.commit()
+        print(f"[목록 청킹] 신규 {list_created}건 (A1 areaBasedList2 원본 사실)")
+
+        # -- 2) 선택적 상세 소개문 청크 (A1 detailCommon2 호출) --
         processed, skipped = 0, 0
-        for i, place in enumerate(places, 1):
-            msg = await collect_overview_chunk_of_place(client, db, place)
-            if msg is None:
-                skipped += 1
-            else:
-                processed += 1
-                print(msg)
-            if i % 100 == 0:
-                print(f"  … 진행 {i}/{len(places)}")
-        print(f"[소개문 청킹] 신규 호출 {processed}곳, 이미 있어 건너뜀 {skipped}곳")
+        if include_details:
+            for i, place in enumerate(places, 1):
+                msg = await collect_overview_chunk_of_place(client, db, place)
+                if msg is None:
+                    skipped += 1
+                else:
+                    processed += 1
+                    print(msg)
+                if i % 100 == 0:
+                    print(f"  … 진행 {i}/{len(places)}")
+            print(f"[상세 소개문 청킹] 신규 호출 {processed}곳, 이미 있어 건너뜀 {skipped}곳")
 
         # -- 2) 테마 상세정보 청크 (API 호출 없음, PLACE_THEME 재사용) --
         #    + 소프트 삭제(TTJ027) — 이번 실행에서 안 만들어진 기존 테마 청크는
@@ -291,6 +324,10 @@ if __name__ == "__main__":
         "--regions", default=None,
         help="쉼표 구분 ldong_code 목록. 생략하면 COLLECT_TARGET_REGIONS(.env) 사용",
     )
+    parser.add_argument(
+        "--details", action="store_true",
+        help="A1 detailCommon2 상세 소개문도 수집한다(장소당 1콜, 일일 쿼터 주의)",
+    )
     args = parser.parse_args()
     codes = (
         [c.strip() for c in args.regions.split(",") if c.strip()]
@@ -299,4 +336,4 @@ if __name__ == "__main__":
     if not codes:
         raise SystemExit("수집 대상 지역이 없다 — --regions 또는 COLLECT_TARGET_REGIONS 를 확인해라.")
 
-    asyncio.run(run(codes))
+    asyncio.run(run(codes, include_details=args.details))

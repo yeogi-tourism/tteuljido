@@ -113,6 +113,10 @@ export interface ProposalDetail {
   selectedCandidateId: string | null;
   course: CourseItem[];
   validation: { themeOk: boolean; conflicts: string[]; warnings: ValidationWarning[] };
+  /** 정확 일치가 없어 서버가 지역을 유지한 채 완화한 조건 목록. */
+  relaxedConditions?: string[];
+  /** 조건 완화가 적용됐을 때 사용자에게 그대로 알릴 안내 문구. */
+  fallbackMessage?: string | null;
 }
 
 /** S7 문서 — 기획서 기능 5·6 (관광상품 기획서 / 공무원용 보고자료) */
@@ -163,4 +167,3 @@ export interface ItineraryDay {
     unverified: string[];
   }[];
 }
-

@@ -93,6 +93,13 @@ class LlmGenerationFailed(AppError):
     code = "LLM_GENERATION_FAILED"
 
 
+class LlmBudgetExceeded(AppError):
+    """일일 호출 상한을 소진해 외부 모델 호출을 시작하지 않은 경우다."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "LLM_DAILY_BUDGET_EXCEEDED"
+
+
 def _body(
     code: str,
     message: str,

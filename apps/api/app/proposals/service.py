@@ -60,6 +60,7 @@ from app.shared.exceptions import LlmGenerationFailed
 from app.shared.llm.base import LLMClient
 from app.shared.llm.factory import get_llm_client
 from app.shared.llm.preamble import SP_CORE
+from app.shared.llm.security import contains_unsafe_output
 
 EvidenceProvider = Callable[
     [Session, EvidenceRequest],
@@ -68,9 +69,6 @@ EvidenceProvider = Callable[
 
 PARSE_PROMPT_NAME = "parse_conditions"
 PARSE_MAX_OUTPUT_TOKENS = 800
-_SENSITIVE_OUTPUT = re.compile(
-    r"(?:<\/?data>|serviceKey=|\bsk-[A-Za-z0-9_-]+|\bAKIA[A-Z0-9]+|\b[0-9a-fA-F]{32,}\b)"
-)
 _THEME_TAXONOMY_PATH = Path(__file__).resolve().parents[1] / "prompts" / "theme_taxonomy.json"
 _THEME_TAXONOMY: dict[str, list[str]] = json.loads(
     _THEME_TAXONOMY_PATH.read_text(encoding="utf-8")
@@ -97,7 +95,7 @@ def _build_parse_user_prompt(text: str) -> str:
 
 def _contains_sensitive_output(text: str) -> bool:
     """프롬프트 경계 태그나 키 형태가 섞인 LLM 원문은 사용자에게 노출하지 않는다."""
-    return bool(_SENSITIVE_OUTPUT.search(text))
+    return contains_unsafe_output(text)
 
 
 def _resolve_region_text(db: Session, region_text: str | None) -> Region | None:
@@ -240,7 +238,7 @@ def _try_parse_explicit_request(db: Session, text: str) -> ParseResponse | None:
 
 
 def parse_request_conditions(
-    db: Session, text: str, *, client: LLMClient | None = None
+    db: Session, text: str, *, client: LLMClient | None = None, org_id=None
 ) -> ParseResponse:
     """활성 PRM-01과 LLM 팩토리로 자연어를 파싱하고 DB 지역 코드로 변환한다."""
     explicit = _try_parse_explicit_request(db, text)
@@ -249,10 +247,20 @@ def parse_request_conditions(
     template = prompt_service.get_active_prompt(db, PARSE_PROMPT_NAME)
     llm = client or get_llm_client()
     schema = ParsedConditions.model_json_schema()
+    request_id = uuid.uuid4()
 
     # 잘린 출력·스키마 오류는 설정된 횟수까지만 재시도하고 중간 결과는 노출하지 않는다.
     for _attempt in range(settings.LLM_RETRY_MAX + 1):
-        result = llm.generate(
+        active_client = llm
+        if org_id is not None:
+            from app.observability.service import LoggedLLMClient
+
+            active_client = LoggedLLMClient(
+                llm, db, org_id=org_id, template=template,
+                feature=PARSE_PROMPT_NAME, user_input=text,
+                request_id=request_id, retry_count=_attempt,
+            )
+        result = active_client.generate(
             system=f"{SP_CORE}\n\n{template.content}",
             user=_build_parse_user_prompt(text),
             schema=schema,
@@ -301,13 +309,10 @@ def _build_evidence_query(conditions: Conditions) -> str:
     반영할 수 있도록 한다. 없는 값은 임의로 채우지 않는다
     """
 
-    parts: list[str] = [
-        conditions.regionLabel,
-        *conditions.themes,  # 리스트 해체
-    ]
-
-    if conditions.audience.strip():
-        parts.append(conditions.audience.strip())
+    # 지역은 SQL hard filter, 테마는 구조화 soft-ranking으로 이미 반영된다.
+    # 연령/대상은 관광정보 원문에 구조화되어 있지 않으므로 검색어에 넣지 않는다.
+    # 그렇지 않으면 `20대` 같은 단어가 소개문에 없다는 이유로 지역 전체가 0건이 된다.
+    parts: list[str] = []
 
     if conditions.mustPlaces:
         parts.append(
@@ -337,6 +342,16 @@ def build_evidence_request(
 ) -> EvidenceRequest:
     """프론트에서 확정한 조건을 기존 RAG 요청 계약으로 변환"""
 
+    # 폼의 추가 조건은 문자열 메모리가 아니라 RAG의 정식 category 축으로
+    # 변환한다. 이 변환을 빠뜨리면 UI에서 체크해도 API에는 아무 영향이 없다.
+    categories = []
+    if conditions.flags.lodging:
+        categories.append("숙박")
+    if conditions.flags.food:
+        categories.append("음식점")
+    if conditions.flags.experience:
+        categories.extend(["레포츠", "문화시설"])
+
     return EvidenceRequest(
         regionCode = conditions.ldongCode,
         petAllowed= (
@@ -350,6 +365,7 @@ def build_evidence_request(
             else None
         ),
         themes=list(conditions.themes),
+        categories=categories,
         query=_build_evidence_query(conditions),
         limit=30,
     )
@@ -488,7 +504,9 @@ def create_proposal(
             raise ValidationFailed("지역과 일치하는 기회 카드를 찾을 수 없습니다.", field="sourceCardId")
 
     package = get_evidence_package(db, conditions)
-    generated = generate_candidate_set(db, conditions, package=package)
+    generated = generate_candidate_set(
+        db, conditions, package=package, org_id=org_id
+    )
     candidates = plan_candidate_set(generated.candidates, package, conditions)
     recommended = next((candidate for candidate in candidates if candidate.recommended), candidates[0])
 
@@ -504,6 +522,8 @@ def create_proposal(
         selectedCandidateId=None,
         course=[],
         validation={"themeOk": True, "warnings": []},
+        relaxedConditions=package.relaxedConditions,
+        fallbackMessage=package.fallbackMessage,
     )
     stored_detail = detail.model_dump(
         mode="json", exclude={"id", "docNo", "title", "status"}

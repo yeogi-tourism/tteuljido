@@ -596,6 +596,8 @@ class ProposalDetail(StrictModel):
     selectedCandidateId: str | None = None
     course: list[CourseItem] = Field(default_factory=list)
     validation: "ProposalValidation" = Field(default_factory=lambda: ProposalValidation())
+    relaxedConditions: list[str] = Field(default_factory=list)
+    fallbackMessage: str | None = None
 
 
 class ValidationWarning(StrictModel):

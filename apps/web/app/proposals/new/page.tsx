@@ -20,7 +20,6 @@ import {
   type SelectedRegion,
 } from "@/components/proposals/ConditionForm";
 import type { Conditions } from "@/types/proposalDetail";
-import { areaCodeOf } from "@/types/regions";
 
 /**
  * S4. 조건 입력 — 지역·기간·테마·대상·장소·체크박스 전부 선택형으로 즉시 채운다
@@ -43,6 +42,7 @@ function NewProposal() {
   const fromCard = useSearchParams().get("from");
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [failedConditions, setFailedConditions] = useState<Conditions | null>(null);
 
   // 429 재시도 대기시간 — 상품 3안 생성(candidate_generation)이 LLM_RATE_LIMITED로
   // 실패했을 때만 쓴다. retryAfterSec 을 못 받으면 null 로 두고 즉시 재시도 가능한
@@ -67,9 +67,7 @@ function NewProposal() {
   const regionQuery = useAsync(getActualRegions);
   const regions =
     regionQuery.status === "ready" ? regionQuery.data.regions : [];
-  const areaCodes = Array.from(
-    new Set(regions.map((r) => areaCodeOf(r.ldongCode))),
-  );
+  const areaNames = Array.from(new Set(regions.map((r) => r.areaName)));
 
   // 기회 카드 경유 진입이면 조건을 미리 받아둔다 (TTJ024) — 카드→조건 변환은
   // 서버가 미리 계산해 둔 결정론적 결과라 LLM을 새로 호출하지 않는다.
@@ -94,7 +92,11 @@ function NewProposal() {
   // 미확정 상태 기준으로만 판단한다 (백엔드 필드명 regionCode, api-contract.md 2장).
   const unresolvedFields =
     prefill?.unresolvedFields.filter((f) =>
-      f === "regionCode" ? !region : true,
+      f === "regionCode"
+        ? !region
+        : f === "audience" || f === "target"
+          ? false // 대상의 명시적 기본값은 "전체"(API에는 빈 문자열)다.
+          : true,
     ) ?? [];
 
   function selectRegion(ldongCode: string) {
@@ -109,6 +111,7 @@ function NewProposal() {
   async function create(conditions: Conditions) {
     setCreating(true);
     setError(null);
+    setFailedConditions(null);
     try {
       const { id } = await createProposal(
         conditions,
@@ -129,6 +132,7 @@ function NewProposal() {
             ? e.message
             : API_ERROR_MESSAGE.LLM_GENERATION_FAILED,
         );
+        setFailedConditions(conditions);
       }
       setCreating(false);
     }
@@ -160,12 +164,10 @@ function NewProposal() {
           <span className="flex flex-wrap gap-2">
             <select
               aria-label="광역 지역 선택"
-              value={region ? areaCodeOf(region.ldongCode) : ""}
+              value={region ? regions.find((r) => r.ldongCode === region.ldongCode)?.areaName ?? "" : ""}
               disabled={regionQuery.status === "loading"}
               onChange={(e) => {
-                const first = regions.find(
-                  (r) => areaCodeOf(r.ldongCode) === e.target.value,
-                );
+                const first = regions.find((r) => r.areaName === e.target.value);
                 if (first) selectRegion(first.ldongCode);
               }}
               className="h-11 min-w-36 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg outline-none focus:border-primary disabled:opacity-60"
@@ -175,16 +177,11 @@ function NewProposal() {
                   ? "불러오는 중…"
                   : "광역 선택"}
               </option>
-              {areaCodes.map((code) => {
-                const r = regions.find(
-                  (item) => areaCodeOf(item.ldongCode) === code,
-                );
-                return (
-                  <option key={code} value={code}>
-                    {r?.areaName}
+              {areaNames.map((areaName) => (
+                  <option key={areaName} value={areaName}>
+                    {areaName}
                   </option>
-                );
-              })}
+              ))}
             </select>
             <select
               aria-label="기초 지역 선택"
@@ -197,8 +194,10 @@ function NewProposal() {
               {regions
                 .filter(
                   (r) =>
-                    areaCodeOf(r.ldongCode) ===
-                    (region ? areaCodeOf(region.ldongCode) : ""),
+                    r.areaName ===
+                    (region
+                      ? regions.find((item) => item.ldongCode === region.ldongCode)?.areaName
+                      : ""),
                 )
                 .map((r) => (
                   <option key={r.ldongCode} value={r.ldongCode}>
@@ -246,7 +245,7 @@ function NewProposal() {
           </p>
         )}
 
-        {error && <ErrorState message={error} />}
+        {error && <ErrorState message={error} onRetry={failedConditions ? () => void create(failedConditions) : undefined} />}
         {rateLimited && (
           <ErrorState
             message={`AI 요청이 잠시 많습니다. ${retryRemainingSec}초 후 다시 시도해 주세요.`}
@@ -267,7 +266,6 @@ function NewProposal() {
         )}
         <ConditionForm
           autofill={prefill?.conditions ?? null}
-          unresolved={unresolvedFields}
           region={region}
           submitDisabled={rateLimited}
           onSubmit={create}
@@ -279,18 +277,21 @@ function NewProposal() {
 
 /** 생성 3~10초 — 진행 표시 필수 (TTJ066) */
 function GeneratingScreen() {
+  const [showStages, setShowStages] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShowStages(true), 3000);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     <div className="mx-auto flex max-w-[900px] flex-col gap-4 px-4 py-16 md:px-6">
       <h1 className="text-lg font-semibold text-fg">
         관광정보를 검색하고 상품 3안을 만들고 있어요
       </h1>
-      <p className="text-sm text-fg-muted" aria-live="polite">
-        관광지 근거를 확인하고 후보별 일정을 구성하고 있습니다.
-      </p>
+      {showStages ? <div className="rounded-lg border border-line bg-surface p-4" aria-live="polite"><p className="text-xs font-semibold text-fg">상품이 만들어지는 과정</p><ol className="mt-2 grid gap-2 text-sm text-fg-muted sm:grid-cols-3"><li>1. 요청 조건 확인</li><li>2. 관광지 근거 검색·검증</li><li>3. 후보별 일정 구성</li></ol><p className="mt-2 text-xs text-fg-subtle">단계별 완료 여부가 아닌 처리 과정 안내입니다.</p></div> : <p className="text-sm text-fg-muted" aria-live="polite">관광지 근거를 확인하고 후보별 일정을 구성하고 있습니다.</p>}
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-unverified-bg">
         <div className="h-full w-1/2 animate-pulse rounded-full bg-primary" />
       </div>
-      <p className="text-xs text-fg-subtle">약 10초</p>
+      <p className="text-xs text-fg-subtle">30초 안에 완료되지 않으면 안전하게 중단하고 다시 시도할 수 있습니다.</p>
     </div>
   );
 }

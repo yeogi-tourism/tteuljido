@@ -12,6 +12,7 @@ from app.auth.router import auth_router, org_router
 from app.documents.router import documents_router
 from app.config import settings
 from app.opportunities.router import opportunities_router
+from app.observability.router import observability_router
 from app.places.router import places_router
 from app.proposals.router import proposals_router
 from app.regions.router import regions_router
@@ -48,6 +49,7 @@ app.include_router(opportunities_router, prefix="/api/opportunities", tags=["opp
 app.include_router(places_router, prefix="/api/places", tags=["places"])
 app.include_router(proposals_router, prefix="/api/proposals", tags=["proposals"])
 app.include_router(documents_router, prefix="/api/proposals", tags=["documents"])
+app.include_router(observability_router, prefix="/api/llm", tags=["llm-observability"])
 
 
 @app.get("/api/health", tags=["health"])

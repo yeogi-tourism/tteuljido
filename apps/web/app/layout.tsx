@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   title: "뜰지도 — 관광상품 기획 자동화",
   description:
     "관광 데이터로 유망 지역·테마를 찾고, 근거가 붙은 관광상품 기획안을 만듭니다.",
+  icons: { icon: "/site-icon.png?v=3" },
 };
 
 export const viewport: Viewport = {

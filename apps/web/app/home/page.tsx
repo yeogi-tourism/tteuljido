@@ -85,7 +85,7 @@ function Hero() {
               href="/proposals/new"
               icon={<PencilSimpleLineIcon size={18} weight="bold" aria-hidden />}
               title="직접 요청하기"
-              desc="원하는 조건을 자연어로 입력"
+              desc="지역·기간·테마·대상을 직접 선택"
             />
           </div>
 
