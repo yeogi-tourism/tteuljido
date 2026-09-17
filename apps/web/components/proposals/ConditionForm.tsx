@@ -550,7 +550,7 @@ export function ConditionForm({
   );
 }
 
-/** 나이대·동반유형 칩. 색만으로 선택 여부를 나타내지 않도록 체크 아이콘을 함께 쓴다 */
+/** 동반유형 칩. 나이대 선택은 제공하지 않는다. */
 function ToggleChip({
   active,
   onClick,

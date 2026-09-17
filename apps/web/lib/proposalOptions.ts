@@ -12,9 +12,6 @@ export const PROPOSAL_THEME_OPTIONS = [
 
 export type ProposalTheme = (typeof PROPOSAL_THEME_OPTIONS)[number]["value"];
 
-export const AGE_OPTIONS = ["20대", "30대", "40대", "50대+"] as const;
-export type AgeOption = (typeof AGE_OPTIONS)[number];
-
 export const COMPANION_OPTIONS = [
   "혼자",
   "친구",
@@ -38,10 +35,6 @@ export const CONDITION_FLAG_KEYS = CONDITION_FLAGS.map(({ value }) => value);
 export const CONDITION_FLAG_LABELS = Object.fromEntries(
   CONDITION_FLAGS.map(({ value, label }) => [value, label]),
 ) as Record<string, string>;
-
-export function isAgeOption(value: string): value is AgeOption {
-  return (AGE_OPTIONS as readonly string[]).includes(value);
-}
 
 export function isCompanionOption(value: string): value is CompanionOption {
   return (COMPANION_OPTIONS as readonly string[]).includes(value);
