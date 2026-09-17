@@ -2,6 +2,7 @@ import { fetchJson } from "../fetchJson";
 import type { ProposalListResponse, ProposalStatus } from "@/types/proposals";
 import type {
   Conditions,
+  GenerationProgress,
   CourseItem,
   ParseResponse,
   ProposalDetail,
@@ -42,12 +43,19 @@ export async function parseRequest(text: string): Promise<ParseResponse> {
 export async function createProposal(
   conditions: Conditions,
   sourceCardId?: string,
+  requestId?: string,
+  signal?: AbortSignal,
 ): Promise<{ id: string }> {
   return fetchJson<{ id: string }>("/api/proposals", {
     method: "POST",
     credentials: "include",
-    body: JSON.stringify({ conditions, sourceCardId }),
-  });
+    body: JSON.stringify({ conditions, sourceCardId, requestId }),
+    signal,
+  }, { timeoutMs: null });
+}
+
+export async function getGenerationProgress(requestId: string, signal?: AbortSignal): Promise<GenerationProgress> {
+  return fetchJson(`/api/proposals/generation-progress/${encodeURIComponent(requestId)}`, { signal, cache: "no-store" });
 }
 
 export async function getProposal(id: string): Promise<ProposalDetail> {
@@ -86,11 +94,12 @@ export type CourseOperation =
 export async function editProposalCourse(
   id: string,
   operation: CourseOperation,
-): Promise<Pick<ProposalDetail, "course" | "validation"> & { diff: Record<string, unknown> }> {
-  return fetchJson(`/api/proposals/${id}/course`, {
+): Promise<ProposalDetail & { diff: Record<string, unknown> }> {
+  const result = await fetchJson<Pick<ProposalDetail, "course" | "validation"> & { diff: Record<string, unknown> }>(`/api/proposals/${id}/course`, {
     method: "PATCH",
     body: JSON.stringify(operation),
   });
+  return { ...await getProposal(id), diff: result.diff };
 }
 
 export async function applyAdditionalRequest(
@@ -125,8 +134,8 @@ export async function restoreProposalVersion(id: string, versionNo: number): Pro
  * 호출부는 반드시 await 하고 실패를 화면에 드러내야 한다 — 던지고 바로 이동하면
  * 확정되지 않은 기획을 확정된 것처럼 보여주게 된다.
  */
-export async function confirmProposal(id: string, acknowledgedWarningIds: string[] = []): Promise<void> {
-  await fetchJson<unknown>(`/api/proposals/${id}`, {
+export async function confirmProposal(id: string, acknowledgedWarningIds: string[] = []): Promise<ProposalDetail> {
+  const result = await fetchJson<{ proposal: ProposalDetail }>(`/api/proposals/${id}`, {
     method: "PATCH",
     body: JSON.stringify({
       status: "confirmed",
@@ -135,4 +144,5 @@ export async function confirmProposal(id: string, acknowledgedWarningIds: string
       summary: "상품 확정",
     }),
   });
+  return result.proposal;
 }

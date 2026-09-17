@@ -82,6 +82,7 @@ class EvidencePlace(BaseModel):
     contentId: str = Field(description="한국관광공사 콘텐츠 ID. **장소 동일성의 1순위 기준** (F-D3)")
     name: str
     category: PlaceCategory
+    visitRole: Literal["meal", "cafe"] | None = None
     summary: str = Field(max_length=200, description="청크 요약. 같은 장소의 여러 청크는 병합된다 (F-R6)")
     themes: list[ThemeName] = Field(default_factory=list)
     lat: float

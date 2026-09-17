@@ -97,9 +97,22 @@ export interface ValidationWarning {
    * 이 경고가 가리키는 장소. 그 장소가 일정에서 빠지면 경고가 해소된다.
    * 장소와 무관한 경고(숙박 미포함 등)는 비워 두고, 사용자가 확인해야만 넘어간다.
    */
-  placeName?: string;
+  placeName?: string | null;
   /** 대체 후보 개수. 0 이면 [보기] 숨김 */
   alternatives: number;
+}
+
+export interface ProposalValidation {
+  themeOk: boolean;
+  conflicts: string[];
+  warnings: ValidationWarning[];
+}
+
+export interface GenerationProgress {
+  stage: "queued" | "evidence" | "generation" | "planning" | "saving" | "completed" | "failed";
+  message: string;
+  proposalId?: string;
+  error?: { code: string; message: string };
 }
 
 export interface ProposalDetail {
@@ -112,7 +125,8 @@ export interface ProposalDetail {
   candidates: Candidate[];
   selectedCandidateId: string | null;
   course: CourseItem[];
-  validation: { themeOk: boolean; conflicts: string[]; warnings: ValidationWarning[] };
+  validation: ProposalValidation;
+  conditionSummary?: { applied: string[]; relaxed: string[]; excludedPlaceCount: number } | null;
   /** 정확 일치가 없어 서버가 지역을 유지한 채 완화한 조건 목록. */
   relaxedConditions?: string[];
   /** 조건 완화가 적용됐을 때 사용자에게 그대로 알릴 안내 문구. */

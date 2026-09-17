@@ -13,6 +13,7 @@ from app.proposals.schema import (
 )
 from app.rag.schema import EvidencePackage, EvidencePlace
 from app.shared.exceptions import ValidationFailed
+from app.proposals.candidate_rules import select_places_for_candidate, visit_role
 
 EARTH_RADIUS_KM = 6371.0088
 LONG_DISTANCE_KM = 30.0
@@ -46,66 +47,48 @@ def _slot_names(conditions: Conditions) -> list[str]:
 def _assign_slots(
     places: list[EvidencePlace], conditions: Conditions
 ) -> list[tuple[int, str, EvidencePlace]]:
-    slots = [(day, slot) for day in range(1, conditions.days + 1) for slot in _slot_names(conditions)]
-    capacity = len(slots) * 2
-    if len(places) > capacity:
-        raise ValidationFailed(
-            f"{conditions.days}일 일정에는 최대 {capacity}곳만 배치할 수 있습니다.",
-            field="conditions",
-        )
+    roles = {
+        role: greedy_order([place for place in places if visit_role(place) == role])
+        for role in ("sight", "meal", "cafe", "lodging")
+    }
+    if len(roles["sight"]) < conditions.days * 2:
+        raise ValidationFailed("하루 2곳 이상의 관광 장소를 구성할 근거가 부족합니다.", field="conditions")
+    if len(roles["meal"]) < conditions.days:
+        raise ValidationFailed("하루 1곳 이상의 식사 장소를 구성할 근거가 부족합니다.", field="conditions")
+    if conditions.nights and not roles["lodging"]:
+        raise ValidationFailed("숙박 일정에 필요한 숙박 장소가 부족합니다.", field="conditions")
 
-    assignments: dict[tuple[int, str], list[EvidencePlace]] = {slot: [] for slot in slots}
-    lodging = [place for place in places if place.category == "숙박"]
-    others = [place for place in places if place.category != "숙박"]
+    assignments: list[tuple[int, str, EvidencePlace]] = []
+    last_lodging = roles["lodging"][0] if roles["lodging"] else None
+    for day in range(1, conditions.days + 1):
+        days_left = conditions.days - day + 1
+        max_sights = 3 if conditions.nights else 2
+        sight_count = min(max_sights, len(roles["sight"]) - 2 * (days_left - 1))
+        day_sights = [roles["sight"].pop(0) for _ in range(sight_count)]
+        assignments.extend((day, "오전", place) for place in day_sights[:2])
+        if len(day_sights) > 2:
+            assignments.append((day, "오후", day_sights[2]))
 
-    # 숙박 여부는 체크박스만 믿지 않고 박수로도 강제한다. 프론트 자동 체크가
-    # 누락되거나 오래된 요청이 들어와도 1박당 숙소 1곳 규칙을 깨지 않는다.
-    if conditions.flags.lodging or conditions.nights > 0:
-        evening_slots = [slot for slot in slots if slot[1] == "저녁"]
-        if not evening_slots or len(lodging) < min(conditions.nights, len(evening_slots)):
-            raise ValidationFailed("숙박 일정에 필요한 숙박 장소가 부족합니다.", field="conditions")
-        # 숙박은 1박당 1곳만 배치한다. 남는 숙박 근거를 일반 장소처럼
-        # pending에 다시 넣으면 하루에 숙박이 2곳 이상 들어가는 문제가 생긴다.
-        unique_lodging = list(dict.fromkeys(place.contentId for place in lodging))
-        lodging_by_id = {place.contentId: place for place in lodging}
-        for slot, content_id in zip(
-            evening_slots[: conditions.nights], unique_lodging
-        ):
-            place = lodging_by_id[content_id]
-            assignments[slot].append(place)
-        lodging = []
+        meal_count = min(2, len(roles["meal"]) - (days_left - 1))
+        day_meals = [roles["meal"].pop(0) for _ in range(meal_count)]
+        assignments.append((day, "오후", day_meals[0]))
+        if len(day_meals) > 1:
+            assignments.append((day, "저녁" if conditions.nights else "오후", day_meals[1]))
 
-    # 음식점은 오전에 놓을 수 없고 하루 최대 2곳이라는 제약이 있으므로 먼저
-    # 배치한다. 일반 장소를 먼저 균등 배치하면 오후 슬롯이 선점되어, 실제로는
-    # 가능한 일정도 "배치 규칙을 만족할 슬롯 없음"으로 오판할 수 있다.
-    food = [place for place in others if place.category == "음식점"]
-    unrestricted = [place for place in others if place.category != "음식점"]
-    pending = [*food, *unrestricted, *lodging]
-    for place in pending:
-        allowed = [
-            slot for slot in slots
-            if len(assignments[slot]) < 2
-            and not (place.category == "음식점" and slot[1] == "오전")
-            and not (
-                place.category == "음식점"
-                and sum(
-                    item.category == "음식점"
-                    for candidate_slot, items in assignments.items()
-                    if candidate_slot[0] == slot[0]
-                    for item in items
-                ) >= 2
-            )
-        ]
-        if not allowed:
-            raise ValidationFailed("음식·숙박 배치 규칙을 만족할 슬롯이 없습니다.", field="conditions")
-        target = min(allowed, key=lambda slot: (len(assignments[slot]), slots.index(slot)))
-        assignments[target].append(place)
+        if roles["cafe"]:
+            cafe_slot = "저녁" if conditions.nights and len(day_meals) < 2 else "오후"
+            # Keep every slot within the existing two-place UI contract.
+            if sum(d == day and slot == cafe_slot for d, slot, _ in assignments) < 2:
+                assignments.append((day, cafe_slot, roles["cafe"].pop(0)))
 
-    return [
-        (day, slot, place)
-        for day, slot in slots
-        for place in greedy_order(assignments[(day, slot)])
-    ]
+        if day <= conditions.nights:
+            lodging = roles["lodging"].pop(0) if roles["lodging"] else last_lodging
+            if lodging is None:
+                raise ValidationFailed("숙박 일정에 필요한 숙박 장소가 부족합니다.", field="conditions")
+            last_lodging = lodging
+            # Lodging is appended after every other visit on that day.
+            assignments.append((day, "저녁", lodging))
+    return assignments
 
 
 def _make_schedulable(
@@ -205,28 +188,11 @@ def plan_candidate(
     package: EvidencePackage,
     conditions: Conditions,
 ) -> Candidate:
-    by_id = {place.contentId: place for place in package.places}
-    # LLM이 같은 장소를 후보 안에 중복 반환해도 일정에는 한 번만 넣는다.
-    selected = list(
-        dict.fromkeys(by_id[generated.contentId].contentId for generated in draft.places)
+    selected = select_places_for_candidate(
+        package, conditions, draft.type,
+        preferred_ids={place.contentId for place in draft.places},
     )
-    selected = [by_id[content_id] for content_id in selected]
-    # LLM이 숙박시설만 과다 선택하는 경우에도 여행다운 코스가 되도록
-    # 같은 지역의 상위 근거 관광지·음식점을 보완한다. 숙박은 밤 슬롯에서만
-    # 쓰이므로 낮 일정이 비는 것을 허용하지 않는다.
-    lodging_count = sum(place.category == "숙박" for place in selected)
-    daytime_target = conditions.days * 2 + (conditions.days if conditions.nights > 0 else 0)
-    selected_ids = {place.contentId for place in selected}
-    supplements = [
-        place
-        for place in sorted(package.places, key=lambda item: item.rerankScore, reverse=True)
-        if place.contentId not in selected_ids and place.category != "숙박"
-    ]
-    non_lodging_count = len(selected) - lodging_count
-    if non_lodging_count < daytime_target:
-        selected.extend(supplements[: daytime_target - non_lodging_count])
     reasons = {generated.contentId: generated.reason for generated in draft.places}
-    selected, reasons = _make_schedulable(selected, package, conditions, reasons)
     assignments = _assign_slots(selected, conditions)
     course: list[CourseItem] = []
     previous_by_slot: dict[tuple[int, str], EvidencePlace] = {}
@@ -237,7 +203,7 @@ def plan_candidate(
                 day,
                 slot,
                 place,
-                reasons[place.contentId],
+                reasons.get(place.contentId, place.summary),
                 conditions,
                 previous_by_slot.get(key),
                 draft.checkPoints,
@@ -245,10 +211,11 @@ def plan_candidate(
         )
         previous_by_slot[key] = place
 
-    dispersion, dispersion_score = _dispersion(selected)
-    evidence_ratio = sum(bool(place.evidences) for place in selected) / len(selected)
+    scheduled = [place for _, _, place in assignments]
+    dispersion, dispersion_score = _dispersion(scheduled)
+    evidence_ratio = sum(bool(place.evidences) for place in scheduled) / len(scheduled)
     data_coverage = round(
-        100 * (sum(place.dataCompleteness for place in selected) / len(selected)) * evidence_ratio
+        100 * (sum(place.dataCompleteness for place in scheduled) / len(scheduled)) * evidence_ratio
     )
     return Candidate(
         id=f"candidate-{uuid4()}",
@@ -256,7 +223,7 @@ def plan_candidate(
         label=draft.title,
         concept=draft.concept,
         placeCount=len(course),
-        staysIncluded=any(place.category == "숙박" for place in selected),
+        staysIncluded=any(place.category == "숙박" for place in scheduled),
         dispersion=dispersion,
         dispersionScore=dispersion_score,
         dataCoverage=data_coverage,

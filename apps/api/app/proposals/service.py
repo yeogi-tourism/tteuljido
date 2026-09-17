@@ -467,7 +467,13 @@ def get_evidence_package(
     인자를 노출하지 않으며 항상 실제 RAG 진입점을 사용한다.
     """
     evidence_request = build_evidence_request(conditions)
-    selected_provider = provider or build_evidence_package
+    if provider is None:
+        from app.proposals.catalog_evidence import build_catalog_package
+        region = db.scalar(select(Region).where(Region.ldong_code == conditions.ldongCode))
+        if region is None:
+            raise ValidationFailed("존재하지 않는 지역입니다.", field="ldongCode")
+        return _validate_evidence_package(build_catalog_package(db, conditions, region))
+    selected_provider = provider
 
     result = selected_provider(
         db,
@@ -480,11 +486,45 @@ def get_evidence_package(
     return _validate_evidence_package(result)
 
 
+def condition_summary(db: Session, conditions: Conditions, region: Region) -> dict:
+    """생성 결과 화면에 표시할 확정·완화 조건 요약을 만든다."""
+    del db
+    applied = [
+        f"지역: {region.area_name} {region.sigungu_name}",
+        f"기간: {conditions.nights}박 {conditions.days}일",
+    ]
+    if conditions.flags.barrierFree:
+        applied.append("장애인 접근 가능(무장애)")
+    if conditions.flags.pet:
+        applied.append("반려동물 동반 가능")
+    if conditions.mustPlaces:
+        applied.append("필수 장소: " + ", ".join(conditions.mustPlaces))
+    if conditions.excludePlaces:
+        applied.append("제외 장소: " + ", ".join(conditions.excludePlaces))
+
+    preferences = [*conditions.themes]
+    if conditions.flags.food:
+        preferences.append("음식")
+    if conditions.flags.experience:
+        preferences.append("체험")
+    if conditions.audience:
+        preferences.append(f"대상: {conditions.audience}")
+    if preferences:
+        applied.append("선호: " + ", ".join(preferences))
+
+    return {
+        "applied": applied,
+        "relaxed": [],
+        "excludedPlaceCount": len(conditions.excludePlaces),
+    }
+
+
 def create_proposal(
     db: Session,
     payload: ProposalCreateRequest,
     org_id,
     user_id,
+    *, on_progress=None,
 ) -> ProposalDetail:
     """근거 조회부터 후보 생성·일정 계산·초안 저장까지 한 트랜잭션으로 처리한다."""
 
@@ -503,11 +543,21 @@ def create_proposal(
         if card is None or card.region_id != region.id:
             raise ValidationFailed("지역과 일치하는 기회 카드를 찾을 수 없습니다.", field="sourceCardId")
 
+    report = on_progress or (lambda stage: None)
+    report("evidence")
     package = get_evidence_package(db, conditions)
+    report("generation")
     generated = generate_candidate_set(
         db, conditions, package=package, org_id=org_id
     )
+    report("planning")
     candidates = plan_candidate_set(generated.candidates, package, conditions)
+    from app.proposals.course_editing import revalidate_course
+    for candidate in candidates:
+        candidate.preview, checked = revalidate_course(db, conditions, candidate.preview)
+        if checked.conflicts or not checked.themeOk:
+            raise ValidationFailed("일정 조건을 충족할 수 없습니다: " + "; ".join(checked.conflicts),
+                field="conditions", details={"noMatch": True, "validation": checked.model_dump(mode="json")})
     recommended = next((candidate for candidate in candidates if candidate.recommended), candidates[0])
 
     proposal_id = uuid.uuid4()
@@ -524,6 +574,7 @@ def create_proposal(
         validation={"themeOk": True, "warnings": []},
         relaxedConditions=package.relaxedConditions,
         fallbackMessage=package.fallbackMessage,
+        conditionSummary=condition_summary(db, conditions, region),
     )
     stored_detail = detail.model_dump(
         mode="json", exclude={"id", "docNo", "title", "status"}
@@ -541,6 +592,7 @@ def create_proposal(
         detail=stored_detail,
         unresolved_fields=[],
     )
+    report("saving")
     db.add(row)
     db.flush()
     _sync_normalized_storage(db, row, detail)

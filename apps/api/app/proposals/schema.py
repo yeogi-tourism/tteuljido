@@ -176,7 +176,7 @@ class Conditions(StrictModel):
             raise ValueError(
                 "여행 일수는 숙박 일수보다 1일 많아야 합니다."
             )
-
+        self.flags.lodging = self.nights > 0
         return self
 
     @field_validator("themes")
@@ -338,6 +338,7 @@ class ProposalCreateRequest(StrictModel):
     """POST /api/proposals 요청 본문"""
 
     conditions: Conditions
+    requestId: str | None = Field(default=None, pattern=r"^[0-9a-fA-F-]{36}$")
     sourceCardId: str | None = Field(
         default=None,
         description="기회 카드에서 시작한 경우 원본 카드 ID",
@@ -598,6 +599,7 @@ class ProposalDetail(StrictModel):
     validation: "ProposalValidation" = Field(default_factory=lambda: ProposalValidation())
     relaxedConditions: list[str] = Field(default_factory=list)
     fallbackMessage: str | None = None
+    conditionSummary: dict | None = None
 
 
 class ValidationWarning(StrictModel):

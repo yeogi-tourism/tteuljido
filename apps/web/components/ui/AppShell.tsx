@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { AppBottomNav, AppSidebar } from "./AppNav";
 import { HealthBadge } from "./HealthBadge";
@@ -37,8 +38,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-4 px-4 md:px-6">
           <Link
             href={isPublic ? "/" : "/home"}
-            className="flex items-baseline gap-2 text-base font-bold tracking-tight text-fg hover:text-primary"
+            className="flex shrink-0 items-center gap-2 text-base font-bold tracking-tight text-fg hover:text-primary"
           >
+            <Image src="/site-icon.png" alt="" width={28} height={28} />
             뜰지도
             <span className="hidden text-[11px] font-medium tracking-wide text-fg-subtle sm:inline">
               관광상품 기획 자동화
@@ -59,7 +61,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ) : (
             <span className="flex items-center gap-3">
               <HealthBadge />
-              <RegionSelector />
+              <span className={pathname === "/dashboard" ? "hidden sm:inline-flex" : "inline-flex"}>
+                <RegionSelector />
+              </span>
               <UserChip />
             </span>
           )}

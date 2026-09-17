@@ -21,12 +21,28 @@ function UsageDashboard() {
   const today = useMemo(() => new Date(), []);
   const [range, setRange] = useState(() => ({ start: iso(new Date(today.getTime() - 6 * 86400000)), end: iso(today) }));
   const [applied, setApplied] = useState(range);
+  const [revision, setRevision] = useState(0);
+  const [error, setError] = useState<string | null>(null);
   return <div className="mx-auto flex max-w-[1200px] flex-col gap-5 px-4 py-6 md:px-6 md:py-8">
-    <header><h1 className="text-xl font-bold tracking-tight text-fg">AI 운영 현황</h1><p className="mt-1 text-sm text-fg-muted">기능별 호출량, 토큰, 예상 비용과 응답 지연을 확인합니다.</p></header>
-    <form className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-surface p-4" onSubmit={(e) => { e.preventDefault(); setApplied(range); }}>
+    <header><h1 className="text-xl font-bold tracking-tight text-fg">AI 운영 현황</h1><p className="mt-1 text-sm text-fg-muted">소속 기관의 기능별 호출량, 토큰, 예상 비용과 응답 지연을 확인합니다. 날짜는 UTC 기준이며 최대 366일까지 조회할 수 있습니다.</p></header>
+    <form className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-surface p-4" onSubmit={(e) => {
+      e.preventDefault();
+      if (!range.start || !range.end || range.start > range.end) {
+        setError("시작일은 종료일보다 늦을 수 없습니다.");
+        return;
+      }
+      if ((Date.parse(range.end) - Date.parse(range.start)) / 86400000 >= 366) {
+        setError("사용량 조회 기간은 시작일과 종료일을 포함해 366일 이하여야 합니다.");
+        return;
+      }
+      setError(null);
+      setApplied({ ...range });
+      setRevision((value) => value + 1);
+    }}>
       <DateField label="시작일" value={range.start} onChange={(start) => setRange({ ...range, start })}/><DateField label="종료일" value={range.end} onChange={(end) => setRange({ ...range, end })}/><Button type="submit" size="sm">조회</Button>
     </form>
-    <UsageResults key={`${applied.start}:${applied.end}`} start={applied.start} end={applied.end}/>
+    {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+    <UsageResults key={`${applied.start}:${applied.end}:${revision}`} start={applied.start} end={applied.end}/>
   </div>;
 }
 

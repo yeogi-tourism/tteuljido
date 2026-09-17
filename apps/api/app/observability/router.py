@@ -19,6 +19,6 @@ def get_usage(
 ) -> UsageResponse:
     if start_date > end_date:
         raise ValidationFailed("startDate는 endDate보다 늦을 수 없습니다.", field="startDate")
-    if (end_date - start_date).days > 366:
+    if (end_date - start_date).days >= 366:
         raise ValidationFailed("사용량 조회 기간은 366일 이하여야 합니다.", field="startDate")
     return UsageResponse.model_validate(usage_summary(db, ctx.org_id, start_date, end_date))

@@ -9,6 +9,7 @@ from collections import defaultdict
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
 import re
+from time import perf_counter
 import uuid
 
 from sqlalchemy import func, select
@@ -94,6 +95,7 @@ class LoggedLLMClient:
         )) or 0
         if used >= settings.LLM_DAILY_CALL_BUDGET:
             raise LlmBudgetExceeded("일일 생성 한도에 도달했습니다. 내일 다시 시도해 주세요.")
+        started = perf_counter()
         try:
             result = self._client.generate(
                 system=system,
@@ -106,8 +108,9 @@ class LoggedLLMClient:
             self._db.add(LlmRunLog(
                 **self._metadata,
                 model="unknown",
+                latency_ms=round((perf_counter() - started) * 1000),
                 stop_reason="error",
-                error=mask_sensitive(str(exc)),
+                error=(mask_sensitive(str(exc)) or "")[:500],
             ))
             self._db.commit()
             raise
@@ -162,15 +165,20 @@ def usage_summary(db: Session, org_id, start: date, end: date) -> dict:
             "errors": sum(value.stop_reason != "complete" for value in values),
             "retries": sum(value.retry_count > 0 for value in values),
             "duplicateCalls": sum(count - 1 for count in _request_counts(values).values() if count > 1),
-            "excessiveRetryRequests": sum(count > 3 for count in _request_counts(values).values()),
+            # The initial call is not a retry: four attempts mean three retries.
+            "excessiveRetryRequests": len({
+                value.request_id for value in values
+                if value.retry_count > 3 or _request_counts(values)[value.request_id] > 4
+            }),
             "budgetExceeded": daily_calls[day] >= settings.LLM_DAILY_CALL_BUDGET,
         })
     alerts = []
     for item in items:
         if item["excessiveRetryRequests"]:
             alerts.append({"code": "EXCESSIVE_RETRY", "date": item["date"], "feature": item["feature"], "count": item["excessiveRetryRequests"]})
-        if item["budgetExceeded"]:
-            alerts.append({"code": "DAILY_BUDGET", "date": item["date"], "feature": item["feature"], "count": item["calls"]})
+    for day, calls in sorted(daily_calls.items()):
+        if calls >= settings.LLM_DAILY_CALL_BUDGET:
+            alerts.append({"code": "DAILY_BUDGET", "date": day, "feature": None, "count": calls})
     for day, cost in sorted(daily_costs.items()):
         if cost >= Decimal(str(settings.LLM_DAILY_COST_ALERT_USD)):
             alerts.append({"code": "DAILY_COST", "date": day, "feature": None, "count": str(cost)})
