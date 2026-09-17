@@ -9,66 +9,401 @@
 > 한 단락 끝날 때마다 여기에 한 줄 추가한다. **사유 칸이 핵심이다** —
 > "무엇을"이 아니라 **"왜"**를 적는다. 근거 없는 결론은 다음 세션이
 > 모르고 되돌린다. 상세 절차는 `/handoff`.
-| 날짜 | 변경 내용 | 대상 | 사유 |
-|------|----------|------|------|
-| 2026-08-07 | 초기 구성(에이전트 3종+스킬 4종+오케스트레이터) | 전체 | 과제7 웹 개발 착수 |
-| 2026-08-07 | product-planner 에이전트 + service-planning 스킬 추가 | agents/product-planner.md, skills/service-planning/ | 기획 담당 부재 — 개발과 별도로 기획/차별화/심사기준 대조 역할 필요 |
-| 2026-08-07 | 백엔드/프론트 폴더 구조를 도메인별(팀원1: trends/opportunities/rag, 팀원2: proposals/documents) 최상위 분리로 변경 | skills/{fastapi-backend-build,nextjs-frontend-build,integration-qa}/, agents/{qa-inspector,frontend-developer}.md, docs/spec/{backend-structure,frontend-structure}.md | 팀원 2명이 각자 병행 개발 — 담당자별 폴더 소유로 동시 수정 충돌 최소화 |
-| 2026-08-17 | 공공API 활용매뉴얼 16종 확보·반영, `API_REGISTRY` 실측 경로 채움 | apps/api/app/shared/tour_api.py, docs/spec/external-api-spec.md, docs/reference/tourapi-guides/ | 승인 후 공식 명세 확보 — A5가 아니라 A3가 병목임이 드러남 |
-| 2026-08-17 | 지역코드를 법정동 시군구 5자리로 전면 전환(곡성 `38/7`→`46720`, 춘천 `32/1`→`51110`) | docs/spec/{data-model,api-contract}.md, apps/api/(models·schema·seeds), apps/web/(types·regionContext) | A1 v4.4에서 구 코드표가 삭제됐고 A2·A3·A4·A5·A13~15가 신코드만 받는다 — F-O1 입력 4개가 전부 이 7종에서 나옴 |
-| 2026-08-17 | 공공API 첫 연동 점검 완료 — Decoding 키 확정, 매뉴얼 미확정 6건 실측 확정 | docs/spec/{external-api-spec,data-model}.md, apps/api/scripts/tour_api_smoke.py | 실측으로 매뉴얼 오기 2건 발견(A13 파라미터명, A5 대분류값) — 가정대로 갔으면 조용히 틀렸을 것 |
-| 2026-08-18 | `REGION` 시드 방식을 xlsx 파싱 → `ldongCode2` API 실시간 호출로 변경 | docs/checklist-team1.md, docs/spec/external-api-spec.md, docs/team-conventions.md | 공모전 설명회에서 "맞춤형 다운로드 데이터는 OpenAPI 활용 인정 안 함" 명시 — 아직 미구현이라 선제적으로 방향만 수정 |
-| 2026-08-18 | P2 지역 마스터 구현 완료(`REGION`/`REGION_ALIAS`, `GET /api/regions`) — 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 사실 발견, 곡성 데모 코드 `46720`→`12720` 정정 | apps/api/app/regions/, apps/api/app/seeds.py, docs/spec/data-model.md | xlsx v1.0(전국 시도 스냅샷)조차 이 개편 이전 값이라 대조 자료로도 못 믿는다 — 실시간 호출 전환(직전 항목)이 이 사실을 잡아냈다 |
-| 2026-08-18 | LLM 프로바이더를 Google Gemini로 확정, `shared/llm/` 구현 완료 | apps/api/app/shared/llm/, apps/api/app/config.py, docs/spec/deployment-spec.md | 무료 티어로 팀원2 LLM 호출 병목을 P3 완료 전에 미리 해소. SDK가 학습 시점 지식과 달라 공식 문서 4곳 실측 후 확정 |
-| 2026-08-18 | P3 착수 — TTJ006(A2 방문자수 수집) 완료 | apps/api/app/shared/fetch_log.py, apps/api/app/metrics/ | A2가 A1과 같은 법정동 코드 체계인지 재확인 필요 — 서비스가 달라도 코드 체계 동일성은 매번 확인 대상. 발행 지연 ~1개월도 실측 확인 |
-| 2026-08-18 | TTJ008(A3 집중률 30일 예측 수집) 완료 | apps/api/app/metrics/collect_concentration.py, apps/api/app/config.py | 응답이 지역이 아니라 관광지 단위(춘천 60곳×27일)임을 실측 확인 — `METRIC_SNAPSHOT`은 평균으로 축약, 원본은 `API_FETCH_LOG` 보존 |
-| 2026-08-18 | TTJ007(A13·A14·A15 관광 수요 지표) 완료 | apps/api/app/metrics/collect_demand.py, docs/spec/data-model.md | "전체" 코드가 이미 계산된 합성치임을 실측 확인 — 가중합산 불필요. A13 첫 오퍼레이션은 신·구 행정구역이 동시에 잡히는 등 정합성이 낮음(매뉴얼에 없는 정보) |
-| 2026-08-18 | TTJ009(A1·A4·A5 중심·연관 관광지) 완료 — `PLACE`·`PLACE_HUB`·`PLACE_RELATION` 신설 | apps/api/app/places/, docs/spec/data-model.md | A4를 `PLACE_HUB`로 분리 — 곡성은 A4가 0건이라 A4만으로 "중심"을 정의하면 소규모 지역 연관관계가 사라진다. A1↔A4·A5 명칭 매칭률 25%가 상한임을 실측, `place_id` FK를 nullable로. 상세: `data-model.md` PLACE_HUB절 |
-| 2026-08-19 | TTJ010(A6·A7·A8·A11·A16 테마 관광정보) 완료 | apps/api/app/places/{models,collect_themes}.py, docs/spec/data-model.md | A7(고캠핑)의 `contentId`는 같은 필드명이지만 다른 ID 공간(3,090건 전량 미매칭). A8은 지역이 2글자 약칭이라 별칭 없이 매칭 0/144. 대상 지역 두루누비 코스 0건이라 A7·A8·A11은 전국 적재로 결정. 상세: `data-model.md` |
-| 2026-08-19 | TTJ011(A9·A12·A10 사진·다국어) 완료 — P3 공공API 수집 전체 종료 | apps/api/app/places/{models,naming,collect_media}.py, docs/spec/external-api-spec.md | A10 `contentId`가 국문과 같은 체계라던 기존 문서가 틀렸다(교집합 0, 자기 대조군으로 확인) — 영문 제목 괄호 안 국문명으로 대체 매칭. A9는 목록과 검색이 다른 집합(목록만 받으면 95% 손실). 상세: `external-api-spec.md` |
-| 2026-08-19 | P4 착수 — TTJ013(관광지 중복 제거) 완료 — `PLACE_MATCH_LOG` 신설, 4단계 판정기+배치 | apps/api/app/places/{matching,dedupe,models}.py, docs/spec/data-model.md | 실제 대상은 `PLACE` 자체 중복(2쌍)이 아니라 P3가 남긴 미매칭 FK 9,867건 — TTJ009의 "25% 상한"은 절반만 맞았다(표기 차이가 커버리지 차이의 상당 부분). 좌표는 매칭 근거로 못 쓴다(0.8m도 남남, 4km도 동일 장소 사례). 상세: `data-model.md` |
-| 2026-08-19 | 하네스 점검·동기화 — 깨진 스킬 참조 제거, 프로젝트 트리 최신화 | .claude/agents/*.md, .claude/skills/fastapi-backend-build/SKILL.md, docs/spec/backend-structure.md | 사용자 지적 — 트리거 안 되는 스킬 참조는 조용한 실패라 알아채기 어렵다 |
-| 2026-08-19 | 설계 정본 10개를 `docs/spec/`으로 이동 | docs/spec/, 참조 파일 전부 | 문서가 평평하게 쌓여 스펙과 상태 파일 구분이 안 됨. 체크리스트류는 경로 안정성 위해 이동 안 함 |
-| 2026-08-19 | 문서 최신성 감사 — 13개 문서 + 코드 주석 7곳 정정 | docs/spec/*.md, docs/*.md, apps/api/app/{auth/security,shared/llm/*}.py | 오래된 문서=틀린 지시. 존재하지 않는 `SESSION_SECRET`·`TOUR_API_MOCK` 스위치가 실재하는 것처럼 적혀 있었고, 이미 제거된 [체험 계정] 버튼을 만들라고 지시하고 있었다 — 판단 기준은 "미구현이냐"가 아니라 "사실과 다르냐" |
-| 2026-08-20 | TTJ015(파생지표 계산) 완료 | apps/api/app/metrics/{derive,derive_metrics,models}.py, docs/spec/{functional-spec,data-model}.md | F-D4 계산식 5개 중 3개가 실측과 어긋남(상세: F-D4). 증감률 검증 중 2026년 행정구역 개편이 전년 동월 비교를 조용히 끊는 걸 발견 — 곡성처럼 뒷자리가 우연히 보존된 사례로 일반화하면 광양·고흥 같은 반례를 놓친다(상세: `data-model.md`) |
-| 2026-08-24 | TTJ014(결측값·최신성 처리) 완료 — P4 결측 3유형 정리 | apps/api/app/regions/{models,legacy_codes,seed_legacy_codes}.py, apps/api/app/metrics/backfill_legacy_visitor.py, docs/spec/functional-spec.md(F-D3-2) | 행정구역 개편 중 전남+광주 통합(27곳)만 이름 기반 대응표로 복구 가능, 화성·인천 재획정(8곳)은 구조적으로 불가능 — 옛 코드 원본이 `API_FETCH_LOG.raw_response`에 남아 있어 재수집 없이 backfill. 상세: F-D3-2 |
-| 2026-08-24 | TTJ016(수집 작업 스케줄링) 완료 — P4 전체 종료 | apps/api/app/jobs/{models,collect}.py, docs/spec/functional-spec.md(F-D5) | 수집기 절반은 "이미 수집됨" 스킵이 없어 매일 돌리면 한도만 태움 — job 단위 주기 게이팅으로 해결. 착수 전 `derive_theme_fit` 중복 누적 버그(706행)부터 수정. 상세: F-D5 |
-| 2026-08-24 | P5 착수 — TTJ017(지역 현황 대시보드) 완료 | apps/api/app/trends/{router,service,schema}.py | `to_api_metric()` 재사용 확인. 예측형 지표(`concentration_risk`)의 "최신" 판정은 `target_date`(미래일 수 있음)가 아니라 `base_date` 기준이어야 함을 발견 |
-| 2026-08-24 | TTJ018(비교 지역 분석) 완료 | apps/api/app/trends/{service,schema,router}.py | min-max 정규화 붕괴가 비교 화면에서 재현(중위권 3곳이 거의 겹침) — `diversity_gap`도 반대쪽 끝에서 같은 패턴. `concentration_risk`는 전국 표본이 1곳뿐이라 `hi<=lo` 분기로 값과 무관하게 항상 50.0. 정규화 방식 자체는 TTJ019 몫으로 넘김 |
-| 2026-08-27 | 정규화 방식을 min-max → 백분위 순위(percentile rank)로 전환 확정 | apps/api/app/metrics/{derive,derive_metrics}.py, apps/api/app/trends/service.py, docs/spec/functional-spec.md(10장) | TTJ015·018이 쌓은 실측 근거(A15 극단 이상치가 정규화 범위를 독점)로 확정. 저장값(F-O1 입력)과 비교 화면 표시값 둘 다 같은 함수로 통일. 상세: F-D4 |
-| 2026-08-27 | TTJ019(기회 시그널 산출, F-O1) 완료 | apps/api/app/opportunities/{scoring,service}.py | `concentration_risk`는 계산 가능할 때만 포함하고 아니면 재정규화(전국 표본 1곳이라 항상 제외됨을 실측). `fetch_failed` 차단 조건이 파생 계층에선 결코 발생하지 않는 죽은 코드임을 확인해 `status != "ok"` 전체로 재정의. 상세: F-O1 |
-| 2026-08-27 | TTJ020(상품 테마 후보 추론, F-O2) 완료 — LLM 도메인 코드 첫 실사용 | apps/api/app/opportunities/{themes,service}.py, docs/spec/prompt-spec.md(PRM-09) | LLM 응답 근거 검증에 JSON Schema `enum` 제약을 1차 방어선으로 사용(자유 텍스트 대신 evidence 이름 집합 자체가 스키마). 곡성은 테마 3개가 `PLACE_THEME` 자체가 0건이라 후보가 구조적으로 최대 2개. 상세: F-O2 |
-| 2026-08-27 | TTJ021(방문 분산 기회, F-O3) 완료 | apps/api/app/opportunities/{distribution,service}.py | 원문의 "장소 단위 집중률"이 데이터에 없어 지역 단위 절대값 게이팅 + `PLACE_HUB`/`PLACE_RELATION` 대체 신호로 재설계. A4·A5가 같은 Tmap POI 코드 공간임을 실측 발견(25% 매칭 상한이 여기 적용 안 됨). 상세: F-O3 |
-| 2026-08-28 | TTJ022(기회 카드 생성, F-O4) 완료 — 신규 테이블(`OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`) | apps/api/app/opportunities/{models,cards,service}.py | F-O1 임계치가 카드 개별 항목이 아니라 카드 생성 자체의 게이트임을 확정 — 실측으로 곡성(58.7<60)이 카드 0장을 실제로 시연. `reason`은 LLM `pitch`를 인용하지 않는 설계를 실키 전량 실패 상황에서 증명. 상세: F-O4 |
-| 2026-08-28 | TTJ023(기회 카드 목록/필터) 완료 | apps/api/app/opportunities/{router,schema,service}.py | `regionCode`를 `trends`와 달리 목록 필터로 재해석(없는 지역코드도 404 아닌 빈 배열). `sortBy` 파라미터를 정본에 없던 것으로 추가. 상세: F-O4 |
-| 2026-08-29 | TTJ025(신규 기회 알림) 완료 — `NOTIFICATION` 테이블 신설 | apps/api/app/opportunities/{models,notifications,service,router}.py | 알림 생성을 카드 생성과 같은 트랜잭션에 묶음(별도 트랜잭션이면 재알림 유실 위험). 재알림 시 `read_at`을 되돌려야 함을 실측으로 발견. 검증 스크립트 자체의 초기화 로직 누락 버그도 잡음. 상세: F-O4 |
-| 2026-09-01 | TTJ024(아이디어로 상품 만들기, 팀원1 몫) 완료 — P5 팀원1 몫 전부 종료 | apps/api/app/opportunities/{router,service,schema}.py | 근거 장소를 `mustInclude`로 강제하지 않기로 결정(코스 길이 초과+매칭률 낮아 F-R3 완료 기준을 못 지킴) — 근거 유지는 `sourceCardId`(FK)로. `POST /api/proposals`의 수신 형식은 팀원2 확인 필요로 문서에만 명시. 상세: F-O4 |
-| 2026-09-01 | **P6 착수 — TTJ026(관광정보 청킹) 완료** (브랜치 `feat/p6-ttj026-chunking`, 이후 P5 병합분 위로 rebase) — `app/rag/{chunking,models,collect_chunks}.py` 신규. `PLACE_CHUNK` 신규 테이블(`CREATE EXTENSION vector` 첫 활성화). 춘천·곡성 435곳 전량 검증(소개문 436청크+테마 158청크=594청크) | apps/api/app/rag/{chunking,models,collect_chunks}.py, apps/api/app/config.py, apps/api/migrations/{env.py,versions/20260901_0200_*}, docs/spec/{functional-spec,data-model,backend-structure}.md, docs/checklist-team1.md | F-R1이 가리키는 소개문 데이터가 실측 전엔 한 번도 수집된 적이 없었다(`detailCommon2` 미호출) — 이번에 처음 호출해 채웠다. 테마 상세도 A6·A11은 서술형 필드 자체가 없어 억지로 지어내지 않고 최소 문장으로만 처리했다. 문단 구분 없는 텍스트는 강제로 300~600자에 맞추지 않고 그대로 1청크로 두는 규칙을 우선했다. 상세 판단·실측 수치: `functional-spec.md` F-R1. |
-| 2026-09-01 | **TTJ027(벡터 임베딩 생성) 완료 — P6 계속** (브랜치 `feat/p6-ttj026-chunking`) — `app/rag/{embedding,collect_embeddings}.py` 신규, `EmbeddingClient` 프로토콜 추가. `place_chunk.embedding`을 `vector(768)`로 확정 + HNSW 인덱스. 594청크 전량 실키 임베딩 검증 | apps/api/app/rag/{embedding,collect_embeddings,collect_chunks,models}.py, apps/api/app/shared/llm/{base,mock_provider,gemini_provider,factory}.py, apps/api/app/config.py, apps/api/migrations/versions/20260901_0300_*, docs/spec/{functional-spec,data-model}.md, docs/checklist-team1.md | 임베딩 모델은 `gemini-embedding-2`(3072차원→768 축소, 실측 확정). 문자열 리스트를 그대로 넘기면 텍스트별 벡터가 아니라 뭉친 벡터 1개가 오는 SDK 함정을 실측으로 잡았다(`types.Content`로 감싸야 함) — 몰랐으면 594청크가 조용히 1개짜리로 뭉개졌을 것. `content_hash`가 즉시 덮어써져 변경 감지가 안 되는 문제라 `embedded_content_hash` 스냅샷 컬럼을 별도로 뒀다. 상세: F-R2. |
-| 2026-09-01 | **TTJ028(메타데이터 필터 검색, F-R3) 완료 — P6 계속** (브랜치 `feat/p6-ttj026-chunking`) — `app/rag/search.py` 신규. `apply_hard_filters(db, EvidenceRequest) -> Select` + `filter_chunks()`. `scripts/hard_filter_smoke.py` 신규 | apps/api/app/rag/search.py, apps/api/scripts/hard_filter_smoke.py, docs/spec/{functional-spec,data-model,backend-structure}.md, docs/checklist-team1.md | 반려동물·무장애 필터를 청크의 `theme` 컬럼으로 걸면 검증된 장소의 소개문 청크까지 잘못 걸러진다는 게 핵심 발견 — `PLACE_THEME`에 대한 EXISTS 서브쿼리로 장소 단위 판정을 모든 청크에 균일 적용했다. `Select`를 실행 안 하고 반환하는 이유는 TTJ029가 그 위에 순위 조건을 SQL 레벨로 이어 걸어야 해서다. 상세: F-R3. |
-| 2026-09-01 | **TTJ029(하이브리드 검색, F-R4) 완료 — P6은 TTJ030부터 계속** (브랜치 `feat/p6-ttj026-chunking`) — `search.py`에 `hybrid_search()` 추가(RRF). `config.py`에 `RRF_K`·`HYBRID_SEARCH_TOP_K` 등 신설. `scripts/hybrid_search_smoke.py` 신규 | apps/api/app/rag/search.py, apps/api/app/config.py, apps/api/scripts/hybrid_search_smoke.py, docs/spec/{functional-spec,data-model,backend-structure}.md, docs/checklist-team1.md | 한국어 FTS(`simple` 토크나이저)가 조사 결합 질의에서 구조적으로 0건이 되는 걸 실측으로 확인(`'반려동물과'`≠`'반려동물'`) — 형태소 분석기 도입은 스코프 밖이라 RRF 결합으로 흡수(벡터 채널이 채움). 관계 가산점은 여러 중심에 걸려도 합산하지 않고 최선 하나만 반영(순위 조작 방지). 상세: F-R4. |
-| 2026-09-02 | **TTJ030(검색 결과 리랭킹, F-R5) 완료 — P6은 TTJ031만 남음** (브랜치 `feat/p6-ttj026-chunking`) — `app/rag/rerank.py` 신규(순수함수) + `search.py::rerank()`. `RERANK_LOG` 신설(테이블 21개). `places/{completeness,compute_completeness}.py` 신규(`data_completeness` 전량 NULL이던 것 발견·적재) | apps/api/app/rag/{rerank,search,models}.py, apps/api/app/places/{completeness,compute_completeness,matching,models}.py, apps/api/app/config.py, apps/api/migrations/versions/20260902_1745_*, apps/api/scripts/rerank_smoke.py, docs/spec/{functional-spec,data-model,backend-structure}.md, docs/checklist-team1.md | F-R5 4항목 중 `theme_fit`을 지역 단위 지표(F-D4)로 그대로 쓰면 같은 지역 후보 전원이 같은 값이라 가중치가 죽는다 — 장소 단위(검증된 테마 태그 종류 수)로 새로 정의했다. `EvidenceRequest.categories`(계약 어휘)와 `PLACE.category`(저장값)가 다른 어휘임을 실측으로 발견(대응표 없인 0건 매칭). 좌표 오류 장소(남중국해 좌표 실측 발견) 배제 로직(`usable_coords()`)도 추가. 상세: F-R5, `data-model.md` RERANK_LOG절. |
-| 2026-09-02 | **TTJ031(LLM 컨텍스트 구성, F-R6 근거 패키지 조립) 완료 — P6 파이프라인 전 구간 연결** (브랜치 `feat/p6-ttj026-chunking`) — `app/rag/evidence.py`(`build_evidence_package`·`get_replacement_candidates`). `rag/schema.py`는 안 바꿈 | apps/api/app/rag/{evidence,search}.py, apps/api/app/config.py, apps/api/scripts/evidence_smoke.py, docs/spec/{functional-spec,data-model,backend-structure}.md, docs/checklist-team1.md | `RERANK_LOG` 커밋을 호출부(팀원2)에 맡기지 않고 독립 세션에서 즉시 커밋하기로 함 — 팀원2 호출부가 실제로 아무것도 커밋 안 하는 걸 확인했기 때문. `PLACE.content_type_id`(원본 보존 컬럼)로 계약의 7종 카테고리를 복원(4종 저장값 역매핑은 불가능). 좌표 없는 장소는 패키지에서 제외(계약이 float 필수라 null 표현 불가). 팀원2 진입점에 mock 대신 실구현을 물려 호출부 수정 0줄로 동작 확인. 상세: F-R6. |
-| 2026-09-03 | **TTJ032(생성 장소 존재 검증, F-R7) 완료 — P6은 TTJ033만 남음** (브랜치 `feat/p6-ttj026-chunking`) — `app/rag/verification.py` 신규. `scripts/place_verification_smoke.py` 신규 | apps/api/app/rag/{verification,schema,evidence}.py, apps/api/scripts/place_verification_smoke.py, docs/spec/{functional-spec,data-model,backend-structure}.md, docs/checklist-team1.md | F-R7 존재 판정 범위를 원문보다 양쪽으로 넓혔다 — `merged_from_ids`(병합 이력)도 봐야 실재 장소를 오검출 안 하고, 반대로 명칭 매칭은 요청 지역 안으로 좁혀야 타 지역 동명 장소를 "찾았다"고 오통과시키지 않는다. 이 과정에서 🚨 **TTJ013 회귀(재수집이 병합을 되돌림)를 발견** — `places/` 소유라 미수정, `data-model.md`에 기록. 상세: F-R7. |
-| 2026-09-03 | **TTJ033(장소별 출처 표시) 완료 — 🎉 P6(RAG 검색) 전체 종료** (브랜치 `feat/p6-ttj026-chunking`) — `app/rag/attribution.py` 신규. `scripts/place_attribution_smoke.py` 신규 | apps/api/app/rag/{attribution,schema}.py, apps/api/scripts/place_attribution_smoke.py, docs/spec/functional-spec.md(F-R8 신설), docs/checklist-team1.md | `replaced` 항목(존재하지 않아 대체된 장소)의 추천 이유를 원래 LLM이 말한 장소 근거로 만들면 "존재하지 않는 장소의 근거"가 실재 장소 이유로 둔갑하는 함정을 발견·차단(`selection="system_replaced"`로 감추지 않고 표시). TTJ032가 찾은 TTJ013 회귀를 "같은 이름·다른 contentId"로 실제 재현, `duplicateNames`로 드러내는 쪽 택함(임의 병합 안 함). 상세: F-R8. |
-| 2026-09-03 | **`app/rag/` 6개 파일 코드 주석 실무 스타일로 정리** — 모듈 docstring 624→105줄 | apps/api/app/rag/{search,evidence,rerank,verification,attribution,chunking}.py, docs/spec/functional-spec.md(F-R1), docs/checklist-team1.md, CLAUDE.md | 서술형 주석 대부분이 정본 문서(F-R1~F-R8)와 중복이었음을 확인해 역할 분리(코드=1~3줄, 문서=근거). 반환 문자열(`RERANK_LOG.reasons`에 실제 저장되는 문구)을 주석인 줄 알고 지울 뻔한 걸 AST 비교로 잡음 — 이후 이 프로젝트의 주석 정리 규칙이 됨. |
-| 2026-09-04 | **`app/rag/` 주석 2차 압축 + CLAUDE.md/체크리스트 하네스 전면 재구성** — 변경 이력을 이 파일(`change-log.md`)로 분리 | apps/api/app/rag/*.py, CLAUDE.md, docs/change-log.md(신규), docs/checklist-team1.md | CLAUDE.md 763줄(130KB)이 매 세션 로드 부담이라 변경 이력 41행을 분리, Agent 위임 원칙 신설 계기(서브에이전트 토큰 소진 97% 경고). sonnet으로 바꿔도 토큰 수 자체는 안 줄고 계정 한도 소진 무게만 다르다는 걸 실측으로 확인(성급한 기대가 틀렸음). |
-| 2026-09-04 | **P7 착수 — TTJ055(관광사진 후보 매칭, F-G3) 완료** (브랜치 `feat/p7-ttj055-photo-matching`) — `app/places/{media_relevance,media_matching,verify_media}.py` 신규. `scripts/photo_matching_smoke.py` 신규 | apps/api/app/places/{media_relevance,media_matching,verify_media}.py, apps/api/scripts/photo_matching_smoke.py, docs/spec/{functional-spec,data-model,backend-structure}.md, docs/checklist-team1.md | F-G3 "관련성 확인" 기준을 이번에 처음 정의 — 제목/촬영지 경로+이름 정확일치+지역 일치 3조건 전부일 때만 true(자동 선택은 사람이 안 보고 나가는 경로라 불확실 허용 안 함). TTJ013 병합 회귀가 `PLACE_MEDIA` FK에서도 재현됨을 발견(재수집이 링크를 되돌림, 142건 차이) — 저장은 하되 조회는 재판정하는 구조로 우회. 상세: F-G3. |
-| 2026-09-04 | **TTJ056(공식 다국어 정보 매칭, F-G3) 완료** (브랜치 `feat/p7-ttj056-lang-matching`, TTJ055 브랜치 위 스택) — `app/places/lang_content.py` 신규. `scripts/lang_content_smoke.py` 신규 | apps/api/app/places/{lang_content,media_matching}.py, apps/api/scripts/lang_content_smoke.py, docs/spec/functional-spec.md(F-G3 다국어 절), docs/checklist-team1.md | 실제 수집된 다국어는 "en"(A10) 하나뿐임을 실측 확인 — 그 외 언어는 항상 미제공. TTJ055 판정 로직 그대로 재사용, 반환 shape만 목록→단일값으로 새로 설계(번역은 후보가 아니라 그대로 쓰는 값이라). 같은 TTJ013 회귀가 다국어에서도 재현(32 vs 35건 차이). 상세: F-G3 다국어 절. |
-| 2026-09-04 | **TTJ061(RAG 검색 품질 평가) 완료 — 🎉 P7(TTJ055·056·061) 전체 종료** (브랜치 `feat/p7-ttj061-rag-eval`) — `app/rag/evaluation.py`+`scripts/rag_eval.py`+`apps/api/evals/rag_eval_baseline.json`. 새 테이블 없음, 런타임 경로 아님 | apps/api/app/rag/evaluation.py, apps/api/scripts/rag_eval.py, apps/api/evals/rag_eval_baseline.json, docs/spec/functional-spec.md(F-R9 신설), docs/checklist-team1.md | 정답을 사람이 안 고르고 `PLACE_THEME.verified=true`에서 파생 — 데이터 늘면 정답도 같이 는다. 키워드(FTS) 채널이 21문항 중 19문항 0건(AND 결합 문제, TTJ029가 예상 못한 부분), 정답을 맞혀도 그 테마 근거를 못 물고 오는 문제(`evidenceThemeHit`) 발견 — TTJ062·063 튜닝 대상으로 남김. 베이스라인: rerank P@5 0.575. 상세: F-R9. |
-| 2026-09-07 | **프론트 실제 API 연결 — auth·org·regions·trends·opportunities** (브랜치 `feat/web-real-api-integration`, 프론트 전용) — 타입 재작성, `/dashboard`(S2)·S3·기회 카드·홈 알림을 실응답으로 교체, 광주+전남 지도 병합 | apps/web/types/{trends,opportunities,evidence}.ts, apps/web/lib/{trendMetrics,opportunityCard,koreaProvinces}.ts, apps/web/lib/api/*.ts, apps/web/app/dashboard/page.tsx, apps/web/components/dashboard/*.tsx, docs/frontend-progress.md | `USE_MOCK=false` 켜는 순간 타입 불일치로 화면이 에러 없이 깨지는 상태였음(응답 shape과 프론트 타입이 처음부터 안 맞았음, `concentrationRisk` 등) — 타입 재작성 + Evidence 뱃지 복원. 24/24 실측 통과, mock 경로 8/8도 안 깨졌음을 확인. 상세: `frontend-progress.md`. |
-| 2026-09-10 | **P9 — "근거 완전성 % 서버 이관" 완료** (브랜치 `feat/p9-evidence-coverage`, PR #38) — `app/rag/coverage.py` 신규(`compute_evidence_coverage()`, 순수 함수). `rag/schema.py`에 타입 2종 추가 | apps/api/app/rag/{coverage,schema}.py, apps/api/scripts/evidence_coverage_smoke.py, docs/spec/functional-spec.md(F-R10 신설), docs/checklist-team1.md | `CourseItem`(팀원2 계약)을 직접 안 받고 최소 입력 타입만 받게 설계 — 팀원2 스키마 변경에 안 얽히게. 저장은 안 함(TTJ031·032·033과 같은 원칙, 문서 생성 시점 고정은 호출부 책임). 남은 건 팀원2가 `proposals/`·`documents/`에 연결 + 프론트 `evidenceCoverage.ts` 제거(이슈 #11에 인계). 상세: F-R10. |
-| 2026-09-10 | **TTJ066(응답시간 기준) 완료** (브랜치 `feat/p8-ttj066-response-time`, PR #40) — 대시보드·RAG 검색 실측, `gemini_provider.py`에 타임아웃 추가 | apps/api/app/config.py, apps/api/app/shared/llm/gemini_provider.py, docs/spec/functional-spec.md(F-Q4 구현 정정), docs/checklist-team1.md | 대시보드(0.002~0.054초)·RAG 검색(mock 0.05~0.10초, 실키 0.53~0.90초) 둘 다 이미 F-Q4 목표(2초/3초) 안이라 캐싱·K축소는 안 넣음. `gemini_provider.py`에 타임아웃이 아예 없던 걸 발견·추가(`TIMEOUT_GENERATION_SEC`·`EMBEDDING_TIMEOUT_SEC`). 팀원2 몫(상품생성·문서생성 응답시간)은 미착수. |
-| 2026-09-10 | **세션 마무리 — PR #35·#38·#39·#40 전부 머지 확인, 체크리스트 0장 포인터 정정** | docs/checklist-team1.md | 0장이 "PR 대기"로 남아있던 걸 실제 머지 상태로 정정. `apps/api/.env.example`은 `.env*` 패턴이라 Claude 세션 권한이 접근을 막아 TTJ066이 추가한 설정 두 줄을 못 넣었다(코드 기본값 있어 동작엔 지장 없음) — 사람이 직접 추가할 것. |
-| 2026-09-10 | **문서 역할 재분리 — change-log/backend-structure/functional-spec 3종 압축**(PR #41) | docs/change-log.md, docs/spec/{backend-structure,functional-spec}.md | 세 문서가 같은 판단 서사를 반복 서술하며 점점 길어지던 문제(change-log 159KB, functional-spec 180KB) — 실무 ADR/스펙/체인지로그 3분리 관례를 적용해 정본은 지금 사실만, 서사는 change-log 한 줄로 역할을 나눴다. 압축 전 spec 문서에 실측값이 실제로 다 옮겨져 있는지 grep으로 개별 확인 후 진행(정보 손실 없음), 설정값 상수는 config.py 소스와 재대조. `checklist-team1.md` 0장에도 같은 문제가 남아 있어 다음 정리 후보로 남김 |
-| 2026-09-11 | **이슈 #18 실제 RAG·기회카드→상품 연결 완료** — 기획 생성은 `build_evidence_package()`→후보 3안 단일 Gemini 호출→PostgreSQL 저장, 기회카드 목록·읽음·전환은 프론트에서 실 API 고정 | apps/api/app/proposals/{service,candidate_generation}.py, apps/web/lib/api/{proposals,opportunities}.ts, apps/web/app/proposals/, docs/frontend-progress.md | 운영 mock 분기와 데모 localStorage 초기화 UI를 제거했다. 429는 재호출하지 않고 `LLM_RATE_LIMITED`로 반환해 무료 티어 호출을 보호한다. 테스트 provider는 외부 호출 없는 단위·장애 검증에만 유지한다. |
-| 2026-09-12 | **실키 연동 실측 + P0 재점검 + stale 체크박스 2건 정정** | docs/checklist-team1.md | 사용자가 채운 실키(TourAPI·Gemini)로 로컬 스택을 직접 띄워 GOKSEONG·CHUNCHEON 두 조직 로그인 포함 백엔드 8개 엔드포인트+프론트 빌드를 실측 통과시켰다. 이 과정에서 CHUNCHEON admin 로컬 비번이 유실 상태였던 걸 발견 — 시드가 멱등이라 새 `SEED_ADMIN_PASSWORD`가 기존 계정에 소급 적용 안 됨을 실측으로 확인, `admin123`으로 DB 직접 재설정(로컬 전용). 이어서 P0 4항목을 사용자와 재확인: 콘텐츠랩 가입·`COLLECT_TARGET_REGIONS` 확정은 완료로 반영, 운영계정 트래픽 증설·개발/운영키 분리는 "데모 범위가 애초에 2개 지역뿐이라 필요 자체가 없다"는 근거로 불필요 재분류(전국 확장 시 재검토 조건부). TTJ001 체크박스도 "백엔드 연결 대기"로 방치돼 있었으나 P9(PR #35)에서 이미 연결 끝난 stale 상태였음을 코드로 확인해 정정 — **체크리스트를 실제 작업 순서로 오인해 안 해도 될 일을 할 뻔한 사례**라 다음 세션은 P0/P9 재작업 불필요. |
-| 2026-09-12 | **`InMemoryQuotaTracker` → `DbQuotaTracker`(`API_FETCH_LOG` 집계) 교체** (브랜치 `fix/api-quota-db-persistence`) — `fetch_log.py`에 신규 클래스 추가, `TourApiClient()` 생성부 8곳(수집기 7개+`regions/seed.py`) 전환, `regions/seed.py`의 `fetch_provinces`·`fetch_sigungu`에 누락됐던 `record_fetch` 추가 | apps/api/app/shared/{fetch_log,tour_api}.py, apps/api/app/{metrics/collect_{visitor,demand,concentration},places/collect_{places,media,themes},rag/collect_chunks,regions/seed}.py, apps/api/tests/shared/test_fetch_log_quota.py, docs/checklist-team1.md | 프로세스 재시작(크래시→도커 재기동 등)에 카운트가 0으로 리셋돼 정지선(800/1000)이 무력화되는 문제 — DB 집계로 바꾸면 재시작에도 유지된다. 구현체를 `tour_api.py`가 아니라 `fetch_log.py`에 둔 이유는 순환 import 회피. `record()`를 no-op으로 둔 이유는 `record_fetch()`가 이미 기록해서 중복 집계 방지. 재시도 단위 정밀 카운트는 포기(허용 범위는 정지선의 20% 마진). 로컬 PostgreSQL로 오늘/어제 구분·API별 합산·재시작 시뮬레이션 검증(5건 통과), 기존 회귀 테스트 69+6건도 안 깨짐 확인 |
-| 2026-09-12 | **실키로 수집 job 재실행 → `visitor_change_rate` 269개 지역 전체 `no_data` 발견·2025-08 백필로 복구** | apps/api/app/metrics/collect_visitor.py(호출만, 코드 변경 없음), docs/spec/functional-spec.md(F-D3-2 참고 절 추가) | 기준월이 7월→8월로 넘어가며 "전년 동월(2025-08) 방문자수가 DB에 원래부터 없었다"는 게 드러남 — `collect_visitor`(F-D5)가 올해 쪽 날짜만 자동 전진시키고 작년 동월은 스케줄러가 절대 안 채우는 구조라, 지금까지는 초기 개발 테스트 때 우연히 남은 2025-07 3일치로 근근이 버텨온 것뿐이었다(코드 버그 아님, 이번 실행이 유발한 문제도 아님 — 시간이 지나 기준월이 바뀌면 언제든 터질 잠재 결함이었음). `collect_visitor.run(2025-08-01, 2025-08-31)` 수동 백필(공공API 재조회, 조작 아님) + `derive_metrics` 재계산으로 261/269 `ok` 복구(나머지 8곳은 인천·화성 재획정으로 원래 영구 매핑 불가, F-D3-2 유형1). **매달 반복될 패턴**이라 재발 시 대응 절차를 `functional-spec.md` F-D3-2에 남김 — 자동화는 아직 안 함. |
-| 2026-09-12 | **지역 셀렉터에 검색 자동완성 추가** | apps/web/components/ui/RegionSelector.tsx | 269개 지역을 네이티브 `<select>` 스크롤로 고르던 게 불편하다는 사용자 지적 — 검색 콤보박스(타이핑 시 시도·시군구 부분일치 필터, 방향키 이동, Enter 선택, Esc/바깥클릭 닫힘)로 교체. 헤더·지역비교·조건입력폼 등 4곳이 공유하는 컴포넌트라 한 파일 수정으로 전체 반영. 초성 검색은 안 넣음(라이브러리 없이 정확도 낮게 구현하느니 없는 게 나음). effect 안 동기 setState 린트 에러를 열기 버튼 클릭 핸들러로 옮겨 해결. |
-| 2026-09-13 | **이슈 #17·#18 실제 프론트 E2E 재검증 및 일정 배치 보강** | apps/api/app/proposals/candidate_planning.py, apps/api/tests/proposals/test_candidate_generation.py, apps/web/lib/mocks/proposalDetail.ts | `origin/develop`을 반영한 로컬 스택에서 조건 파싱→실제 RAG 근거 패키지→Gemini 후보 3안→PostgreSQL 저장→후보 선택→새로고침·목록 복원을 브라우저로 통과했다. 음식 장소가 오후 슬롯을 초과하는 실데이터 조합을 발견해 제한 슬롯을 먼저 배정하고, 초과분은 RAG 패키지의 차순위 비음식 장소로 결정론적으로 보완하도록 수정했다(추가 LLM 호출 없음). 기회카드는 실데이터 점수 게이트로 현재 0건임을 API·화면 양쪽에서 확인했으며 mock 카드는 만들지 않았다. |
-| 2026-09-14 | **LLM 모델을 `gemini-3.7-flash`→`gemini-3.5-flash-lite`로 전환 + 429 응답에 `retryAfterSec` 실측값 반영** (브랜치 `fix/llm-model-and-rate-limit-message`) | apps/api/app/config.py, apps/api/app/shared/llm/{base,gemini_provider}.py, apps/api/app/proposals/{service,candidate_generation}.py, apps/api/tests/proposals/test_parse_service.py, docs/spec/{prompt-spec,deployment-spec,api-contract}.md, CLAUDE.md | AI Studio `aistudio.google.com/rate-limit` 이 프로젝트 실측(사용자 제공): `gemini-3.7-flash` 무료 티어가 RPM 5·RPD 20인데 최근 28일 관측 최대 RPM 9·RPD 49로 둘 다 상시 초과 — 하루 한도 소진 시 당일 복구 불가. 모델 ID는 추측하지 않고 `ai.google.dev/gemini-api/docs/models`(및 `.md.txt` 원문, 모델별 개별 페이지) 3회 교차 조회로 `gemini-3.5-flash-lite` 존재·정확한 문자열을 확정(정확한 무료 티어 RPD 수치는 공식 문서에 없음 — AI Studio 대시보드 전용). `.env`가 이 워크트리에 없어 **실키 스모크는 못 함** — mock 프로바이더 배선·회귀 테스트로만 검증. 부수로 `LLMResult`에 `retry_after_sec` 필드가 애초에 없어(임베딩 쪽만 있었음) 429여도 항상 "잠시 후"로 뭉개지던 걸 발견 — `gemini_provider.py`가 이미 파싱해 두던 `_parse_retry_after_sec()`를 `generate()` 예외 경로에 연결하고, `proposals/service.py`(자연어 파싱)·`candidate_generation.py`(3안 생성) 두 429 발생 지점 모두에 `details={"retryAfterSec": N}`으로 반영(이슈 브리프는 전자만 지목했으나 후자도 같은 결함이라 함께 수정). `AppError.details`가 `_body()`에서 `error` 객체에 평탄하게 병합됨을 코드로 확인해 계약 문서엔 `error.retryAfterSec`(중첩 아님)로 정확히 표기. |
-| 2026-09-14 | **기획 만들기 화면 — 지역·기간·테마·대상·장소·체크박스를 파싱 없이 상시 입력 가능한 폼으로, 자유텍스트는 `extraNote`(참고용 보조 서술)로 격하** (브랜치 `feat/proposal-new-ux-integration`, 병렬 서브에이전트 4개 결과를 손으로 통합) | apps/web/app/proposals/new/page.tsx, apps/web/components/proposals/ConditionForm.tsx, apps/web/types/proposalDetail.ts, apps/api/app/proposals/schema.py, apps/api/app/proposals/service.py(`_build_evidence_query`), apps/api/migrations/versions/20260914_1400_candidate_prompt_extranote.py, apps/api/tests/proposals/test_evidence_boundary.py, docs/spec/api-contract.md | 종전엔 "조건 분석"(LLM 파싱) 성공 전엔 기간·테마·대상 폼 자체가 안 보였고, 파싱 실패(429 등)하면 아무것도 못 채웠다 — 구조화 가능한 값은 LLM 없이도 바로 입력 가능하게 폼을 상시 노출하고, "조건 분석"은 비어 있는 필드만 채우는 편의 기능으로 낮췄다(`key` 리마운트 대신 render-time state 조정 패턴으로 병합 — 사용자가 이미 채운 값은 안 덮어씀). 자유텍스트는 구조화 필드로 못 담는 요청("수영장 있는 호텔" 등)을 위해 남기되, 파싱 여부와 무관하게 `Conditions.extraNote`로 항상 함께 전송해 상품 생성 프롬프트에 참고 정도로만 반영(강제 매칭 아님 — 지어낸 장소 금지 원칙 그대로). 지역 드롭다운 상시화 + 대상 나이대/동반유형 칩화는 이 작업 전 라운드에서 별도 서브에이전트가 만들었는데 base가 서로 달라 자동 병합이 안 돼(각각 develop 기준 worktree) 4개 결과물을 diff 직접 읽고 손으로 합쳤다. 브라우저 실측으로 "텍스트 전혀 안 쓰고 지역+기간만 채워 바로 생성"(`/api/proposals/parse` 호출 0회) 경로와 "직접 고른 테마가 재파싱에도 안 사라지는" 병합 동작을 둘 다 확인. |
-| 2026-09-14 | **지도 클릭 시 헤더 지역이 안 바뀌는 버그 + 상품 생성 실패 시 입력값이 초기화되는 버그 수정** | apps/web/components/dashboard/KoreaMap.tsx, apps/web/app/proposals/new/page.tsx | ①`KoreaMap`이 `router.push('/dashboard?area=...')`로만 이동시켰는데 `RegionProvider`는 `?area=` 쿼리를 최초 마운트 시 한 번만 읽는 구조(레이아웃 상주라 페이지 이동으론 안 바뀜) — 지도에서 다른 지역을 클릭해도 이전 지역이 계속 보였다. `setArea()`(이미 이 용도로 존재하던 context 함수)를 직접 호출하도록 수정, 아무도 안 읽던 `sessionStorage.setItem("tj:area", ...)` 죽은 코드도 제거. ②`if (creating) return <GeneratingScreen/>` 조건부 리턴이 폼 전체를 다른 트리로 갈아치워, 상품 생성 실패 후 되돌아오면 `ConditionForm`이 새로 마운트되며 로컬 state(기간·테마·대상 등 방금 입력한 값)가 전부 날아갔다 — 위 폼 상시노출 작업으로 사용자가 채우는 양이 늘면서 피해가 커져 같이 고침. `creating`이어도 폼을 언마운트하지 않고 `hidden` 속성으로만 가리도록 변경(React가 같은 트리 위치의 컴포넌트를 유지하므로 state 보존이 구조적으로 보장됨). |
-| 2026-09-14 | **이슈 #19 코스 편집·추가 요청·재검증 실제 API 연결** | apps/api/app/{places/router.py,proposals/course_editing.py}, apps/web/components/proposals/{CourseEditor,PlacePickerModal}.tsx, apps/web/lib/api/{places,proposals}.ts | 순서 변경·동일 유형 교체·추가·제외·우천 실내 대체·숙박 제외를 실제 `PLACE`·`PLACE_CHUNK`·`PLACE_THEME`와 버전 저장에 연결했다. 대체 후보는 팀원1의 `get_replacement_candidates()`를 재사용하되 유형·조건 요청에는 임베딩 질의를 만들지 않아 Gemini 호출을 0회로 유지한다. 편집마다 거리·충돌·테마를 서버에서 재검증하며 미해결 상태의 확정 요청은 서버도 거부한다. |
-| 2026-09-15 | **이슈 #21 생성 품질·보안·비용 평가 기능 구현** — `LLM_RUN_LOG`, 저장 전 민감정보 마스킹, 전역 호출 예산, 관리자 토큰·비용·p95·이상 탐지 화면, 기획 품질 카드, 30초 타임아웃·재시도, A/B·품질 실행기 추가 | apps/api/app/observability/, apps/api/app/proposals/{models,service,candidate_generation,router}.py, apps/api/app/opportunities/service.py, apps/web/app/admin/llm/, apps/web/components/proposals/QualityCard.tsx, apps/api/scripts/{generation_eval,prompt_ab_compare}.py | 실패한 생성 요청도 재현할 수 있게 로그를 바깥 기획 저장과 독립 커밋하고, 비용·한도는 설정값으로 분리했다. 화면은 장시간 요청의 단계 안내와 안전한 중단·재시도를 제공한다. 실제 Gemini A/B·요청형/선제형 3회 반복과 목표 p95 판정은 테스트 단계로 명확히 분리했다. |
+
+## 2026-08-07
+
+### 초기 구성(에이전트 3종+스킬 4종+오케스트레이터)
+
+- **대상:** 전체
+- **사유:** 과제7 웹 개발 착수
+
+### product-planner 에이전트 + service-planning 스킬 추가
+
+- **대상:** agents/product-planner.md, skills/service-planning/
+- **사유:** 기획 담당 부재 — 개발과 별도로 기획/차별화/심사기준 대조 역할 필요
+
+### 백엔드/프론트 폴더 구조를 도메인별(팀원1: trends/opportunities/rag, 팀원2: proposals/documents) 최상위 분리로 변경
+
+- **대상:** skills/{fastapi-backend-build,nextjs-frontend-build,integration-qa}/, agents/{qa-inspector,frontend-developer}.md, docs/spec/{backend-structure,frontend-structure}.md
+- **사유:** 팀원 2명이 각자 병행 개발 — 담당자별 폴더 소유로 동시 수정 충돌 최소화
+
+---
+
+## 2026-08-17
+
+### 공공API 활용매뉴얼 16종 확보·반영, `API_REGISTRY` 실측 경로 채움
+
+- **대상:** apps/api/app/shared/tour_api.py, docs/spec/external-api-spec.md, docs/reference/tourapi-guides/
+- **사유:** 승인 후 공식 명세 확보 — A5가 아니라 A3가 병목임이 드러남
+
+### 지역코드를 법정동 시군구 5자리로 전면 전환(곡성 `38/7`→`46720`, 춘천 `32/1`→`51110`)
+
+- **대상:** docs/spec/{data-model,api-contract}.md, apps/api/(models·schema·seeds), apps/web/(types·regionContext)
+- **사유:** A1 v4.4에서 구 코드표가 삭제됐고 A2·A3·A4·A5·A13~15가 신코드만 받는다 — F-O1 입력 4개가 전부 이 7종에서 나옴
+
+### 공공API 첫 연동 점검 완료 — Decoding 키 확정, 매뉴얼 미확정 6건 실측 확정
+
+- **대상:** docs/spec/{external-api-spec,data-model}.md, apps/api/scripts/tour_api_smoke.py
+- **사유:** 실측으로 매뉴얼 오기 2건 발견(A13 파라미터명, A5 대분류값) — 가정대로 갔으면 조용히 틀렸을 것
+
+---
+
+## 2026-08-18
+
+### `REGION` 시드 방식을 xlsx 파싱 → `ldongCode2` API 실시간 호출로 변경
+
+- **대상:** docs/checklist-team1.md, docs/spec/external-api-spec.md, docs/team-conventions.md
+- **사유:** 공모전 설명회에서 "맞춤형 다운로드 데이터는 OpenAPI 활용 인정 안 함" 명시 — 아직 미구현이라 선제적으로 방향만 수정
+
+### P2 지역 마스터 구현 완료(`REGION`/`REGION_ALIAS`, `GET /api/regions`) — 광주·전남이 `전남광주통합특별시`(코드 `12`)로 통합된 사실 발견, 곡성 데모 코드 `46720`→`12720` 정정
+
+- **대상:** apps/api/app/regions/, apps/api/app/seeds.py, docs/spec/data-model.md
+- **사유:** xlsx v1.0(전국 시도 스냅샷)조차 이 개편 이전 값이라 대조 자료로도 못 믿는다 — 실시간 호출 전환(직전 항목)이 이 사실을 잡아냈다
+
+### LLM 프로바이더를 Google Gemini로 확정, `shared/llm/` 구현 완료
+
+- **대상:** apps/api/app/shared/llm/, apps/api/app/config.py, docs/spec/deployment-spec.md
+- **사유:** 무료 티어로 팀원2 LLM 호출 병목을 P3 완료 전에 미리 해소. SDK가 학습 시점 지식과 달라 공식 문서 4곳 실측 후 확정
+
+### P3 착수 — TTJ006(A2 방문자수 수집) 완료
+
+- **대상:** apps/api/app/shared/fetch_log.py, apps/api/app/metrics/
+- **사유:** A2가 A1과 같은 법정동 코드 체계인지 재확인 필요 — 서비스가 달라도 코드 체계 동일성은 매번 확인 대상. 발행 지연 ~1개월도 실측 확인
+
+### TTJ008(A3 집중률 30일 예측 수집) 완료
+
+- **대상:** apps/api/app/metrics/collect_concentration.py, apps/api/app/config.py
+- **사유:** 응답이 지역이 아니라 관광지 단위(춘천 60곳×27일)임을 실측 확인 — `METRIC_SNAPSHOT`은 평균으로 축약, 원본은 `API_FETCH_LOG` 보존
+
+### TTJ007(A13·A14·A15 관광 수요 지표) 완료
+
+- **대상:** apps/api/app/metrics/collect_demand.py, docs/spec/data-model.md
+- **사유:** "전체" 코드가 이미 계산된 합성치임을 실측 확인 — 가중합산 불필요. A13 첫 오퍼레이션은 신·구 행정구역이 동시에 잡히는 등 정합성이 낮음(매뉴얼에 없는 정보)
+
+### TTJ009(A1·A4·A5 중심·연관 관광지) 완료 — `PLACE`·`PLACE_HUB`·`PLACE_RELATION` 신설
+
+- **대상:** apps/api/app/places/, docs/spec/data-model.md
+- **사유:** A4를 `PLACE_HUB`로 분리 — 곡성은 A4가 0건이라 A4만으로 "중심"을 정의하면 소규모 지역 연관관계가 사라진다. A1↔A4·A5 명칭 매칭률 25%가 상한임을 실측, `place_id` FK를 nullable로. 상세: `data-model.md` PLACE_HUB절
+
+---
+
+## 2026-08-19
+
+### TTJ010(A6·A7·A8·A11·A16 테마 관광정보) 완료
+
+- **대상:** apps/api/app/places/{models,collect_themes}.py, docs/spec/data-model.md
+- **사유:** A7(고캠핑)의 `contentId`는 같은 필드명이지만 다른 ID 공간(3,090건 전량 미매칭). A8은 지역이 2글자 약칭이라 별칭 없이 매칭 0/144. 대상 지역 두루누비 코스 0건이라 A7·A8·A11은 전국 적재로 결정. 상세: `data-model.md`
+
+### TTJ011(A9·A12·A10 사진·다국어) 완료 — P3 공공API 수집 전체 종료
+
+- **대상:** apps/api/app/places/{models,naming,collect_media}.py, docs/spec/external-api-spec.md
+- **사유:** A10 `contentId`가 국문과 같은 체계라던 기존 문서가 틀렸다(교집합 0, 자기 대조군으로 확인) — 영문 제목 괄호 안 국문명으로 대체 매칭. A9는 목록과 검색이 다른 집합(목록만 받으면 95% 손실). 상세: `external-api-spec.md`
+
+### P4 착수 — TTJ013(관광지 중복 제거) 완료 — `PLACE_MATCH_LOG` 신설, 4단계 판정기+배치
+
+- **대상:** apps/api/app/places/{matching,dedupe,models}.py, docs/spec/data-model.md
+- **사유:** 실제 대상은 `PLACE` 자체 중복(2쌍)이 아니라 P3가 남긴 미매칭 FK 9,867건 — TTJ009의 "25% 상한"은 절반만 맞았다(표기 차이가 커버리지 차이의 상당 부분). 좌표는 매칭 근거로 못 쓴다(0.8m도 남남, 4km도 동일 장소 사례). 상세: `data-model.md`
+
+### 하네스 점검·동기화 — 깨진 스킬 참조 제거, 프로젝트 트리 최신화
+
+- **대상:** .claude/agents/*.md, .claude/skills/fastapi-backend-build/SKILL.md, docs/spec/backend-structure.md
+- **사유:** 사용자 지적 — 트리거 안 되는 스킬 참조는 조용한 실패라 알아채기 어렵다
+
+### 설계 정본 10개를 `docs/spec/`으로 이동
+
+- **대상:** docs/spec/, 참조 파일 전부
+- **사유:** 문서가 평평하게 쌓여 스펙과 상태 파일 구분이 안 됨. 체크리스트류는 경로 안정성 위해 이동 안 함
+
+### 문서 최신성 감사 — 13개 문서 + 코드 주석 7곳 정정
+
+- **대상:** docs/spec/*.md, docs/*.md, apps/api/app/{auth/security,shared/llm/*}.py
+- **사유:** 오래된 문서=틀린 지시. 존재하지 않는 `SESSION_SECRET`·`TOUR_API_MOCK` 스위치가 실재하는 것처럼 적혀 있었고, 이미 제거된 [체험 계정] 버튼을 만들라고 지시하고 있었다 — 판단 기준은 "미구현이냐"가 아니라 "사실과 다르냐"
+
+---
+
+## 2026-08-20
+
+### TTJ015(파생지표 계산) 완료
+
+- **대상:** apps/api/app/metrics/{derive,derive_metrics,models}.py, docs/spec/{functional-spec,data-model}.md
+- **사유:** F-D4 계산식 5개 중 3개가 실측과 어긋남(상세: F-D4). 증감률 검증 중 2026년 행정구역 개편이 전년 동월 비교를 조용히 끊는 걸 발견 — 곡성처럼 뒷자리가 우연히 보존된 사례로 일반화하면 광양·고흥 같은 반례를 놓친다(상세: `data-model.md`)
+
+---
+
+## 2026-08-24
+
+### TTJ014(결측값·최신성 처리) 완료 — P4 결측 3유형 정리
+
+- **대상:** apps/api/app/regions/{models,legacy_codes,seed_legacy_codes}.py, apps/api/app/metrics/backfill_legacy_visitor.py, docs/spec/functional-spec.md(F-D3-2)
+- **사유:** 행정구역 개편 중 전남+광주 통합(27곳)만 이름 기반 대응표로 복구 가능, 화성·인천 재획정(8곳)은 구조적으로 불가능 — 옛 코드 원본이 `API_FETCH_LOG.raw_response`에 남아 있어 재수집 없이 backfill. 상세: F-D3-2
+
+### TTJ016(수집 작업 스케줄링) 완료 — P4 전체 종료
+
+- **대상:** apps/api/app/jobs/{models,collect}.py, docs/spec/functional-spec.md(F-D5)
+- **사유:** 수집기 절반은 "이미 수집됨" 스킵이 없어 매일 돌리면 한도만 태움 — job 단위 주기 게이팅으로 해결. 착수 전 `derive_theme_fit` 중복 누적 버그(706행)부터 수정. 상세: F-D5
+
+### P5 착수 — TTJ017(지역 현황 대시보드) 완료
+
+- **대상:** apps/api/app/trends/{router,service,schema}.py
+- **사유:** `to_api_metric()` 재사용 확인. 예측형 지표(`concentration_risk`)의 "최신" 판정은 `target_date`(미래일 수 있음)가 아니라 `base_date` 기준이어야 함을 발견
+
+### TTJ018(비교 지역 분석) 완료
+
+- **대상:** apps/api/app/trends/{service,schema,router}.py
+- **사유:** min-max 정규화 붕괴가 비교 화면에서 재현(중위권 3곳이 거의 겹침) — `diversity_gap`도 반대쪽 끝에서 같은 패턴. `concentration_risk`는 전국 표본이 1곳뿐이라 `hi<=lo` 분기로 값과 무관하게 항상 50.0. 정규화 방식 자체는 TTJ019 몫으로 넘김
+
+---
+
+## 2026-08-27
+
+### 정규화 방식을 min-max → 백분위 순위(percentile rank)로 전환 확정
+
+- **대상:** apps/api/app/metrics/{derive,derive_metrics}.py, apps/api/app/trends/service.py, docs/spec/functional-spec.md(10장)
+- **사유:** TTJ015·018이 쌓은 실측 근거(A15 극단 이상치가 정규화 범위를 독점)로 확정. 저장값(F-O1 입력)과 비교 화면 표시값 둘 다 같은 함수로 통일. 상세: F-D4
+
+### TTJ019(기회 시그널 산출, F-O1) 완료
+
+- **대상:** apps/api/app/opportunities/{scoring,service}.py
+- **사유:** `concentration_risk`는 계산 가능할 때만 포함하고 아니면 재정규화(전국 표본 1곳이라 항상 제외됨을 실측). `fetch_failed` 차단 조건이 파생 계층에선 결코 발생하지 않는 죽은 코드임을 확인해 `status != "ok"` 전체로 재정의. 상세: F-O1
+
+### TTJ020(상품 테마 후보 추론, F-O2) 완료 — LLM 도메인 코드 첫 실사용
+
+- **대상:** apps/api/app/opportunities/{themes,service}.py, docs/spec/prompt-spec.md(PRM-09)
+- **사유:** LLM 응답 근거 검증에 JSON Schema `enum` 제약을 1차 방어선으로 사용(자유 텍스트 대신 evidence 이름 집합 자체가 스키마). 곡성은 테마 3개가 `PLACE_THEME` 자체가 0건이라 후보가 구조적으로 최대 2개. 상세: F-O2
+
+### TTJ021(방문 분산 기회, F-O3) 완료
+
+- **대상:** apps/api/app/opportunities/{distribution,service}.py
+- **사유:** 원문의 "장소 단위 집중률"이 데이터에 없어 지역 단위 절대값 게이팅 + `PLACE_HUB`/`PLACE_RELATION` 대체 신호로 재설계. A4·A5가 같은 Tmap POI 코드 공간임을 실측 발견(25% 매칭 상한이 여기 적용 안 됨). 상세: F-O3
+
+---
+
+## 2026-08-28
+
+### TTJ022(기회 카드 생성, F-O4) 완료 — 신규 테이블(`OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`)
+
+- **대상:** apps/api/app/opportunities/{models,cards,service}.py
+- **사유:** F-O1 임계치가 카드 개별 항목이 아니라 카드 생성 자체의 게이트임을 확정 — 실측으로 곡성(58.7<60)이 카드 0장을 실제로 시연. `reason`은 LLM `pitch`를 인용하지 않는 설계를 실키 전량 실패 상황에서 증명. 상세: F-O4
+
+### TTJ023(기회 카드 목록/필터) 완료
+
+- **대상:** apps/api/app/opportunities/{router,schema,service}.py
+- **사유:** `regionCode`를 `trends`와 달리 목록 필터로 재해석(없는 지역코드도 404 아닌 빈 배열). `sortBy` 파라미터를 정본에 없던 것으로 추가. 상세: F-O4
+
+---
+
+## 2026-08-29
+
+### TTJ025(신규 기회 알림) 완료 — `NOTIFICATION` 테이블 신설
+
+- **대상:** apps/api/app/opportunities/{models,notifications,service,router}.py
+- **사유:** 알림 생성을 카드 생성과 같은 트랜잭션에 묶음(별도 트랜잭션이면 재알림 유실 위험). 재알림 시 `read_at`을 되돌려야 함을 실측으로 발견. 검증 스크립트 자체의 초기화 로직 누락 버그도 잡음. 상세: F-O4
+
+---
+
+## 2026-09-01
+
+### TTJ024(아이디어로 상품 만들기, 팀원1 몫) 완료 — P5 팀원1 몫 전부 종료
+
+- **대상:** apps/api/app/opportunities/{router,service,schema}.py
+- **사유:** 근거 장소를 `mustInclude`로 강제하지 않기로 결정(코스 길이 초과+매칭률 낮아 F-R3 완료 기준을 못 지킴) — 근거 유지는 `sourceCardId`(FK)로. `POST /api/proposals`의 수신 형식은 팀원2 확인 필요로 문서에만 명시. 상세: F-O4
+
+### P6 착수 — TTJ026(관광정보 청킹) 완료 (브랜치 `feat/p6-ttj026-chunking`, 이후 P5 병합분 위로 rebase) — `app/rag/{chunking,models,collect_chunks}.py` 신규. `PLACE_CHUNK` 신규 테이블(`CREATE EXTENSION vector` 첫 활성화). 춘천·곡성 435곳 전량 검증(소개문 436청크+테마 158청크=594청크)
+
+- **대상:** apps/api/app/rag/{chunking,models,collect_chunks}.py, apps/api/app/config.py, apps/api/migrations/{env.py,versions/20260901_0200_*}, docs/spec/{functional-spec,data-model,backend-structure}.md, docs/checklist-team1.md
+- **사유:** F-R1이 가리키는 소개문 데이터가 실측 전엔 한 번도 수집된 적이 없었다(`detailCommon2` 미호출) — 이번에 처음 호출해 채웠다. 테마 상세도 A6·A11은 서술형 필드 자체가 없어 억지로 지어내지 않고 최소 문장으로만 처리했다. 문단 구분 없는 텍스트는 강제로 300~600자에 맞추지 않고 그대로 1청크로 두는 규칙을 우선했다. 상세 판단·실측 수치: `functional-spec.md` F-R1.
+
+### TTJ027(벡터 임베딩 생성) 완료 — P6 계속 (브랜치 `feat/p6-ttj026-chunking`) — `app/rag/{embedding,collect_embeddings}.py` 신규, `EmbeddingClient` 프로토콜 추가. `place_chunk.embedding`을 `vector(768)`로 확정 + HNSW 인덱스. 594청크 전량 실키 임베딩 검증
+
+- **대상:** apps/api/app/rag/{embedding,collect_embeddings,collect_chunks,models}.py, apps/api/app/shared/llm/{base,mock_provider,gemini_provider,factory}.py, apps/api/app/config.py, apps/api/migrations/versions/20260901_0300_*, docs/spec/{functional-spec,data-model}.md, docs/checklist-team1.md
+- **사유:** 임베딩 모델은 `gemini-embedding-2`(3072차원→768 축소, 실측 확정). 문자열 리스트를 그대로 넘기면 텍스트별 벡터가 아니라 뭉친 벡터 1개가 오는 SDK 함정을 실측으로 잡았다(`types.Content`로 감싸야 함) — 몰랐으면 594청크가 조용히 1개짜리로 뭉개졌을 것. `content_hash`가 즉시 덮어써져 변경 감지가 안 되는 문제라 `embedded_content_hash` 스냅샷 컬럼을 별도로 뒀다. 상세: F-R2.
+
+### TTJ028(메타데이터 필터 검색, F-R3) 완료 — P6 계속 (브랜치 `feat/p6-ttj026-chunking`) — `app/rag/search.py` 신규. `apply_hard_filters(db, EvidenceRequest) -> Select` + `filter_chunks()`. `scripts/hard_filter_smoke.py` 신규
+
+- **대상:** apps/api/app/rag/search.py, apps/api/scripts/hard_filter_smoke.py, docs/spec/{functional-spec,data-model,backend-structure}.md, docs/checklist-team1.md
+- **사유:** 반려동물·무장애 필터를 청크의 `theme` 컬럼으로 걸면 검증된 장소의 소개문 청크까지 잘못 걸러진다는 게 핵심 발견 — `PLACE_THEME`에 대한 EXISTS 서브쿼리로 장소 단위 판정을 모든 청크에 균일 적용했다. `Select`를 실행 안 하고 반환하는 이유는 TTJ029가 그 위에 순위 조건을 SQL 레벨로 이어 걸어야 해서다. 상세: F-R3.
+
+### TTJ029(하이브리드 검색, F-R4) 완료 — P6은 TTJ030부터 계속 (브랜치 `feat/p6-ttj026-chunking`) — `search.py`에 `hybrid_search()` 추가(RRF). `config.py`에 `RRF_K`·`HYBRID_SEARCH_TOP_K` 등 신설. `scripts/hybrid_search_smoke.py` 신규
+
+- **대상:** apps/api/app/rag/search.py, apps/api/app/config.py, apps/api/scripts/hybrid_search_smoke.py, docs/spec/{functional-spec,data-model,backend-structure}.md, docs/checklist-team1.md
+- **사유:** 한국어 FTS(`simple` 토크나이저)가 조사 결합 질의에서 구조적으로 0건이 되는 걸 실측으로 확인(`'반려동물과'`≠`'반려동물'`) — 형태소 분석기 도입은 스코프 밖이라 RRF 결합으로 흡수(벡터 채널이 채움). 관계 가산점은 여러 중심에 걸려도 합산하지 않고 최선 하나만 반영(순위 조작 방지). 상세: F-R4.
+
+---
+
+## 2026-09-02
+
+### TTJ030(검색 결과 리랭킹, F-R5) 완료 — P6은 TTJ031만 남음 (브랜치 `feat/p6-ttj026-chunking`) — `app/rag/rerank.py` 신규(순수함수) + `search.py::rerank()`. `RERANK_LOG` 신설(테이블 21개). `places/{completeness,compute_completeness}.py` 신규(`data_completeness` 전량 NULL이던 것 발견·적재)
+
+- **대상:** apps/api/app/rag/{rerank,search,models}.py, apps/api/app/places/{completeness,compute_completeness,matching,models}.py, apps/api/app/config.py, apps/api/migrations/versions/20260902_1745_*, apps/api/scripts/rerank_smoke.py, docs/spec/{functional-spec,data-model,backend-structure}.md, docs/checklist-team1.md
+- **사유:** F-R5 4항목 중 `theme_fit`을 지역 단위 지표(F-D4)로 그대로 쓰면 같은 지역 후보 전원이 같은 값이라 가중치가 죽는다 — 장소 단위(검증된 테마 태그 종류 수)로 새로 정의했다. `EvidenceRequest.categories`(계약 어휘)와 `PLACE.category`(저장값)가 다른 어휘임을 실측으로 발견(대응표 없인 0건 매칭). 좌표 오류 장소(남중국해 좌표 실측 발견) 배제 로직(`usable_coords()`)도 추가. 상세: F-R5, `data-model.md` RERANK_LOG절.
+
+### TTJ031(LLM 컨텍스트 구성, F-R6 근거 패키지 조립) 완료 — P6 파이프라인 전 구간 연결 (브랜치 `feat/p6-ttj026-chunking`) — `app/rag/evidence.py`(`build_evidence_package`·`get_replacement_candidates`). `rag/schema.py`는 안 바꿈
+
+- **대상:** apps/api/app/rag/{evidence,search}.py, apps/api/app/config.py, apps/api/scripts/evidence_smoke.py, docs/spec/{functional-spec,data-model,backend-structure}.md, docs/checklist-team1.md
+- **사유:** `RERANK_LOG` 커밋을 호출부(팀원2)에 맡기지 않고 독립 세션에서 즉시 커밋하기로 함 — 팀원2 호출부가 실제로 아무것도 커밋 안 하는 걸 확인했기 때문. `PLACE.content_type_id`(원본 보존 컬럼)로 계약의 7종 카테고리를 복원(4종 저장값 역매핑은 불가능). 좌표 없는 장소는 패키지에서 제외(계약이 float 필수라 null 표현 불가). 팀원2 진입점에 mock 대신 실구현을 물려 호출부 수정 0줄로 동작 확인. 상세: F-R6.
+
+---
+
+## 2026-09-03
+
+### TTJ032(생성 장소 존재 검증, F-R7) 완료 — P6은 TTJ033만 남음 (브랜치 `feat/p6-ttj026-chunking`) — `app/rag/verification.py` 신규. `scripts/place_verification_smoke.py` 신규
+
+- **대상:** apps/api/app/rag/{verification,schema,evidence}.py, apps/api/scripts/place_verification_smoke.py, docs/spec/{functional-spec,data-model,backend-structure}.md, docs/checklist-team1.md
+- **사유:** F-R7 존재 판정 범위를 원문보다 양쪽으로 넓혔다 — `merged_from_ids`(병합 이력)도 봐야 실재 장소를 오검출 안 하고, 반대로 명칭 매칭은 요청 지역 안으로 좁혀야 타 지역 동명 장소를 "찾았다"고 오통과시키지 않는다. 이 과정에서 🚨 **TTJ013 회귀(재수집이 병합을 되돌림)를 발견** — `places/` 소유라 미수정, `data-model.md`에 기록. 상세: F-R7.
+
+### TTJ033(장소별 출처 표시) 완료 — 🎉 P6(RAG 검색) 전체 종료 (브랜치 `feat/p6-ttj026-chunking`) — `app/rag/attribution.py` 신규. `scripts/place_attribution_smoke.py` 신규
+
+- **대상:** apps/api/app/rag/{attribution,schema}.py, apps/api/scripts/place_attribution_smoke.py, docs/spec/functional-spec.md(F-R8 신설), docs/checklist-team1.md
+- **사유:** `replaced` 항목(존재하지 않아 대체된 장소)의 추천 이유를 원래 LLM이 말한 장소 근거로 만들면 "존재하지 않는 장소의 근거"가 실재 장소 이유로 둔갑하는 함정을 발견·차단(`selection="system_replaced"`로 감추지 않고 표시). TTJ032가 찾은 TTJ013 회귀를 "같은 이름·다른 contentId"로 실제 재현, `duplicateNames`로 드러내는 쪽 택함(임의 병합 안 함). 상세: F-R8.
+
+### `app/rag/` 6개 파일 코드 주석 실무 스타일로 정리 — 모듈 docstring 624→105줄
+
+- **대상:** apps/api/app/rag/{search,evidence,rerank,verification,attribution,chunking}.py, docs/spec/functional-spec.md(F-R1), docs/checklist-team1.md, CLAUDE.md
+- **사유:** 서술형 주석 대부분이 정본 문서(F-R1~F-R8)와 중복이었음을 확인해 역할 분리(코드=1~3줄, 문서=근거). 반환 문자열(`RERANK_LOG.reasons`에 실제 저장되는 문구)을 주석인 줄 알고 지울 뻔한 걸 AST 비교로 잡음 — 이후 이 프로젝트의 주석 정리 규칙이 됨.
+
+---
+
+## 2026-09-04
+
+### `app/rag/` 주석 2차 압축 + CLAUDE.md/체크리스트 하네스 전면 재구성 — 변경 이력을 이 파일(`change-log.md`)로 분리
+
+- **대상:** apps/api/app/rag/*.py, CLAUDE.md, docs/change-log.md(신규), docs/checklist-team1.md
+- **사유:** CLAUDE.md 763줄(130KB)이 매 세션 로드 부담이라 변경 이력 41행을 분리, Agent 위임 원칙 신설 계기(서브에이전트 토큰 소진 97% 경고). sonnet으로 바꿔도 토큰 수 자체는 안 줄고 계정 한도 소진 무게만 다르다는 걸 실측으로 확인(성급한 기대가 틀렸음).
+
+### P7 착수 — TTJ055(관광사진 후보 매칭, F-G3) 완료 (브랜치 `feat/p7-ttj055-photo-matching`) — `app/places/{media_relevance,media_matching,verify_media}.py` 신규. `scripts/photo_matching_smoke.py` 신규
+
+- **대상:** apps/api/app/places/{media_relevance,media_matching,verify_media}.py, apps/api/scripts/photo_matching_smoke.py, docs/spec/{functional-spec,data-model,backend-structure}.md, docs/checklist-team1.md
+- **사유:** F-G3 "관련성 확인" 기준을 이번에 처음 정의 — 제목/촬영지 경로+이름 정확일치+지역 일치 3조건 전부일 때만 true(자동 선택은 사람이 안 보고 나가는 경로라 불확실 허용 안 함). TTJ013 병합 회귀가 `PLACE_MEDIA` FK에서도 재현됨을 발견(재수집이 링크를 되돌림, 142건 차이) — 저장은 하되 조회는 재판정하는 구조로 우회. 상세: F-G3.
+
+### TTJ056(공식 다국어 정보 매칭, F-G3) 완료 (브랜치 `feat/p7-ttj056-lang-matching`, TTJ055 브랜치 위 스택) — `app/places/lang_content.py` 신규. `scripts/lang_content_smoke.py` 신규
+
+- **대상:** apps/api/app/places/{lang_content,media_matching}.py, apps/api/scripts/lang_content_smoke.py, docs/spec/functional-spec.md(F-G3 다국어 절), docs/checklist-team1.md
+- **사유:** 실제 수집된 다국어는 "en"(A10) 하나뿐임을 실측 확인 — 그 외 언어는 항상 미제공. TTJ055 판정 로직 그대로 재사용, 반환 shape만 목록→단일값으로 새로 설계(번역은 후보가 아니라 그대로 쓰는 값이라). 같은 TTJ013 회귀가 다국어에서도 재현(32 vs 35건 차이). 상세: F-G3 다국어 절.
+
+### TTJ061(RAG 검색 품질 평가) 완료 — 🎉 P7(TTJ055·056·061) 전체 종료 (브랜치 `feat/p7-ttj061-rag-eval`) — `app/rag/evaluation.py`+`scripts/rag_eval.py`+`apps/api/evals/rag_eval_baseline.json`. 새 테이블 없음, 런타임 경로 아님
+
+- **대상:** apps/api/app/rag/evaluation.py, apps/api/scripts/rag_eval.py, apps/api/evals/rag_eval_baseline.json, docs/spec/functional-spec.md(F-R9 신설), docs/checklist-team1.md
+- **사유:** 정답을 사람이 안 고르고 `PLACE_THEME.verified=true`에서 파생 — 데이터 늘면 정답도 같이 는다. 키워드(FTS) 채널이 21문항 중 19문항 0건(AND 결합 문제, TTJ029가 예상 못한 부분), 정답을 맞혀도 그 테마 근거를 못 물고 오는 문제(`evidenceThemeHit`) 발견 — TTJ062·063 튜닝 대상으로 남김. 베이스라인: rerank P@5 0.575. 상세: F-R9.
+
+---
+
+## 2026-09-07
+
+### 프론트 실제 API 연결 — auth·org·regions·trends·opportunities (브랜치 `feat/web-real-api-integration`, 프론트 전용) — 타입 재작성, `/dashboard`(S2)·S3·기회 카드·홈 알림을 실응답으로 교체, 광주+전남 지도 병합
+
+- **대상:** apps/web/types/{trends,opportunities,evidence}.ts, apps/web/lib/{trendMetrics,opportunityCard,koreaProvinces}.ts, apps/web/lib/api/*.ts, apps/web/app/dashboard/page.tsx, apps/web/components/dashboard/*.tsx, docs/frontend-progress.md
+- **사유:** `USE_MOCK=false` 켜는 순간 타입 불일치로 화면이 에러 없이 깨지는 상태였음(응답 shape과 프론트 타입이 처음부터 안 맞았음, `concentrationRisk` 등) — 타입 재작성 + Evidence 뱃지 복원. 24/24 실측 통과, mock 경로 8/8도 안 깨졌음을 확인. 상세: `frontend-progress.md`.
+
+---
+
+## 2026-09-10
+
+### P9 — "근거 완전성 % 서버 이관" 완료 (브랜치 `feat/p9-evidence-coverage`, PR #38) — `app/rag/coverage.py` 신규(`compute_evidence_coverage()`, 순수 함수). `rag/schema.py`에 타입 2종 추가
+
+- **대상:** apps/api/app/rag/{coverage,schema}.py, apps/api/scripts/evidence_coverage_smoke.py, docs/spec/functional-spec.md(F-R10 신설), docs/checklist-team1.md
+- **사유:** `CourseItem`(팀원2 계약)을 직접 안 받고 최소 입력 타입만 받게 설계 — 팀원2 스키마 변경에 안 얽히게. 저장은 안 함(TTJ031·032·033과 같은 원칙, 문서 생성 시점 고정은 호출부 책임). 남은 건 팀원2가 `proposals/`·`documents/`에 연결 + 프론트 `evidenceCoverage.ts` 제거(이슈 #11에 인계). 상세: F-R10.
+
+### TTJ066(응답시간 기준) 완료 (브랜치 `feat/p8-ttj066-response-time`, PR #40) — 대시보드·RAG 검색 실측, `gemini_provider.py`에 타임아웃 추가
+
+- **대상:** apps/api/app/config.py, apps/api/app/shared/llm/gemini_provider.py, docs/spec/functional-spec.md(F-Q4 구현 정정), docs/checklist-team1.md
+- **사유:** 대시보드(0.002~0.054초)·RAG 검색(mock 0.05~0.10초, 실키 0.53~0.90초) 둘 다 이미 F-Q4 목표(2초/3초) 안이라 캐싱·K축소는 안 넣음. `gemini_provider.py`에 타임아웃이 아예 없던 걸 발견·추가(`TIMEOUT_GENERATION_SEC`·`EMBEDDING_TIMEOUT_SEC`). 팀원2 몫(상품생성·문서생성 응답시간)은 미착수.
+
+### 세션 마무리 — PR #35·#38·#39·#40 전부 머지 확인, 체크리스트 0장 포인터 정정
+
+- **대상:** docs/checklist-team1.md
+- **사유:** 0장이 "PR 대기"로 남아있던 걸 실제 머지 상태로 정정. `apps/api/.env.example`은 `.env*` 패턴이라 Claude 세션 권한이 접근을 막아 TTJ066이 추가한 설정 두 줄을 못 넣었다(코드 기본값 있어 동작엔 지장 없음) — 사람이 직접 추가할 것.
+
+### 문서 역할 재분리 — change-log/backend-structure/functional-spec 3종 압축(PR #41)
+
+- **대상:** docs/change-log.md, docs/spec/{backend-structure,functional-spec}.md
+- **사유:** 세 문서가 같은 판단 서사를 반복 서술하며 점점 길어지던 문제(change-log 159KB, functional-spec 180KB) — 실무 ADR/스펙/체인지로그 3분리 관례를 적용해 정본은 지금 사실만, 서사는 change-log 한 줄로 역할을 나눴다. 압축 전 spec 문서에 실측값이 실제로 다 옮겨져 있는지 grep으로 개별 확인 후 진행(정보 손실 없음), 설정값 상수는 config.py 소스와 재대조. `checklist-team1.md` 0장에도 같은 문제가 남아 있어 다음 정리 후보로 남김
+
+---
+
+## 2026-09-11
+
+### 이슈 #18 실제 RAG·기회카드→상품 연결 완료 — 기획 생성은 `build_evidence_package()`→후보 3안 단일 Gemini 호출→PostgreSQL 저장, 기회카드 목록·읽음·전환은 프론트에서 실 API 고정
+
+- **대상:** apps/api/app/proposals/{service,candidate_generation}.py, apps/web/lib/api/{proposals,opportunities}.ts, apps/web/app/proposals/, docs/frontend-progress.md
+- **사유:** 운영 mock 분기와 데모 localStorage 초기화 UI를 제거했다. 429는 재호출하지 않고 `LLM_RATE_LIMITED`로 반환해 무료 티어 호출을 보호한다. 테스트 provider는 외부 호출 없는 단위·장애 검증에만 유지한다.
+
+---
+
+## 2026-09-12
+
+### 실키 연동 실측 + P0 재점검 + stale 체크박스 2건 정정
+
+- **대상:** docs/checklist-team1.md
+- **사유:** 사용자가 채운 실키(TourAPI·Gemini)로 로컬 스택을 직접 띄워 GOKSEONG·CHUNCHEON 두 조직 로그인 포함 백엔드 8개 엔드포인트+프론트 빌드를 실측 통과시켰다. 이 과정에서 CHUNCHEON admin 로컬 비번이 유실 상태였던 걸 발견 — 시드가 멱등이라 새 `SEED_ADMIN_PASSWORD`가 기존 계정에 소급 적용 안 됨을 실측으로 확인, `admin123`으로 DB 직접 재설정(로컬 전용). 이어서 P0 4항목을 사용자와 재확인: 콘텐츠랩 가입·`COLLECT_TARGET_REGIONS` 확정은 완료로 반영, 운영계정 트래픽 증설·개발/운영키 분리는 "데모 범위가 애초에 2개 지역뿐이라 필요 자체가 없다"는 근거로 불필요 재분류(전국 확장 시 재검토 조건부). TTJ001 체크박스도 "백엔드 연결 대기"로 방치돼 있었으나 P9(PR #35)에서 이미 연결 끝난 stale 상태였음을 코드로 확인해 정정 — **체크리스트를 실제 작업 순서로 오인해 안 해도 될 일을 할 뻔한 사례**라 다음 세션은 P0/P9 재작업 불필요.
+
+### `InMemoryQuotaTracker` → `DbQuotaTracker`(`API_FETCH_LOG` 집계) 교체 (브랜치 `fix/api-quota-db-persistence`) — `fetch_log.py`에 신규 클래스 추가, `TourApiClient()` 생성부 8곳(수집기 7개+`regions/seed.py`) 전환, `regions/seed.py`의 `fetch_provinces`·`fetch_sigungu`에 누락됐던 `record_fetch` 추가
+
+- **대상:** apps/api/app/shared/{fetch_log,tour_api}.py, apps/api/app/{metrics/collect_{visitor,demand,concentration},places/collect_{places,media,themes},rag/collect_chunks,regions/seed}.py, apps/api/tests/shared/test_fetch_log_quota.py, docs/checklist-team1.md
+- **사유:** 프로세스 재시작(크래시→도커 재기동 등)에 카운트가 0으로 리셋돼 정지선(800/1000)이 무력화되는 문제 — DB 집계로 바꾸면 재시작에도 유지된다. 구현체를 `tour_api.py`가 아니라 `fetch_log.py`에 둔 이유는 순환 import 회피. `record()`를 no-op으로 둔 이유는 `record_fetch()`가 이미 기록해서 중복 집계 방지. 재시도 단위 정밀 카운트는 포기(허용 범위는 정지선의 20% 마진). 로컬 PostgreSQL로 오늘/어제 구분·API별 합산·재시작 시뮬레이션 검증(5건 통과), 기존 회귀 테스트 69+6건도 안 깨짐 확인
+
+### 실키로 수집 job 재실행 → `visitor_change_rate` 269개 지역 전체 `no_data` 발견·2025-08 백필로 복구
+
+- **대상:** apps/api/app/metrics/collect_visitor.py(호출만, 코드 변경 없음), docs/spec/functional-spec.md(F-D3-2 참고 절 추가)
+- **사유:** 기준월이 7월→8월로 넘어가며 "전년 동월(2025-08) 방문자수가 DB에 원래부터 없었다"는 게 드러남 — `collect_visitor`(F-D5)가 올해 쪽 날짜만 자동 전진시키고 작년 동월은 스케줄러가 절대 안 채우는 구조라, 지금까지는 초기 개발 테스트 때 우연히 남은 2025-07 3일치로 근근이 버텨온 것뿐이었다(코드 버그 아님, 이번 실행이 유발한 문제도 아님 — 시간이 지나 기준월이 바뀌면 언제든 터질 잠재 결함이었음). `collect_visitor.run(2025-08-01, 2025-08-31)` 수동 백필(공공API 재조회, 조작 아님) + `derive_metrics` 재계산으로 261/269 `ok` 복구(나머지 8곳은 인천·화성 재획정으로 원래 영구 매핑 불가, F-D3-2 유형1). **매달 반복될 패턴**이라 재발 시 대응 절차를 `functional-spec.md` F-D3-2에 남김 — 자동화는 아직 안 함.
+
+### 지역 셀렉터에 검색 자동완성 추가
+
+- **대상:** apps/web/components/ui/RegionSelector.tsx
+- **사유:** 269개 지역을 네이티브 `<select>` 스크롤로 고르던 게 불편하다는 사용자 지적 — 검색 콤보박스(타이핑 시 시도·시군구 부분일치 필터, 방향키 이동, Enter 선택, Esc/바깥클릭 닫힘)로 교체. 헤더·지역비교·조건입력폼 등 4곳이 공유하는 컴포넌트라 한 파일 수정으로 전체 반영. 초성 검색은 안 넣음(라이브러리 없이 정확도 낮게 구현하느니 없는 게 나음). effect 안 동기 setState 린트 에러를 열기 버튼 클릭 핸들러로 옮겨 해결.
+
+---
+
+## 2026-09-13
+
+### 이슈 #17·#18 실제 프론트 E2E 재검증 및 일정 배치 보강
+
+- **대상:** apps/api/app/proposals/candidate_planning.py, apps/api/tests/proposals/test_candidate_generation.py, apps/web/lib/mocks/proposalDetail.ts
+- **사유:** `origin/develop`을 반영한 로컬 스택에서 조건 파싱→실제 RAG 근거 패키지→Gemini 후보 3안→PostgreSQL 저장→후보 선택→새로고침·목록 복원을 브라우저로 통과했다. 음식 장소가 오후 슬롯을 초과하는 실데이터 조합을 발견해 제한 슬롯을 먼저 배정하고, 초과분은 RAG 패키지의 차순위 비음식 장소로 결정론적으로 보완하도록 수정했다(추가 LLM 호출 없음). 기회카드는 실데이터 점수 게이트로 현재 0건임을 API·화면 양쪽에서 확인했으며 mock 카드는 만들지 않았다.
+
+---
+
+## 2026-09-14
+
+### LLM 모델을 `gemini-3.7-flash`→`gemini-3.5-flash-lite`로 전환 + 429 응답에 `retryAfterSec` 실측값 반영 (브랜치 `fix/llm-model-and-rate-limit-message`)
+
+- **대상:** apps/api/app/config.py, apps/api/app/shared/llm/{base,gemini_provider}.py, apps/api/app/proposals/{service,candidate_generation}.py, apps/api/tests/proposals/test_parse_service.py, docs/spec/{prompt-spec,deployment-spec,api-contract}.md, CLAUDE.md
+- **사유:** AI Studio `aistudio.google.com/rate-limit` 이 프로젝트 실측(사용자 제공): `gemini-3.7-flash` 무료 티어가 RPM 5·RPD 20인데 최근 28일 관측 최대 RPM 9·RPD 49로 둘 다 상시 초과 — 하루 한도 소진 시 당일 복구 불가. 모델 ID는 추측하지 않고 `ai.google.dev/gemini-api/docs/models`(및 `.md.txt` 원문, 모델별 개별 페이지) 3회 교차 조회로 `gemini-3.5-flash-lite` 존재·정확한 문자열을 확정(정확한 무료 티어 RPD 수치는 공식 문서에 없음 — AI Studio 대시보드 전용). `.env`가 이 워크트리에 없어 **실키 스모크는 못 함** — mock 프로바이더 배선·회귀 테스트로만 검증. 부수로 `LLMResult`에 `retry_after_sec` 필드가 애초에 없어(임베딩 쪽만 있었음) 429여도 항상 "잠시 후"로 뭉개지던 걸 발견 — `gemini_provider.py`가 이미 파싱해 두던 `_parse_retry_after_sec()`를 `generate()` 예외 경로에 연결하고, `proposals/service.py`(자연어 파싱)·`candidate_generation.py`(3안 생성) 두 429 발생 지점 모두에 `details={"retryAfterSec": N}`으로 반영(이슈 브리프는 전자만 지목했으나 후자도 같은 결함이라 함께 수정). `AppError.details`가 `_body()`에서 `error` 객체에 평탄하게 병합됨을 코드로 확인해 계약 문서엔 `error.retryAfterSec`(중첩 아님)로 정확히 표기.
+
+### 기획 만들기 화면 — 지역·기간·테마·대상·장소·체크박스를 파싱 없이 상시 입력 가능한 폼으로, 자유텍스트는 `extraNote`(참고용 보조 서술)로 격하 (브랜치 `feat/proposal-new-ux-integration`, 병렬 서브에이전트 4개 결과를 손으로 통합)
+
+- **대상:** apps/web/app/proposals/new/page.tsx, apps/web/components/proposals/ConditionForm.tsx, apps/web/types/proposalDetail.ts, apps/api/app/proposals/schema.py, apps/api/app/proposals/service.py(`_build_evidence_query`), apps/api/migrations/versions/20260914_1400_candidate_prompt_extranote.py, apps/api/tests/proposals/test_evidence_boundary.py, docs/spec/api-contract.md
+- **사유:** 종전엔 "조건 분석"(LLM 파싱) 성공 전엔 기간·테마·대상 폼 자체가 안 보였고, 파싱 실패(429 등)하면 아무것도 못 채웠다 — 구조화 가능한 값은 LLM 없이도 바로 입력 가능하게 폼을 상시 노출하고, "조건 분석"은 비어 있는 필드만 채우는 편의 기능으로 낮췄다(`key` 리마운트 대신 render-time state 조정 패턴으로 병합 — 사용자가 이미 채운 값은 안 덮어씀). 자유텍스트는 구조화 필드로 못 담는 요청("수영장 있는 호텔" 등)을 위해 남기되, 파싱 여부와 무관하게 `Conditions.extraNote`로 항상 함께 전송해 상품 생성 프롬프트에 참고 정도로만 반영(강제 매칭 아님 — 지어낸 장소 금지 원칙 그대로). 지역 드롭다운 상시화 + 대상 나이대/동반유형 칩화는 이 작업 전 라운드에서 별도 서브에이전트가 만들었는데 base가 서로 달라 자동 병합이 안 돼(각각 develop 기준 worktree) 4개 결과물을 diff 직접 읽고 손으로 합쳤다. 브라우저 실측으로 "텍스트 전혀 안 쓰고 지역+기간만 채워 바로 생성"(`/api/proposals/parse` 호출 0회) 경로와 "직접 고른 테마가 재파싱에도 안 사라지는" 병합 동작을 둘 다 확인.
+
+### 지도 클릭 시 헤더 지역이 안 바뀌는 버그 + 상품 생성 실패 시 입력값이 초기화되는 버그 수정
+
+- **대상:** apps/web/components/dashboard/KoreaMap.tsx, apps/web/app/proposals/new/page.tsx
+- **사유:** ①`KoreaMap`이 `router.push('/dashboard?area=...')`로만 이동시켰는데 `RegionProvider`는 `?area=` 쿼리를 최초 마운트 시 한 번만 읽는 구조(레이아웃 상주라 페이지 이동으론 안 바뀜) — 지도에서 다른 지역을 클릭해도 이전 지역이 계속 보였다. `setArea()`(이미 이 용도로 존재하던 context 함수)를 직접 호출하도록 수정, 아무도 안 읽던 `sessionStorage.setItem("tj:area", ...)` 죽은 코드도 제거. ②`if (creating) return <GeneratingScreen/>` 조건부 리턴이 폼 전체를 다른 트리로 갈아치워, 상품 생성 실패 후 되돌아오면 `ConditionForm`이 새로 마운트되며 로컬 state(기간·테마·대상 등 방금 입력한 값)가 전부 날아갔다 — 위 폼 상시노출 작업으로 사용자가 채우는 양이 늘면서 피해가 커져 같이 고침. `creating`이어도 폼을 언마운트하지 않고 `hidden` 속성으로만 가리도록 변경(React가 같은 트리 위치의 컴포넌트를 유지하므로 state 보존이 구조적으로 보장됨).
+
+### 이슈 #19 코스 편집·추가 요청·재검증 실제 API 연결
+
+- **대상:** apps/api/app/{places/router.py,proposals/course_editing.py}, apps/web/components/proposals/{CourseEditor,PlacePickerModal}.tsx, apps/web/lib/api/{places,proposals}.ts
+- **사유:** 순서 변경·동일 유형 교체·추가·제외·우천 실내 대체·숙박 제외를 실제 `PLACE`·`PLACE_CHUNK`·`PLACE_THEME`와 버전 저장에 연결했다. 대체 후보는 팀원1의 `get_replacement_candidates()`를 재사용하되 유형·조건 요청에는 임베딩 질의를 만들지 않아 Gemini 호출을 0회로 유지한다. 편집마다 거리·충돌·테마를 서버에서 재검증하며 미해결 상태의 확정 요청은 서버도 거부한다.
+
+---
+
+## 2026-09-15
+
+### 지역 비교(S3) "추가해도 결과 안 바뀌는" 버그 수정 + 파생지표 근거 문구를 개발자용 수식에서 사용자 문장으로 교체 (사용자=팀원1)
+
+- **대상:** apps/web/components/dashboard/RegionCompare.tsx, apps/api/app/metrics/derive.py, apps/api/app/trends/service.py, docs/spec/functional-spec.md
+- **사유:** ①`RegionCompare`가 비교 지역 칩을 추가해도 화면이 최초 로드 시점 결과만 계속 보여줬다 — `useAsync`가 "마운트 시점에 함수를 한 번만 캡처"하는 설계라(`lib/useAsync.ts`) `others`가 바뀌어도 재요청이 안 나갔다. 데이터를 불러오는 부분을 `key={codes.join(",")}`로 분리해 목록이 바뀔 때마다 리마운트하도록 수정(`TrendCards`가 이미 쓰는 패턴 재사용). "최대 3곳"이 기준 지역 포함이라는 것도 안 보여서 "두 개밖에 안 된다"는 혼란이 있었다 — 라벨을 "현재 지역 포함 최대 3곳"으로 명시. ②`visitor_change_rate`/`demand_score`/`diversity_gap`/`concentration_risk`의 `formula`(=근거 상세 모달의 "추천 이유")가 `(3,033,765.00 − 2,942,639.00)/2,942,639.00×100=3.10%` 같은 원본 수식 그대로였다 — 사용자가 처음 봤을 때 "개발자가 알아야 할 내용"이라고 지적, 계산 결과는 그대로 두고 설명 문장만 사람이 읽게 바꿨다(F-D4 완료조건은 "산출 근거 표시"지 "수식 그대로 노출"까지는 아니라고 판단 — `functional-spec.md` F-D4에 변경 근거 기록). 지역 비교의 `comparisonBasis`/`normalizationNote`도 같은 이유로 다시 씀. **DB에 이미 저장된 `METRIC_SNAPSHOT.formula`는 코드만 고쳐서는 안 바뀐다** — `docker compose exec api python -m app.metrics.derive_metrics`(공공API 재호출 없음, 저장된 원본 재계산만) 재실행해서 반영, 브라우저로 새 문구 확인 완료.
+
+### 데이터 수집 범위에 서울 강남구(11680) 추가 — 춘천·곡성 2곳뿐이던 실사용 가능 지역을 3곳으로 확대 (사용자=팀원1)
+
+- **대상:** apps/api/app/config.py(`COLLECT_TARGET_REGIONS` 기본값), apps/api/.env(`COLLECT_TARGET_REGIONS`, 세션 권한상 직접 못 건드려 사용자가 값 추가)
+- **사유:** 공모전인데 데모 지역이 2곳뿐이면 인상이 안 좋다는 지적 — 전국 269개 확장은 RAG 임베딩 무료 티어가 병목이라(장소 수만큼 Gemini 임베딩 호출 필요, 분당 100건 한도) 마감(9/21) 리스크가 커서 보류하고, 시연 때 실제로 눌러볼 법한 지역부터 하나씩 늘리기로 했다. 강남구로 전체 파이프라인 실행: `collect_places`(A1 408건 반영, A4/A5), `collect_themes`(A6 무장애 74곳·A16 반려동물 2곳 매칭 — A7/A8/A11은 원래 전국 수집이라 재실행 불필요), `rag.collect_chunks`(487청크), `rag.collect_embeddings`(임베딩 429 쿼터에 걸려 백그라운드 재시도 루프로 7회 만에 완료, 총 소요 약 6분 — 실측: 청크 400여 개 규모 지역 하나 확장에 이 정도 걸린다). **새로 발견한 필수 단계 둘**: ① `compute_completeness`를 안 돌리면 새로 넣은 장소의 `data_completeness`가 전부 NULL이라 장소 검색(`search_place_options`가 이 컬럼을 필터로 씀)에서 전부 빠진다 — A1 수집 뒤 반드시 같이 돌릴 것. ② `is_place_collected()`(`app/metrics/service.py`)가 `COLLECT_TARGET_REGIONS` 화이트리스트로 지역을 한 번 더 걸러서, DB에 데이터가 다 있어도 이 목록에 없으면 "아직 수집 대상이 아니다"로 거부한다 — 설정 갱신 필수. `.env`는 Claude 세션 권한(Read/Edit 전부)이 막아서 사용자가 직접 값을 추가했고, **`docker compose restart`로는 `env_file` 재주입이 안 돼 `docker compose up -d --force-recreate api`가 필요했다**(재현 가능한 환경 문제로 기록). 브라우저 실측으로 강남구 장소 검색(고움·까폼·리애 등 실제 음식점/관광지) + 상품 3안 생성(`POST /api/proposals` 201)까지 전부 확인 — 단 "웰니스" 테마로 좁히면 강남구 매칭 부족으로 거부됨(정상 동작, 테마 없이는 통과). `data_completeness` 확인 중 발견: 콘텐츠ID 264570 "강남"(관광지, 압구정동)은 지역구와 이름이 같은 실재 공식 콘텐츠였다(버그 아님, DB 직접 대조로 확인).
+
+### 테마 선택지를 "이 지역에서 실제 근거가 있는 것"만 보이게 + RAG 검색 top_k 30→60 + 대상(나이·동반유형) 필터는 유지 결정 (사용자=팀원1)
+
+- **대상:** apps/api/app/places/router.py(신규 `GET /api/places/theme-availability`), apps/api/app/proposals/schema.py(`ThemeAvailability*`), apps/web/lib/api/places.ts, apps/web/components/proposals/ConditionForm.tsx, apps/api/app/config.py(`HYBRID_SEARCH_TOP_K`), apps/api/app/proposals/service.py(`build_evidence_request` limit)
+- **사유:** 강남구+웰니스 조합이 "근거 장소 최소 7곳" 미달로 계속 실패하는 걸 사용자가 겪음 — 원인 진단: 무장애·반려동물(A6·A16)만 RAG에서 하드 필터고 웰니스·걷기·캠핑(A11·A7·A8)은 재랭킹 가중치(0.25)일 뿐이라, 데이터가 적은 지역+테마 조합은 사용자가 미리 알 방법이 없었다. **top_k(재순위 후보 풀)를 30→60으로 넓혀서 먼저 검증했는데 강남구 웰니스는 여전히 실패** — 문제가 탐색 폭이 아니라 그 지역에 진짜 데이터가 거의 없는 것(강남구 웰니스 실측 1곳)임을 실측으로 확인, top_k 확대만으론 해결 안 됨을 먼저 검증하고 다음 단계로 넘어갔다(그래도 top_k 60은 부작용 없어 유지 — Gemini 호출 횟수엔 영향 없음, 검색어 임베딩은 요청당 1회 그대로이고 늘어나는 건 이미 저장된 벡터에서 DB로 더 뽑아오는 것뿐). **대상(나이대·동반유형) 필터는 반대로 없애자는 논의도 나왔으나 유지로 결론** — 실패 원인이 아니었음(코드 확인: `EvidenceRequest`에 구조적 필드로 안 들어가고 검색 쿼리 텍스트에만 묻어 들어가 대상 자체가 실패를 일으키지 않는다). 진짜 손댄 건 **테마 발견성** — 새 엔드포인트로 지역별 실제 검증된 장소 수(`PLACE_THEME.verified=true` + `place_id` 연결된 것만, 최소 7곳 휴리스틱)를 노출해 "테마 추가" 드롭다운이 그 지역에서 실제로 될 것만 보여주게 했다(필수/제외 장소 검색과 같은 원칙 — 안 될 걸 아예 못 고르게). **부수 발견**: 걷기·캠핑(A8·A7)은 원본이 `PLACE`에 구조적으로 안 붙는 출처(고캠핑은 별도 ID 체계, 두루누비는 장소가 아니라 코스)라 **춘천·곡성·강남구 어디든 상시 0곳** — 지역 문제가 아니라 이 두 테마 자체가 지금 아키텍처에서 근거로 못 쓰인다는 구조적 문제, 별도 과제로 남김(팀원1 영역, `app/places/collect_themes.py`·`PlaceTheme` 모델 docstring에 이미 기록돼 있던 사실을 이번에 실사용으로 재확인). 브라우저 실측: 강남구 드롭다운엔 "무장애(74곳)"만, 춘천은 "반려동물(22곳)·무장애(112곳)"만 뜨는 것, 지역 바꾸면 재조회되는 것 확인. tsc/lint/build·pytest 100 passed 전부 통과.
+
+### 배포 절차에 로컬 DB → EC2 pg_dump 이관 단계(6-1a) 추가 + 로컬 DB 백업 (사용자=팀원1)
+
+- **대상:** docs/spec/deployment-spec.md(6-1, 6-1a), backup/db-2026-09-15.sql.gz(git 미추적), .gitignore(`/backup/`)
+- **사유:** `deployment-spec.md` 6-1 기존 절차(⑬ 마이그레이션·시드 → ⑭ 수집 배치 실행)대로면 EC2가 로컬에서 이미 청킹·임베딩 끝낸 지역(춘천·곡성·강남구, 청크 1081개 전부 임베딩 완료 — 오늘 로컬 DB 실측 확인)까지 처음부터 재수집·재임베딩해 Gemini 무료 티어 할당량을 배포 시점에 한 번 더 통째로 소모하게 된다. 로컬 `pgdata`를 `pg_dump`→EC2 `psql` restore로 먼저 옮기고, 수집 배치는 로컬에 없는 신규 지역만 증분으로 돌리도록 절차를 바꿨다(`collect_embeddings.py`가 `content_hash` 기준으로 이미 된 청크는 건너뛰어 재실행해도 안전하다는 점을 근거로 확인). 아직 실제 EC2 프로비저닝 전이라 문서만 선반영 — 배포 착수 전에 반드시 이 순서(⑬→⑭ restore→⑮ 증분 수집)를 따를 것. 로컬 백업본(`backup/db-2026-09-15.sql.gz`, 17MB)은 실수 커밋 방지 위해 `.gitignore`에 `/backup/` 추가, git엔 안 올림.

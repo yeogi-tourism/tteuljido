@@ -695,5 +695,16 @@ class PlaceSearchResponse(StrictModel):
     places: list[PlaceOption]
 
 
+class ThemeAvailability(StrictModel):
+    theme: str
+    """실제 근거로 쓸 수 있는 장소 수(PLACE_THEME.verified=true, place_id 연결된 것만).
+    상품 생성 최소 근거 기준(7곳)과 맞춰 프론트가 이 값으로 선택 가능 여부를 가른다."""
+    count: int = Field(ge=0)
+
+
+class ThemeAvailabilityResponse(StrictModel):
+    themes: list[ThemeAvailability]
+
+
 class CourseAlternativesResponse(StrictModel):
     alternatives: list[PlaceOption]

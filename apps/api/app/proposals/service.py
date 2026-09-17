@@ -367,7 +367,7 @@ def build_evidence_request(
         themes=list(conditions.themes),
         categories=categories,
         query=_build_evidence_query(conditions),
-        limit=30,
+        limit=60,  # HYBRID_SEARCH_TOP_K(config.py) 와 맞춘다 — 변경 근거도 그 주석 참고
     )
 
 # 3. EvidenceUnavailable 예외 반환
