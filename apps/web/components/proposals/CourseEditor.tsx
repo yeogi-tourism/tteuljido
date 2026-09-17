@@ -97,7 +97,11 @@ export function CourseEditor({
   const resolved = (w: ValidationWarning) =>
     Boolean(w.placeName) && !course.some((i) => i.placeName === w.placeName);
 
-  const open = validation.warnings.filter((w) => !resolved(w));
+  // 운영시간·요금·예약 여부는 여행 전 확인할 안내사항이지, 상품 확정을
+  // 막을 사유는 아니다. 조건 미충족/숙박 누락 같은 실제 조건 경고만 확인한다.
+  const open = validation.warnings.filter(
+    (w) => (w.id.startsWith("condition-") || w.id === "missing-lodging") && !resolved(w),
+  );
   const canConfirm = validation.themeOk && validation.conflicts.length === 0
     && open.every((w) => ack.includes(w.id));
   const days = Array.from(new Set(course.map((i) => i.day))).sort();

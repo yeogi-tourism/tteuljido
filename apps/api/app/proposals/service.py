@@ -904,7 +904,14 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
             changes["course"] = [item.model_dump(mode="json") for item in active_course]
             changes["validation"] = current_validation.model_dump(mode="json")
         validation = changes.get("validation", detail.get("validation", {}))
-        warning_ids = {warning.get("id") for warning in validation.get("warnings", [])}
+        # 운영시간·요금·예약은 참고 안내라 확정을 막지 않는다. 실제 조건
+        # 미충족과 숙박 누락만 사용자의 확인 대상이다.
+        warning_ids = {
+            warning.get("id")
+            for warning in validation.get("warnings", [])
+            if warning.get("id", "").startswith("condition-")
+            or warning.get("id") == "missing-lodging"
+        }
         acknowledged = set(payload.acknowledgedWarningIds)
         unacknowledged = sorted(item for item in warning_ids - acknowledged if item)
         if not validation.get("themeOk", False) or unacknowledged:
