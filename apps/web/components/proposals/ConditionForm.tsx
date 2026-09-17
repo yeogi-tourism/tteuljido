@@ -478,8 +478,8 @@ export function ConditionForm({
           ))}
         </div>
         <p className="text-xs leading-relaxed text-fg-subtle">
-          장애인·이동약자 우선은 공식 데이터로 이용 가능 여부가 확인된 장소만
-          우선 조회합니다. API에는 무장애 조건으로 전달됩니다.
+          장애인·이동약자를 선택하면 접근 가능한 장소를 필수 조건으로 적용합니다.
+          화면의 선택값은 API에 기존 규격인 무장애로 전달됩니다.
         </p>
       </fieldset>
 

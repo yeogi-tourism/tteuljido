@@ -5,7 +5,8 @@
 export const PROPOSAL_THEME_OPTIONS = [
   { value: "웰니스", label: "웰니스" },
   { value: "반려동물", label: "반려동물" },
-  { value: "무장애", label: "무장애" },
+  // 화면에는 이용자 관점의 표현을 쓰고, API에는 기존 정규값 `무장애`를 보낸다.
+  { value: "무장애", label: "장애인·이동약자" },
   { value: "걷기", label: "걷기" },
   { value: "캠핑", label: "캠핑" },
 ] as const;
@@ -24,7 +25,8 @@ export type CompanionOption = (typeof COMPANION_OPTIONS)[number];
 
 export const CONDITION_FLAGS = [
   { value: "반려동물", label: "반려동물 동반" },
-  { value: "무장애", label: "장애인·이동약자 우선" },
+  // UI 라벨과 API canonical value를 분리한다.
+  { value: "무장애", label: "장애인·이동약자" },
   { value: "숙박포함", label: "숙박 포함" },
   { value: "음식", label: "음식 포함" },
   { value: "체험", label: "체험 포함" },
