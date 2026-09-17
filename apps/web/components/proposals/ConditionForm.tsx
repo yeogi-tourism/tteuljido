@@ -18,10 +18,6 @@ import {
 
 // 반려동물·장애인·이동약자는 선호 테마가 아니라 필수 조건 체크박스다.
 const ALLOWED_THEMES = PROPOSAL_THEME_OPTIONS.map(({ value }) => value);
-// 상품 생성 최소 근거 기준(candidate_generation.py, 7곳)과 맞춘 휴리스틱 — 무장애·
-// 반려동물은 하드 필터라 이 수가 곧 상한이지만, 웰니스·걷기·캠핑은 재랭킹 가중치일
-// 뿐이라 이 값이 성공을 보장하진 않는다("최소한 이만큼은 있다"는 하한선).
-const MIN_THEME_PLACES = 7;
 const EXTRA_NOTE_MAX = 500; // 백엔드 Conditions.extraNote max_length과 일치
 const EXTRA_NOTE_EXAMPLE = "예: 수영장 있는 숙소면 좋겠어요";
 // 문장에 접근성 관련 단어가 있으면 무장애 테마·체크박스를 자동으로 켠다(팀원2
@@ -166,9 +162,10 @@ export function ConditionForm({
       alive = false;
     };
   }, [regionCode]);
-  const selectableThemes = themeCounts
-    ? ALLOWED_THEMES.filter((theme) => (themeCounts[theme] ?? 0) >= MIN_THEME_PLACES)
-    : ALLOWED_THEMES;
+  // 테마는 선호 조건이므로 장소 수가 적어도 선택을 막지 않는다. 장소가
+  // 부족하면 결과 설명/근거에서 낮은 충족도로 보여주고, 필수 조건처럼
+  // 조용히 제거하지 않는다.
+  const selectableThemes = ALLOWED_THEMES;
 
   // 파싱/기회카드 제안이 새로 도착할 때마다 "비어 있는 필드만" 채운다. key
   // 리마운트를 쓰지 않으므로 사용자가 이미 고친 값은 그대로 남는다. effect 본문
