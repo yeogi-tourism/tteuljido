@@ -70,6 +70,10 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
   const autosave = useAutosave();
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const [saveError, setSaveError] = useState<string | null>(null);
+  const candidates = proposal.candidates.map((candidate) => ({
+    ...candidate,
+    preview: normalizeLodging(candidate.preview, proposal.conditions.nights),
+  }));
 
   function enqueueSave(patch: Parameters<typeof updateProposal>[1]): Promise<void> {
     saveQueue.current = saveQueue.current
@@ -134,14 +138,15 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
 
       {tab === "compare" ? (
         <CandidateCompare
-          candidates={proposal.candidates}
+          candidates={candidates}
           selectedId={selectedId}
           onSelect={(candId) => {
-            const selected = proposal.candidates.find((candidate) => candidate.id === candId);
+            const selected = candidates.find((candidate) => candidate.id === candId);
             setSelectedId(candId);
             if (selected) setCourse(selected.preview);
             enqueueSave({
               selectedCandidateId: candId,
+              course: selected ? normalizeLodging(selected.preview, conditions.nights) : undefined,
               status: "selected",
               summary: "후보 선택",
             });
