@@ -211,6 +211,20 @@ def plan_candidate(
         dict.fromkeys(by_id[generated.contentId].contentId for generated in draft.places)
     )
     selected = [by_id[content_id] for content_id in selected]
+    # LLM이 숙박시설만 과다 선택하는 경우에도 여행다운 코스가 되도록
+    # 같은 지역의 상위 근거 관광지·음식점을 보완한다. 숙박은 밤 슬롯에서만
+    # 쓰이므로 낮 일정이 비는 것을 허용하지 않는다.
+    lodging_count = sum(place.category == "숙박" for place in selected)
+    daytime_target = conditions.days * 2 + (conditions.days if conditions.nights > 0 else 0)
+    selected_ids = {place.contentId for place in selected}
+    supplements = [
+        place
+        for place in sorted(package.places, key=lambda item: item.rerankScore, reverse=True)
+        if place.contentId not in selected_ids and place.category != "숙박"
+    ]
+    non_lodging_count = len(selected) - lodging_count
+    if non_lodging_count < daytime_target:
+        selected.extend(supplements[: daytime_target - non_lodging_count])
     reasons = {generated.contentId: generated.reason for generated in draft.places}
     selected, reasons = _make_schedulable(selected, package, conditions, reasons)
     assignments = _assign_slots(selected, conditions)
