@@ -66,6 +66,13 @@ class Settings(BaseSettings):
     TOUR_API_TIMEOUT_SEC: float = 5.0
     TOUR_API_MAX_RETRIES: int = 3  # F-D1 지수 백오프 2s→4s→8s
 
+    # 강원특별자치도 18개 시군의 법정동 시군구 코드. 장소/테마/청크 수집기의
+    # 공통 기본 범위이며 화면에서 선택 가능한 강원 지역과 1:1로 맞춘다.
+    COLLECT_TARGET_REGIONS: str = (
+        "51110,51130,51150,51170,51190,51210,51230,"
+        "51720,51730,51750,51760,51770,51780,51790,"
+        "51800,51810,51820,51830"
+    )
     # 데모 대상 시군구 (법정동 5자리, `deployment-spec.md` 참고).
     # A3(집중률 예측)가 일일 한도 절반을 먹는 유일한 API라 전국이 아니라 이 목록만 수집한다.
     # 곡성군은 2026-08-18 실측으로 46720(전라남도)에서 12720(전남광주통합특별시)으로 옮겼다.
@@ -73,7 +80,8 @@ class Settings(BaseSettings):
     # 있는 시는 상위 "시" 코드가 A1 0건이라 구 단위 코드로 써야 한다(수원→팔달구 41115,
     # 청주→상당구 43111, 천안→동남구 44131, 전주→완산구 52111). 세종(36110)은 구 단위가
     # 없고 A1 자체가 0건이라 제외. 부산은 두 세션이 각각 해운대구(26350)·수영구(26500)를
-    # 골라 둘 다 이미 수집됐다 — 중복 제거 안 하고 둘 다 유지.
+    # 골라 둘 다 이미 수집됐다 — 중복 제거 안 하고 둘 다 유지. 2026-09-17 develop 병합 시
+    # 팀원의 강원도 18개 시군 전체 확장안 대신 이 목록(전국 다양성 우선)을 채택 — 사용자 확정.
     COLLECT_TARGET_REGIONS: str = (
         "51110,12720,11680,26350,26500,11110,27110,"
         "28125,12210,30200,31170,41115,43111,44131,52111,12130,47130,48310,50130"
@@ -106,6 +114,9 @@ class Settings(BaseSettings):
     LLM_MODEL_CREATIVE: str = "gemini-3.5-flash-lite"
 
     LLM_DAILY_CALL_BUDGET: int = 300  # deployment-spec.md 374행
+    LLM_DAILY_COST_ALERT_USD: float = 5.0
+    LLM_INPUT_COST_PER_MILLION_USD: float = 0.0
+    LLM_OUTPUT_COST_PER_MILLION_USD: float = 0.0
     # 무료 티어 요청 한도를 보호하기 위해 애플리케이션 계층 재시도를 사용하지 않는다.
     LLM_RETRY_MAX: int = 0
 

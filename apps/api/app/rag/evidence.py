@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.metrics.derive import MT_CONCENTRATION_RISK
-from app.metrics.service import is_place_collected, latest_snapshot
+from app.metrics.service import latest_snapshot
 from app.opportunities.service import get_dispersion_opportunities
 from app.places.matching import usable_coords
 from app.places.models import Place, PlaceHub, PlaceTheme
@@ -138,16 +138,6 @@ def build_evidence_package(
             ),
             unmetConditions=["regionCode"],
         )
-    if not is_place_collected(request.regionCode):
-        return EvidenceUnavailable(
-            reason="region_not_collected",
-            message=(
-                f"'{region.sigungu_name}' 은 아직 관광지 데이터 수집 대상이 아닙니다. "
-                "수집된 지역을 선택해 주세요."
-            ),
-            unmetConditions=["regionCode"],
-        )
-
     region_chunks = db.scalar(
         select(func.count())
         .select_from(PlaceChunk)
@@ -168,22 +158,51 @@ def build_evidence_package(
     # 후보가 모자라 하류(F-E1 같은 카테고리 후보)가 굶는다.
     top_k = max(settings.HYBRID_SEARCH_TOP_K, request.limit)
     matches = hybrid_search(db, request, top_k=top_k)
+    effective_request = request
+    relaxed_conditions: list[str] = []
+    fallback_message: str | None = None
+    if not matches and request.query:
+        # 자연어/연령 표현은 데이터의 구조화 필드가 아니므로 검색어 완전일치 때문에
+        # 지역 데이터 전체가 사라지게 두지 않는다. 지역과 접근성 hard filter는 그대로다.
+        effective_request = request.model_copy(update={"query": None})
+        matches = hybrid_search(db, effective_request, top_k=top_k)
+        if matches:
+            relaxed_conditions = ["query"]
+            fallback_message = (
+                "선택한 조건과 정확히 일치하는 결과가 없어 지역을 유지하고 "
+                "검색어 조건을 완화한 추천 결과를 보여드립니다."
+            )
     if not matches:
         return _no_match(db, request)
 
     # 3단계 — 리랭킹(F-R5). 로그는 우리가 독립 세션에서 커밋한다.
-    ranked = rerank(db, request, matches, persist_log=False)
-    _persist_rerank_log(request, ranked, candidate_count=len(matches))
+    ranked = rerank(db, effective_request, matches, persist_log=False)
+    _persist_rerank_log(effective_request, ranked, candidate_count=len(matches))
     if not ranked:
         return _no_match(db, request)
 
     # 4단계 — 패키지 조립(F-R6)
-    places = _assemble_places(db, region, request, ranked)
+    places = _assemble_places(db, region, effective_request, ranked)
     if not places:
         return _no_match(db, request)
 
-    total_candidates = _count_candidate_places(db, request)
+    total_candidates = _count_candidate_places(db, effective_request)
     selected, estimated = _apply_token_budget(places[: request.limit], request.tokenBudget)
+
+    if request.themes and not any(set(request.themes).intersection(p.themes) for p in selected):
+        relaxed_conditions.append("themes")
+    if relaxed_conditions:
+        labels = {
+            "query": "검색어",
+            "petAllowed": "반려동물 동반",
+            "barrierFree": "무장애",
+            "themes": "테마",
+        }
+        relaxed_labels = ", ".join(labels.get(v, v) for v in dict.fromkeys(relaxed_conditions))
+        fallback_message = (
+            "선택한 조건과 정확히 일치하는 결과가 없어 지역은 유지하고 "
+            f"{relaxed_labels} 조건을 완화한 추천 결과를 보여드립니다."
+        )
 
     return EvidencePackage(
         places=selected,
@@ -191,6 +210,8 @@ def build_evidence_package(
         totalCandidates=max(total_candidates, len(selected)),
         truncated=total_candidates > len(selected),
         estimatedTokens=estimated,
+        relaxedConditions=list(dict.fromkeys(relaxed_conditions)),
+        fallbackMessage=fallback_message,
     )
 
 

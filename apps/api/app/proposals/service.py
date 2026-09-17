@@ -60,6 +60,7 @@ from app.shared.exceptions import LlmGenerationFailed
 from app.shared.llm.base import LLMClient
 from app.shared.llm.factory import get_llm_client
 from app.shared.llm.preamble import SP_CORE
+from app.shared.llm.security import contains_unsafe_output
 
 EvidenceProvider = Callable[
     [Session, EvidenceRequest],
@@ -68,9 +69,6 @@ EvidenceProvider = Callable[
 
 PARSE_PROMPT_NAME = "parse_conditions"
 PARSE_MAX_OUTPUT_TOKENS = 800
-_SENSITIVE_OUTPUT = re.compile(
-    r"(?:<\/?data>|serviceKey=|\bsk-[A-Za-z0-9_-]+|\bAKIA[A-Z0-9]+|\b[0-9a-fA-F]{32,}\b)"
-)
 _THEME_TAXONOMY_PATH = Path(__file__).resolve().parents[1] / "prompts" / "theme_taxonomy.json"
 _THEME_TAXONOMY: dict[str, list[str]] = json.loads(
     _THEME_TAXONOMY_PATH.read_text(encoding="utf-8")
@@ -97,7 +95,7 @@ def _build_parse_user_prompt(text: str) -> str:
 
 def _contains_sensitive_output(text: str) -> bool:
     """프롬프트 경계 태그나 키 형태가 섞인 LLM 원문은 사용자에게 노출하지 않는다."""
-    return bool(_SENSITIVE_OUTPUT.search(text))
+    return contains_unsafe_output(text)
 
 
 def _resolve_region_text(db: Session, region_text: str | None) -> Region | None:
@@ -240,7 +238,7 @@ def _try_parse_explicit_request(db: Session, text: str) -> ParseResponse | None:
 
 
 def parse_request_conditions(
-    db: Session, text: str, *, client: LLMClient | None = None
+    db: Session, text: str, *, client: LLMClient | None = None, org_id=None
 ) -> ParseResponse:
     """활성 PRM-01과 LLM 팩토리로 자연어를 파싱하고 DB 지역 코드로 변환한다."""
     explicit = _try_parse_explicit_request(db, text)
@@ -249,10 +247,20 @@ def parse_request_conditions(
     template = prompt_service.get_active_prompt(db, PARSE_PROMPT_NAME)
     llm = client or get_llm_client()
     schema = ParsedConditions.model_json_schema()
+    request_id = uuid.uuid4()
 
     # 잘린 출력·스키마 오류는 설정된 횟수까지만 재시도하고 중간 결과는 노출하지 않는다.
     for _attempt in range(settings.LLM_RETRY_MAX + 1):
-        result = llm.generate(
+        active_client = llm
+        if org_id is not None:
+            from app.observability.service import LoggedLLMClient
+
+            active_client = LoggedLLMClient(
+                llm, db, org_id=org_id, template=template,
+                feature=PARSE_PROMPT_NAME, user_input=text,
+                request_id=request_id, retry_count=_attempt,
+            )
+        result = active_client.generate(
             system=f"{SP_CORE}\n\n{template.content}",
             user=_build_parse_user_prompt(text),
             schema=schema,
@@ -301,13 +309,10 @@ def _build_evidence_query(conditions: Conditions) -> str:
     반영할 수 있도록 한다. 없는 값은 임의로 채우지 않는다
     """
 
-    parts: list[str] = [
-        conditions.regionLabel,
-        *conditions.themes,  # 리스트 해체
-    ]
-
-    if conditions.audience.strip():
-        parts.append(conditions.audience.strip())
+    # 지역은 SQL hard filter, 테마는 구조화 soft-ranking으로 이미 반영된다.
+    # 연령/대상은 관광정보 원문에 구조화되어 있지 않으므로 검색어에 넣지 않는다.
+    # 그렇지 않으면 `20대` 같은 단어가 소개문에 없다는 이유로 지역 전체가 0건이 된다.
+    parts: list[str] = []
 
     if conditions.mustPlaces:
         parts.append(
@@ -337,6 +342,16 @@ def build_evidence_request(
 ) -> EvidenceRequest:
     """프론트에서 확정한 조건을 기존 RAG 요청 계약으로 변환"""
 
+    # 폼의 추가 조건은 문자열 메모리가 아니라 RAG의 정식 category 축으로
+    # 변환한다. 이 변환을 빠뜨리면 UI에서 체크해도 API에는 아무 영향이 없다.
+    categories = []
+    if conditions.flags.lodging:
+        categories.append("숙박")
+    if conditions.flags.food:
+        categories.append("음식점")
+    if conditions.flags.experience:
+        categories.extend(["레포츠", "문화시설"])
+
     return EvidenceRequest(
         regionCode = conditions.ldongCode,
         petAllowed= (
@@ -350,6 +365,7 @@ def build_evidence_request(
             else None
         ),
         themes=list(conditions.themes),
+        categories=categories,
         query=_build_evidence_query(conditions),
         limit=60,  # HYBRID_SEARCH_TOP_K(config.py) 와 맞춘다 — 변경 근거도 그 주석 참고
     )
@@ -451,7 +467,13 @@ def get_evidence_package(
     인자를 노출하지 않으며 항상 실제 RAG 진입점을 사용한다.
     """
     evidence_request = build_evidence_request(conditions)
-    selected_provider = provider or build_evidence_package
+    if provider is None:
+        from app.proposals.catalog_evidence import build_catalog_package
+        region = db.scalar(select(Region).where(Region.ldong_code == conditions.ldongCode))
+        if region is None:
+            raise ValidationFailed("존재하지 않는 지역입니다.", field="ldongCode")
+        return _validate_evidence_package(build_catalog_package(db, conditions, region))
+    selected_provider = provider
 
     result = selected_provider(
         db,
@@ -464,11 +486,45 @@ def get_evidence_package(
     return _validate_evidence_package(result)
 
 
+def condition_summary(db: Session, conditions: Conditions, region: Region) -> dict:
+    """생성 결과 화면에 표시할 확정·완화 조건 요약을 만든다."""
+    del db
+    applied = [
+        f"지역: {region.area_name} {region.sigungu_name}",
+        f"기간: {conditions.nights}박 {conditions.days}일",
+    ]
+    if conditions.flags.barrierFree:
+        applied.append("장애인 접근 가능(무장애)")
+    if conditions.flags.pet:
+        applied.append("반려동물 동반 가능")
+    if conditions.mustPlaces:
+        applied.append("필수 장소: " + ", ".join(conditions.mustPlaces))
+    if conditions.excludePlaces:
+        applied.append("제외 장소: " + ", ".join(conditions.excludePlaces))
+
+    preferences = [*conditions.themes]
+    if conditions.flags.food:
+        preferences.append("음식")
+    if conditions.flags.experience:
+        preferences.append("체험")
+    if conditions.audience:
+        preferences.append(f"대상: {conditions.audience}")
+    if preferences:
+        applied.append("선호: " + ", ".join(preferences))
+
+    return {
+        "applied": applied,
+        "relaxed": [],
+        "excludedPlaceCount": len(conditions.excludePlaces),
+    }
+
+
 def create_proposal(
     db: Session,
     payload: ProposalCreateRequest,
     org_id,
     user_id,
+    *, on_progress=None,
 ) -> ProposalDetail:
     """근거 조회부터 후보 생성·일정 계산·초안 저장까지 한 트랜잭션으로 처리한다."""
 
@@ -487,9 +543,21 @@ def create_proposal(
         if card is None or card.region_id != region.id:
             raise ValidationFailed("지역과 일치하는 기회 카드를 찾을 수 없습니다.", field="sourceCardId")
 
+    report = on_progress or (lambda stage: None)
+    report("evidence")
     package = get_evidence_package(db, conditions)
-    generated = generate_candidate_set(db, conditions, package=package)
+    report("generation")
+    generated = generate_candidate_set(
+        db, conditions, package=package, org_id=org_id
+    )
+    report("planning")
     candidates = plan_candidate_set(generated.candidates, package, conditions)
+    from app.proposals.course_editing import revalidate_course
+    for candidate in candidates:
+        candidate.preview, checked = revalidate_course(db, conditions, candidate.preview)
+        if checked.conflicts or not checked.themeOk:
+            raise ValidationFailed("일정 조건을 충족할 수 없습니다: " + "; ".join(checked.conflicts),
+                field="conditions", details={"noMatch": True, "validation": checked.model_dump(mode="json")})
     recommended = next((candidate for candidate in candidates if candidate.recommended), candidates[0])
 
     proposal_id = uuid.uuid4()
@@ -504,6 +572,9 @@ def create_proposal(
         selectedCandidateId=None,
         course=[],
         validation={"themeOk": True, "warnings": []},
+        relaxedConditions=package.relaxedConditions,
+        fallbackMessage=package.fallbackMessage,
+        conditionSummary=condition_summary(db, conditions, region),
     )
     stored_detail = detail.model_dump(
         mode="json", exclude={"id", "docNo", "title", "status"}
@@ -521,6 +592,7 @@ def create_proposal(
         detail=stored_detail,
         unresolved_fields=[],
     )
+    report("saving")
     db.add(row)
     db.flush()
     _sync_normalized_storage(db, row, detail)
@@ -546,6 +618,25 @@ def _owned_proposal(db: Session, proposal_id: str, org_id, *, for_update: bool =
 
 def _detail(row: Proposal) -> ProposalDetail:
     payload = dict(row.detail)
+    # 과거 생성분에도 숙박 배치 버그가 남아 있을 수 있다. 조회 시에도
+    # 1박당 1곳·해당 일자의 마지막 슬롯 규칙을 적용해 화면에 잘못된 일정이
+    # 노출되지 않게 한다.
+    conditions = payload.get("conditions") or {}
+    nights = int(conditions.get("nights") or 0)
+    course = payload.get("course") or []
+    lodging_days: set[int] = set()
+    normalized_course = []
+    for item in course:
+        if item.get("category") != "숙박":
+            normalized_course.append(item)
+            continue
+        day = int(item.get("day") or 0)
+        if day < 1 or day > nights or day in lodging_days:
+            continue
+        lodging_days.add(day)
+        normalized_course.append({**item, "slot": "저녁"})
+    if normalized_course != course:
+        payload["course"] = normalized_course
     payload.update(id=str(row.id), docNo=row.doc_no, title=row.title, status=row.status)
     return ProposalDetail.model_validate(payload)
 
@@ -865,7 +956,14 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
             changes["course"] = [item.model_dump(mode="json") for item in active_course]
             changes["validation"] = current_validation.model_dump(mode="json")
         validation = changes.get("validation", detail.get("validation", {}))
-        warning_ids = {warning.get("id") for warning in validation.get("warnings", [])}
+        # 운영시간·요금·예약은 참고 안내라 확정을 막지 않는다. 실제 조건
+        # 미충족과 숙박 누락만 사용자의 확인 대상이다.
+        warning_ids = {
+            warning.get("id")
+            for warning in validation.get("warnings", [])
+            if warning.get("id", "").startswith("condition-")
+            or warning.get("id") == "missing-lodging"
+        }
         acknowledged = set(payload.acknowledgedWarningIds)
         unacknowledged = sorted(item for item in warning_ids - acknowledged if item)
         if not validation.get("themeOk", False) or unacknowledged:

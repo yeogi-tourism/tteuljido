@@ -79,6 +79,7 @@ class ThemeEvidencePlace:
     # 것뿐이다(2026-08-28, TTJ022 — 카드 생성이 이 장소가 그 지역 PLACE_HUB와도 매칭되는지
     # 판정하려면 이름이 아니라 이 id가 있어야 한다). 기본값 None이라 기존 호출부는 안 깨짐.
     place_id: uuid.UUID | None = None
+    evidence_id: str | None = None
 
 
 @dataclass(frozen=True)

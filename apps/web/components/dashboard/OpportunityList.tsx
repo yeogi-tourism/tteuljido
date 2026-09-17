@@ -103,6 +103,7 @@ function Cards({
   }, [status, data, theme]);
 
   const cards = status === "ready" ? data.cards : [];
+  const hasFilters = Boolean(theme) || minScore > 0;
 
   return (
     <section className="flex flex-col gap-3">
@@ -163,8 +164,19 @@ function Cards({
       {status === "ready" &&
         (cards.length === 0 ? (
           <EmptyState
-            title="현재 감지된 기회가 없습니다"
-            hint="필터를 완화하거나 다른 지역을 선택해 보세요."
+            title={hasFilters ? "현재 필터에 맞는 기회 카드가 없습니다" : "선택한 지역에 표시할 기회 카드가 없습니다"}
+            hint={hasFilters
+              ? "테마·최소 점수 조건에 맞는 결과가 없습니다. 필터를 초기화해 이 지역의 전체 카드를 확인해 보세요."
+              : "현재 조회 결과가 비어 있습니다. 이 응답만으로는 데이터 부족, 카드 미생성, 감지 조건 미충족 중 어떤 이유인지 확인할 수 없습니다. 관광 수요나 사업 기회가 없다는 뜻은 아닙니다."}
+            action={hasFilters ? (
+              <Button variant="secondary" size="sm" onClick={() => { onTheme(""); onMinScore(0); }}>
+                필터 초기화
+              </Button>
+            ) : (
+              <a href="#dashboard-region" className="text-sm font-medium text-primary underline underline-offset-4">
+                다른 지역 선택하기
+              </a>
+            )}
           />
         ) : (
           <ul className="grid gap-3 lg:grid-cols-2">

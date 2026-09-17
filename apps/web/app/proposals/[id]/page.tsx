@@ -2,7 +2,7 @@
 
 import { use, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeftIcon, LockSimpleIcon } from "@phosphor-icons/react/dist/ssr";
+import { ArrowLeftIcon, InfoIcon, LockSimpleIcon } from "@phosphor-icons/react/dist/ssr";
 import { getProposal, updateProposal } from "@/lib/api/proposals";
 import { useAsync } from "@/lib/useAsync";
 import { useAutosave } from "@/lib/useAutosave";
@@ -10,8 +10,19 @@ import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import { EvidenceModal } from "@/components/dashboard/EvidenceModal";
 import { CandidateCompare } from "@/components/proposals/CandidateCompare";
 import { CourseEditor } from "@/components/proposals/CourseEditor";
+import { QualityCard } from "@/components/proposals/QualityCard";
 import type { Evidence } from "@/types/evidence";
 import type { CourseItem, ProposalDetail } from "@/types/proposalDetail";
+
+function normalizeLodging(course: CourseItem[], nights: number): CourseItem[] {
+  const usedDays = new Set<number>();
+  return course.flatMap((item) => {
+    if (item.category !== "숙박") return [item];
+    if (item.day < 1 || item.day > nights || usedDays.has(item.day)) return [];
+    usedDays.add(item.day);
+    return [{ ...item, slot: "저녁" as const }];
+  });
+}
 
 /** S5(탭1) 후보 비교 · S6(탭2) 코스 편집 — 선택 완료 시에만 탭2 활성 */
 export default function ProposalDetailPage({
@@ -47,7 +58,9 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
   const [selectedId, setSelectedId] = useState<string | null>(
     proposal.selectedCandidateId,
   );
-  const [course, setCourse] = useState<CourseItem[]>(proposal.course);
+  const [course, setCourse] = useState<CourseItem[]>(
+    normalizeLodging(proposal.course, proposal.conditions.nights),
+  );
   const [conditions, setConditions] = useState(proposal.conditions);
   const [validation, setValidation] = useState(proposal.validation);
   const [evidence, setEvidence] = useState<{
@@ -57,6 +70,10 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
   const autosave = useAutosave();
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const [saveError, setSaveError] = useState<string | null>(null);
+  const candidates = proposal.candidates.map((candidate) => ({
+    ...candidate,
+    preview: normalizeLodging(candidate.preview, proposal.conditions.nights),
+  }));
 
   function enqueueSave(patch: Parameters<typeof updateProposal>[1]): Promise<void> {
     saveQueue.current = saveQueue.current
@@ -104,16 +121,32 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
         </nav>
       </header>
 
+      <QualityCard
+        key={`${proposal.id}-${selectedId ?? "none"}-${course.length}`}
+        proposalId={proposal.id}
+      />
+
+      {proposal.fallbackMessage && (
+        <p
+          className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-bg px-3 py-2.5 text-sm text-warning-text"
+          role="status"
+        >
+          <InfoIcon size={16} weight="fill" aria-hidden className="mt-0.5 shrink-0" />
+          <span>{proposal.fallbackMessage}</span>
+        </p>
+      )}
+
       {tab === "compare" ? (
         <CandidateCompare
-          candidates={proposal.candidates}
+          candidates={candidates}
           selectedId={selectedId}
           onSelect={(candId) => {
-            const selected = proposal.candidates.find((candidate) => candidate.id === candId);
+            const selected = candidates.find((candidate) => candidate.id === candId);
             setSelectedId(candId);
             if (selected) setCourse(selected.preview);
             enqueueSave({
               selectedCandidateId: candId,
+              course: selected ? normalizeLodging(selected.preview, conditions.nights) : undefined,
               status: "selected",
               summary: "후보 선택",
             });

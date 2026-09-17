@@ -6,12 +6,16 @@ from fastapi import APIRouter, Query
 
 from app.auth.deps import CurrentUser, DbSession
 from app.proposals import service
+from app.proposals import progress
+from app.shared.exceptions import AppError
 from app.proposals.schema import (
     CourseAlternativesResponse, CourseEditRequest, CourseEditResponse,
     ParseRequest, ParseResponse, ProposalDetail, ProposalHistoryResponse,
     ProposalCreateRequest, ProposalCreateResponse, ProposalListResponse, ProposalRestoreResponse, ProposalUpdateRequest,
     ProposalUpdateResponse,
 )
+from app.observability.quality import evaluate_proposal
+from app.observability.schema import QualityResponse
 
 proposals_router = APIRouter(tags=["proposals"])
 
@@ -20,8 +24,25 @@ proposals_router = APIRouter(tags=["proposals"])
 def create_proposal(
     payload: ProposalCreateRequest, ctx: CurrentUser, db: DbSession
 ) -> ProposalCreateResponse:
-    proposal = service.create_proposal(db, payload, ctx.org_id, ctx.user.id)
+    run_key = progress.key(ctx, payload.requestId) if payload.requestId else None
+    if run_key:
+        progress.begin(run_key)
+    try:
+        proposal = service.create_proposal(db, payload, ctx.org_id, ctx.user.id,
+            on_progress=lambda stage: progress.update(run_key, stage))
+        progress.update(run_key, "completed", proposalId=proposal.id)
+    except AppError as exc:
+        progress.update(run_key, "failed", error={"code": exc.code, "message": exc.message})
+        raise
+    except Exception:
+        progress.update(run_key, "failed", error={"code": "INTERNAL_ERROR", "message": "기획 처리 중 서버 오류가 발생했습니다. 관리자에게 확인해 주세요."})
+        raise
     return ProposalCreateResponse(id=proposal.id)
+
+
+@proposals_router.get("/generation-progress/{request_id}")
+def generation_progress(request_id: str, ctx: CurrentUser):
+    return progress.read(progress.key(ctx, request_id))
 
 
 @proposals_router.post("/parse", response_model=ParseResponse)
@@ -29,6 +50,8 @@ def parse_proposal_request(
     payload: ParseRequest, ctx: CurrentUser, db: DbSession
 ) -> ParseResponse:
     """로그인 사용자의 자연어 요청을 실제 LLM과 REGION DB로 구조화한다."""
+    if hasattr(ctx, "org_id"):
+        return service.parse_request_conditions(db, payload.text, org_id=ctx.org_id)
     return service.parse_request_conditions(db, payload.text)
 
 
@@ -45,6 +68,17 @@ def list_proposals(
 @proposals_router.get("/{proposal_id}", response_model=ProposalDetail)
 def get_proposal(proposal_id: str, ctx: CurrentUser, db: DbSession) -> ProposalDetail:
     return service.get_proposal(db, proposal_id, ctx.org_id)
+
+
+@proposals_router.get("/{proposal_id}/quality", response_model=QualityResponse)
+def get_proposal_quality(
+    proposal_id: str, ctx: CurrentUser, db: DbSession
+) -> QualityResponse:
+    row = service._owned_proposal(db, proposal_id, ctx.org_id)
+    detail = service._detail(row)
+    return QualityResponse.model_validate(
+        evaluate_proposal(db, detail, proactive=row.source_card_id is not None)
+    )
 
 
 @proposals_router.patch("/{proposal_id}", response_model=ProposalUpdateResponse)

@@ -26,6 +26,7 @@ from app.shared.exceptions import (
 )
 from app.shared.llm.base import LLMClient
 from app.shared.llm.factory import get_llm_client
+from app.shared.llm.security import contains_unsafe_output
 from app.shared.llm.preamble import SP_CORE
 
 MAX_OUTPUT_TOKENS = 6000
@@ -268,6 +269,17 @@ def _validate_dispersion_rule(
         for place in allowed_places
     }
 
+    safe_places = [
+        place
+        for place in allowed_places
+        if place.concentrationRisk is None
+        or place.concentrationRisk < settings.CONCENTRATION_RISK_THRESHOLD
+    ]
+    # 지역 전체가 고위험으로 관측되면 4곳의 분산 후보를 구성할 수 없으므로
+    # 근거 장소를 유지하고 운영 확인 포인트로 넘긴다.
+    if len(safe_places) < 4:
+        return
+
     high_risk_count = sum(
         1
         for generated_place in draft.places
@@ -303,18 +315,16 @@ def _grounded_fallback_candidate_set(
     for candidate_type in CANDIDATE_TYPES:
         allowed = places_by_type[candidate_type]
         if candidate_type == "방문 분산형":
-            high_risk_seen = False
-            filtered: list[EvidencePlace] = []
-            for place in allowed:
-                high_risk = (
-                    place.concentrationRisk is not None
-                    and place.concentrationRisk >= settings.CONCENTRATION_RISK_THRESHOLD
-                )
-                if high_risk and high_risk_seen:
-                    continue
-                high_risk_seen = high_risk_seen or high_risk
-                filtered.append(place)
-            allowed = filtered
+            safe = [
+                place
+                for place in allowed
+                if place.concentrationRisk is None
+                or place.concentrationRisk < settings.CONCENTRATION_RISK_THRESHOLD
+            ]
+            if len(safe) >= 4:
+                allowed = safe + [
+                    place for place in allowed if place not in safe
+                ][:1]
 
         minimum, maximum = _place_count_range(candidate_type, conditions, len(allowed))
         required: list[EvidencePlace] = [
@@ -456,6 +466,7 @@ def generate_candidate_set(
     *,
     llm_client: LLMClient | None = None,
     package: EvidencePackage | None = None,
+    org_id=None,
 ) -> GeneratedCandidateSet:
     """실제 RAG와 Gemini를 이용해 서로 다른 후보 3안을 만듭니다."""
 
@@ -487,7 +498,20 @@ def generate_candidate_set(
     client = llm_client or get_llm_client()
     template = prompt_service.get_active_prompt(db, PROMPT_NAME)
     user_prompt = _build_candidate_set_prompt(conditions, places_by_type)
-    result = client.generate(
+    active_client = client
+    if org_id is not None:
+        from app.observability.service import LoggedLLMClient
+
+        evidence_ids = list(dict.fromkeys(
+            evidence.evidenceId
+            for place in package.places
+            for evidence in place.evidences
+        ))
+        active_client = LoggedLLMClient(
+            client, db, org_id=org_id, template=template,
+            feature=PROMPT_NAME, evidence_ids=evidence_ids,
+        )
+    result = active_client.generate(
         system=(SP_CORE + "\n" + template.content),
         user=user_prompt,
         schema=GeneratedCandidateSet.model_json_schema(),
@@ -512,7 +536,7 @@ def generate_candidate_set(
             details={"retryAfterSec": retry_sec} if retry_sec else None,
         )
 
-    if result.stop_reason != "complete":
+    if result.stop_reason != "complete" or contains_unsafe_output(result.text):
         # 모델의 일시 timeout·과부하에는 같은 요청을 재시도하지 않는다.
         # 이미 확보한 실제 RAG 근거만으로 안전한 후보를 구성해 사용자 흐름을
         # 유지하고 Gemini 무료 티어 호출도 한 번으로 제한한다.

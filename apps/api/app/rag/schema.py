@@ -82,6 +82,7 @@ class EvidencePlace(BaseModel):
     contentId: str = Field(description="한국관광공사 콘텐츠 ID. **장소 동일성의 1순위 기준** (F-D3)")
     name: str
     category: PlaceCategory
+    visitRole: Literal["meal", "cafe"] | None = None
     summary: str = Field(max_length=200, description="청크 요약. 같은 장소의 여러 청크는 병합된다 (F-R6)")
     themes: list[ThemeName] = Field(default_factory=list)
     lat: float
@@ -141,6 +142,14 @@ class EvidencePackage(BaseModel):
         description="토큰 예산 초과로 하위 후보를 잘랐는지. True 면 '더 많은 후보가 있었다'는 뜻",
     )
     estimatedTokens: int = Field(default=0, description="이 패키지의 추정 토큰 수")
+    relaxedConditions: list[str] = Field(
+        default_factory=list,
+        description="후보 확보를 위해 완화한 선호 검색 조건. 지역 필터는 포함될 수 없다.",
+    )
+    fallbackMessage: str | None = Field(
+        default=None,
+        description="조건 완화가 발생했을 때 사용자에게 그대로 표시할 안내 문구",
+    )
 
 
 class EvidenceUnavailable(BaseModel):

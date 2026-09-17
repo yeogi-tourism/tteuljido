@@ -899,11 +899,13 @@ TTJ064, TTJ065.
 | 컬럼 | 비고 |
 |---|---|
 | `id` / `request_id` | 실패 재현용 |
-| `proposal_id` FK null / `template_id` FK | |
-| `model` / `prompt_version` | |
+| `org_id` FK null / `proposal_id` FK null / `template_id` FK | 회사별 조회. 회사 없는 배치 호출은 `org_id=null` |
+| `feature` / `model` / `prompt_version` | 기능별 집계와 실행 버전 |
 | `evidence_ids` | jsonb — 사용된 근거 ID (TTJ031 완료 조건) |
 | `input_tokens` / `output_tokens` / `estimated_cost` | 기능별 집계 (TTJ065) |
-| `latency_ms` / `error` | 응답시간 기준 측정 (TTJ066) |
+| `latency_ms` / `stop_reason` / `retry_count` / `error` | 응답시간·오류·과다 재시도 측정 (TTJ066) |
+| `masked_user_input` | 인젝션 재현용 사용자 구간. 키·토큰·전화·이메일·주민번호 마스킹 후 최대 4,000자 |
+| `created_at` | UTC 날짜별 집계 기준 |
 
 **마스킹 규칙:** API 키·개인정보는 저장 전 마스킹 (TTJ064). 프롬프트 원문 저장 시 사용자 입력 구간만 별도 필드로 분리 — 인젝션 분석용 (TTJ060).
 
