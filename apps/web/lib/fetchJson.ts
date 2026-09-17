@@ -6,7 +6,10 @@
  */
 
 /** api-contract.md 0장 공통 에러 코드 */
+import type { ProposalValidation } from "@/types/proposalDetail";
+
 export type ApiErrorCode =
+  | "NO_MATCH"
   | "VALIDATION_FAILED"
   | "UPSTREAM_API_ERROR"
   | "LLM_GENERATION_FAILED"
@@ -14,7 +17,8 @@ export type ApiErrorCode =
   | "NOT_FOUND"
   | "UNAUTHENTICATED"
   | "FORBIDDEN"
-  | "PASSWORD_CHANGE_REQUIRED";
+  | "PASSWORD_CHANGE_REQUIRED"
+  | "REQUEST_TIMEOUT";
 
 export interface ApiErrorBody {
   // 백엔드 `_body()`(app/shared/exceptions.py)가 details 딕셔너리를 error 객체에
@@ -24,11 +28,16 @@ export interface ApiErrorBody {
     message: string;
     field?: string;
     retryAfterSec?: number;
+    noMatch?: boolean;
+    themeOk?: boolean;
+    conflicts?: ProposalValidation["conflicts"];
+    warnings?: ProposalValidation["warnings"];
   };
 }
 
 /** 에러 코드 → 화면 문구 (screen-design.md 2장). 화면마다 다시 쓰지 말 것 */
 export const API_ERROR_MESSAGE: Record<ApiErrorCode, string> = {
+  NO_MATCH: "조건에 맞는 관광 근거를 찾지 못했습니다.",
   VALIDATION_FAILED: "입력값을 다시 확인해 주세요.",
   UPSTREAM_API_ERROR:
     "관광공사 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
@@ -39,6 +48,7 @@ export const API_ERROR_MESSAGE: Record<ApiErrorCode, string> = {
   UNAUTHENTICATED: "로그인이 필요합니다.",
   FORBIDDEN: "권한이 없습니다.",
   PASSWORD_CHANGE_REQUIRED: "비밀번호를 먼저 변경해 주세요.",
+  REQUEST_TIMEOUT: "요청 시간이 30초를 넘었습니다. 다시 시도해 주세요.",
 };
 
 /** 본문 없는 응답(401 등)에도 코드가 붙게 한다 */
@@ -56,6 +66,8 @@ export class ApiError extends Error {
   readonly status: number;
   /** LLM_RATE_LIMITED 에만 실린다. 없으면 즉시 재시도 가능한 일반 에러로 다룬다 */
   readonly retryAfterSec?: number;
+  readonly noMatch: boolean;
+  readonly validation?: ProposalValidation;
 
   constructor(status: number, body?: ApiErrorBody) {
     const code = body?.error?.code ?? codeFromStatus(status);
@@ -70,6 +82,15 @@ export class ApiError extends Error {
     this.field = body?.error?.field;
     this.status = status;
     this.retryAfterSec = body?.error?.retryAfterSec as number | undefined;
+    this.noMatch = code === "NO_MATCH" || body?.error?.noMatch === true;
+    const detail = body?.error;
+    if (detail && typeof detail.themeOk === "boolean") {
+      this.validation = {
+        themeOk: detail.themeOk,
+        conflicts: detail.conflicts ?? [],
+        warnings: detail.warnings ?? [],
+      };
+    }
   }
 }
 
@@ -79,27 +100,52 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 export async function fetchJson<T>(
   path: string,
   init?: RequestInit,
+  options?: { timeoutMs?: number | null },
 ): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    // 로컬에서는 프론트(3000)와 API(8000)가 교차 출처다. 모든 인증 API가
-    // HttpOnly 세션 쿠키를 주고받을 수 있도록 공통 계층에서 항상 포함한다.
-    credentials: "include",
-    headers: { "Content-Type": "application/json", ...init?.headers },
-    ...init,
-  });
+  const controller = new AbortController();
+  const timeoutMs = options?.timeoutMs === undefined ? 30_000 : options.timeoutMs;
+  const timeout = timeoutMs === null ? undefined : setTimeout(() => controller.abort("timeout"), timeoutMs);
+  const externalSignal = init?.signal;
+  const abortFromCaller = () => controller.abort(externalSignal?.reason);
+  externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
+  if (externalSignal?.aborted) abortFromCaller();
 
-  if (!res.ok) {
-    let body: ApiErrorBody | undefined;
-    try {
-      body = (await res.json()) as ApiErrorBody;
-    } catch {
-      /* 본문이 JSON 이 아닌 경우도 있다 (502, 프록시 에러 등) */
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      // 로컬에서는 프론트(3000)와 API(8000)가 교차 출처다. 모든 인증 API가
+      // HttpOnly 세션 쿠키를 주고받을 수 있도록 공통 계층에서 항상 포함한다.
+      credentials: "include",
+      headers: { "Content-Type": "application/json", ...init?.headers },
+      ...init,
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      let body: ApiErrorBody | undefined;
+      try {
+        body = (await res.json()) as ApiErrorBody;
+      } catch {
+        /* 본문이 JSON 이 아닌 경우도 있다 (502, 프록시 에러 등) */
+      }
+      throw new ApiError(res.status, body);
     }
-    throw new ApiError(res.status, body);
-  }
 
-  if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+    if (res.status === 204) return undefined as T;
+    return (await res.json()) as T;
+  } catch (error) {
+    if (controller.signal.aborted && !externalSignal?.aborted) {
+      throw new ApiError(408, {
+        error: {
+          code: "REQUEST_TIMEOUT",
+          message: API_ERROR_MESSAGE.REQUEST_TIMEOUT,
+        },
+      });
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    externalSignal?.removeEventListener("abort", abortFromCaller);
+  }
 }
 
 /** 백엔드 미완성 구간은 mock 으로 개발한다 (memory: 프론트 선행) */

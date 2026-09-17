@@ -6,45 +6,26 @@ import { Button } from "@/components/ui/Button";
 import { PlacePickerModal } from "@/components/proposals/PlacePickerModal";
 import { getThemeAvailability } from "@/lib/api/places";
 import type { Conditions, ParsedConditions } from "@/types/proposalDetail";
+import {
+  COMPANION_OPTIONS,
+  CONDITION_FLAG_KEYS,
+  CONDITION_FLAG_LABELS,
+  PROPOSAL_THEME_OPTIONS,
+  isCompanionOption,
+  supportedThemes,
+  type CompanionOption,
+} from "@/lib/proposalOptions";
 
-const ALLOWED_THEMES = ["웰니스", "반려동물", "무장애", "걷기", "캠핑"];
-// 상품 생성 최소 근거 기준(candidate_generation.py, 7곳)과 맞춘 휴리스틱 — 무장애·
-// 반려동물은 하드 필터라 이 수가 곧 상한이지만, 웰니스·걷기·캠핑은 재랭킹 가중치일
-// 뿐이라 이 값이 성공을 보장하진 않는다("최소한 이만큼은 있다"는 하한선).
-const MIN_THEME_PLACES = 7;
+// 반려동물·장애인·이동약자는 선호 테마가 아니라 필수 조건 체크박스다.
+const ALLOWED_THEMES = PROPOSAL_THEME_OPTIONS.map(({ value }) => value);
 const EXTRA_NOTE_MAX = 500; // 백엔드 Conditions.extraNote max_length과 일치
 const EXTRA_NOTE_EXAMPLE = "예: 수영장 있는 숙소면 좋겠어요";
 // 문장에 접근성 관련 단어가 있으면 무장애 테마·체크박스를 자동으로 켠다(팀원2
 // 원 구현, LLM 아닌 정규식 — 자연어 파싱 기능을 없애면서도 이 부분만 이식했다).
 const ACCESSIBILITY_INTENT =
   /장애인|이동약자|휠체어|거동\s*불편|무장애|배리어프리/;
-const AGE_OPTIONS = ["20대", "30대", "40대", "50대+"];
-const COMPANION_OPTIONS = [
-  "혼자",
-  "친구",
-  "부부·커플",
-  "가족(아동동반)",
-  "반려동반",
-  "단체",
-];
 // opportunities.ts DEFAULT_CONDITIONS.flags 와 같은 키 집합 — 파싱 결과 유무와
 // 무관하게 체크박스를 항상 같은 순서로 보여주기 위해 고정한다.
-const FLAG_KEYS = [
-  "반려동물",
-  "무장애",
-  "숙박포함",
-  "음식",
-  "체험",
-  "실내대체",
-] as const;
-const FLAG_LABELS: Record<string, string> = {
-  반려동물: "반려동물 동반",
-  무장애: "접근성(무장애) 우선",
-  숙박포함: "숙박 포함",
-  음식: "음식 포함",
-  체험: "체험 포함",
-  실내대체: "실내 대체 필요",
-};
 
 /** 파싱/기회카드 제안이 아직 없을 때의 시작 상태. 지역은 페이지 상단 드롭다운이 따로 관리한다. */
 const EMPTY_CONDITIONS: ParsedConditions = {
@@ -56,15 +37,15 @@ const EMPTY_CONDITIONS: ParsedConditions = {
   audience: null,
   mustPlaces: [],
   excludePlaces: [],
-  flags: Object.fromEntries(FLAG_KEYS.map((key) => [key, false])),
+  flags: Object.fromEntries(CONDITION_FLAG_KEYS.map((key) => [key, false])),
 };
 
 /** 페이지 상단 지역 드롭다운이 확정한 값. null 이면 아직 미확정 */
 export type SelectedRegion = { ldongCode: string; regionLabel: string };
 
-/** 나이대·동반유형 칩을 백엔드 `audience: string` 하나로 합친다 */
-function composeAudience(ages: string[], companion: string | null): string {
-  return [...ages, companion].filter((v): v is string => Boolean(v)).join(" ");
+/** 동반유형을 백엔드 `audience: string` 하나로 합친다 */
+function composeAudience(companion: CompanionOption | null): string {
+  return companion ?? "";
 }
 
 /**
@@ -73,15 +54,11 @@ function composeAudience(ages: string[], companion: string | null): string {
  * 없애고 폼 맨 아래 "추가 메모" 하나로 합쳤다, 2026-09-15 — 같은 성격의 빈칸이
  * 둘이면 뭘 어디에 적어야 할지 헷갈린다는 지적).
  */
-function parseAudience(raw: string | null): {
-  ages: string[];
-  companion: string | null;
-} {
-  if (!raw) return { ages: [], companion: null };
-  const tokens = raw.trim().split(/\s+/).filter(Boolean);
-  const ages = tokens.filter((t) => AGE_OPTIONS.includes(t));
-  const companion = tokens.find((t) => COMPANION_OPTIONS.includes(t)) ?? null;
-  return { ages, companion };
+function parseAudience(raw: string | null): { companion: CompanionOption | null } {
+  if (!raw) return { companion: null };
+  const tokens: string[] = raw.trim().split(/\s+/).filter(Boolean);
+  const companion = tokens.find(isCompanionOption) ?? null;
+  return { companion };
 }
 
 /**
@@ -111,6 +88,7 @@ function toConfirmedConditions(
     regionLabel: region.regionLabel,
     nights: draft.nights,
     days: draft.days,
+    themes: supportedThemes(draft.themes),
     audience,
     extraNote: note ? note : undefined,
   };
@@ -128,14 +106,12 @@ function toConfirmedConditions(
  */
 export function ConditionForm({
   autofill,
-  unresolved,
   region,
   submitDisabled,
   onSubmit,
 }: {
   /** 기회 카드 경유 제안값. null 이면 아직 아무 제안도 없다는 뜻 */
   autofill: ParsedConditions | null;
-  unresolved: string[];
   region: SelectedRegion | null;
   /** 상품 3안 생성이 429로 막힌 동안 재제출을 막는다(페이지가 대기시간을 안다) */
   submitDisabled?: boolean;
@@ -150,8 +126,8 @@ export function ConditionForm({
   const [placePicker, setPlacePicker] = useState<"must" | "exclude" | null>(
     null,
   );
-  const [ages, setAges] = useState<string[]>([]);
-  const [companion, setCompanion] = useState<string | null>(null);
+  // 빈 배열/null은 API 계약상 "전체"이며 기본값도 전체다.
+  const [companion, setCompanion] = useState<CompanionOption | null>(null);
   // 구조화 항목으로 못 담는 내용만 적는 참고 메모. 상품 생성 시 Conditions.
   // extraNote 로 그대로 실려서 프롬프트에 참고 정도로만 반영된다(강제 매칭 아님).
   const [extraNote, setExtraNote] = useState("");
@@ -186,9 +162,10 @@ export function ConditionForm({
       alive = false;
     };
   }, [regionCode]);
-  const selectableThemes = themeCounts
-    ? ALLOWED_THEMES.filter((theme) => (themeCounts[theme] ?? 0) >= MIN_THEME_PLACES)
-    : ALLOWED_THEMES;
+  // 테마는 선호 조건이므로 장소 수가 적어도 선택을 막지 않는다. 장소가
+  // 부족하면 결과 설명/근거에서 낮은 충족도로 보여주고, 필수 조건처럼
+  // 조용히 제거하지 않는다.
+  const selectableThemes = ALLOWED_THEMES;
 
   // 파싱/기회카드 제안이 새로 도착할 때마다 "비어 있는 필드만" 채운다. key
   // 리마운트를 쓰지 않으므로 사용자가 이미 고친 값은 그대로 남는다. effect 본문
@@ -203,7 +180,7 @@ export function ConditionForm({
       ...prev,
       nights: prev.nights ?? autofill.nights,
       days: prev.days ?? autofill.days,
-      themes: prev.themes.length ? prev.themes : autofill.themes,
+      themes: prev.themes.length ? prev.themes : supportedThemes(autofill.themes),
       mustPlaces: prev.mustPlaces.length
         ? prev.mustPlaces
         : autofill.mustPlaces,
@@ -215,16 +192,16 @@ export function ConditionForm({
         ? prev.flags
         : { ...prev.flags, ...autofill.flags },
     }));
-    // 대상 칩도 같은 규칙 — 나이대·동반유형 둘 다 비어 있을 때만 채운다.
-    if (!ages.length && !companion && autofill.audience) {
+    // 대상 칩은 비어 있을 때만 기회 카드 값을 복원한다.
+    if (!companion && autofill.audience) {
       const parsedAudience = parseAudience(autofill.audience);
-      setAges(parsedAudience.ages);
       setCompanion(parsedAudience.companion);
     }
   }
 
-  const audience = composeAudience(ages, companion);
-  const audienceMissing = unresolved.includes("audience") && !audience;
+  const audience = composeAudience(companion);
+  // 후보 3안의 공통 일정 용량을 넘는 필수 장소는 코스로 보장할 수 없다.
+  const maxMustPlaces = c.nights !== null && c.nights > 0 ? 9 : 4;
   const periodMissing = c.nights === null || c.days === null;
   const periodInvalid =
     !periodMissing && c.days !== null && c.nights !== null
@@ -297,7 +274,13 @@ export function ConditionForm({
           <NumberInput
             label="박"
             value={c.nights}
-            onChange={(v) => setC({ ...c, nights: v })}
+            onChange={(v) =>
+              setC({
+                ...c,
+                nights: v,
+                flags: { ...c.flags, 숙박포함: v !== null && v > 0 },
+              })
+            }
           />
           <NumberInput
             label="일"
@@ -310,6 +293,7 @@ export function ConditionForm({
       <Field label="테마">
         <div className="flex flex-col gap-1">
           <span className="flex flex-wrap gap-1.5">
+            <ToggleChip active={c.themes.length === 0} onClick={() => setC({ ...c, themes: [] })}>전체</ToggleChip>
             {c.themes.map((t) => (
               <span
                 key={t}
@@ -364,29 +348,12 @@ export function ConditionForm({
         </div>
       </Field>
 
-      <Field
-        label="대상"
-        error={audienceMissing ? "확인 못 했어요 — 선택해 주세요" : undefined}
-      >
+      <Field label="대상">
         <div className="flex flex-col gap-2">
           <span className="flex flex-wrap gap-1.5">
-            {AGE_OPTIONS.map((age) => (
-              <ToggleChip
-                key={age}
-                active={ages.includes(age)}
-                onClick={() =>
-                  setAges(
-                    ages.includes(age)
-                      ? ages.filter((a) => a !== age)
-                      : [...ages, age],
-                  )
-                }
-              >
-                {age}
-              </ToggleChip>
-            ))}
-          </span>
-          <span className="flex flex-wrap gap-1.5">
+            <ToggleChip active={companion === null} onClick={() => setCompanion(null)}>
+              전체
+            </ToggleChip>
             {COMPANION_OPTIONS.map((type) => (
               <ToggleChip
                 key={type}
@@ -407,8 +374,9 @@ export function ConditionForm({
         <PlaceList
           items={c.mustPlaces}
           addLabel="필수 장소 검색"
-          disabled={!region}
-          onAdd={() => setPlacePicker("must")}
+          onAdd={() => {
+            if (c.mustPlaces.length < maxMustPlaces) setPlacePicker("must");
+          }}
           onRemove={(name) =>
             setC({
               ...c,
@@ -416,6 +384,11 @@ export function ConditionForm({
             })
           }
         />
+        {c.mustPlaces.length >= maxMustPlaces && (
+          <p className="mt-1 text-xs text-warning-text">
+            필수 장소는 현재 일정에서 보장 가능한 {maxMustPlaces}곳까지 선택할 수 있습니다.
+          </p>
+        )}
       </Field>
 
       <Field
@@ -452,13 +425,13 @@ export function ConditionForm({
                 }
                 className="size-4 cursor-pointer accent-[var(--tj-primary)]"
               />
-              {FLAG_LABELS[key] ?? key}
+              {CONDITION_FLAG_LABELS[key] ?? key}
             </label>
           ))}
         </div>
         <p className="text-xs leading-relaxed text-fg-subtle">
-          접근성(무장애) 우선은 장애인·이동약자가 이용 가능한지 공식 데이터로
-          확인된 장소만 우선 조회합니다.
+          장애인·이동약자를 선택하면 접근 가능한 장소를 필수 조건으로 적용합니다.
+          화면의 선택값은 API에 기존 규격인 무장애로 전달됩니다.
         </p>
       </fieldset>
 
@@ -529,7 +502,7 @@ export function ConditionForm({
   );
 }
 
-/** 나이대·동반유형 칩. 색만으로 선택 여부를 나타내지 않도록 체크 아이콘을 함께 쓴다 */
+/** 동반유형 칩. 나이대 선택은 제공하지 않는다. */
 function ToggleChip({
   active,
   onClick,

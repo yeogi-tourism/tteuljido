@@ -223,6 +223,13 @@ def revalidate_course(
     for day, count in Counter(item.day for item in course if item.category == "음식점").items():
         if count > 2:
             conflicts.append(f"{day}일차 음식점은 최대 2곳까지 배치할 수 있습니다.")
+    lodging_by_day = Counter(item.day for item in course if item.category == "숙박")
+    for day, count in lodging_by_day.items():
+        if count > 1:
+            conflicts.append(f"{day}일차 숙박은 1곳만 배치할 수 있습니다.")
+    for item in course:
+        if item.category == "숙박" and item.slot != "저녁":
+            conflicts.append(f"{item.day}일차 숙박은 일정 마지막(저녁)에 배치해야 합니다.")
 
     course_names = {item.placeName for item in course}
     course_ids = set(ids)

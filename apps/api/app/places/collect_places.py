@@ -69,7 +69,7 @@ CATEGORY_BY_CONTENT_TYPE: dict[str, str] = {
 }
 
 _A1_PAGE_SIZE = 1000
-_A5_PAGE_SIZE = 3000   # 중심 40곳 × 최대 50 = 2,000 (춘천 실측 1,398). 한 장에 담는다
+_A5_PAGE_SIZE = 1000   # totalCount 기반 페이지 순회. API별 최대 허용치 변화에도 누락 없음
 
 
 @dataclass
@@ -307,23 +307,31 @@ async def collect_relations_of_region(
     if _has_rows(db, PlaceRelation, region.id, base_ym):
         return f"  A5 {region.sigungu_name} {base_ym} — 이미 수집됨, 건너뜀"
 
-    result = await client.call(
-        ApiCode.A5_RELATED, "areaBasedList1",
-        {"baseYm": base_ym, "areaCd": region.ldong_code[:2], "signguCd": region.ldong_code},
-        num_of_rows=_A5_PAGE_SIZE,
-    )
-    log = record_fetch(db, result)
-    db.commit()
-
-    if result.status == "fetch_failed":
-        return f"  A5 {region.sigungu_name} {base_ym} — fetch_failed: {result.error_message}"
-    if result.status == "no_data" or not result.items:
-        return f"  A5 {region.sigungu_name} {base_ym} — 0건"
-    if result.total_count and len(result.items) < result.total_count:
-        return (
-            f"  A5 {region.sigungu_name} {base_ym} — ⚠️ 페이지 누락 의심 "
-            f"(받은 {len(result.items)} < 전체 {result.total_count}), _A5_PAGE_SIZE 를 키울 것"
+    page_no = 1
+    received = 0
+    fetched: list[tuple[dict, ApiFetchLog]] = []
+    total_count = 0
+    while True:
+        result = await client.call(
+            ApiCode.A5_RELATED, "areaBasedList1",
+            {"baseYm": base_ym, "areaCd": region.ldong_code[:2], "signguCd": region.ldong_code},
+            num_of_rows=_A5_PAGE_SIZE, page_no=page_no,
         )
+        log = record_fetch(db, result)
+        db.commit()
+        if result.status == "fetch_failed":
+            return f"  A5 {region.sigungu_name} {base_ym} — fetch_failed: {result.error_message}"
+        if result.status == "no_data":
+            break
+        total_count = result.total_count or total_count
+        fetched.extend((item, log) for item in result.items)
+        received += len(result.items)
+        if not result.items or received >= total_count:
+            break
+        page_no += 1
+
+    if not fetched:
+        return f"  A5 {region.sigungu_name} {base_ym} — 0건"
 
     centers: set[str] = set()
     matched_centers: set[str] = set()
@@ -332,7 +340,7 @@ async def collect_relations_of_region(
     cross_region = 0
     seen: set[tuple[str, str]] = set()
 
-    for item in result.items:
+    for item, item_log in fetched:
         center_cd = str(item.get("tAtsCd") or "")
         related_cd = str(item.get("rlteTatsCd") or "")
         if not center_cd or not related_cd:
@@ -368,7 +376,7 @@ async def collect_relations_of_region(
 
         db.add(
             PlaceRelation(
-                region_id=region.id, fetch_log_id=log.id, base_ym=base_ym,
+                region_id=region.id, fetch_log_id=item_log.id, base_ym=base_ym,
                 center_tats_cd=center_cd,
                 center_name=center_name[:200],
                 center_name_normalized=normalize(center_name)[:200],
@@ -387,7 +395,7 @@ async def collect_relations_of_region(
         )
     db.commit()
     return (
-        f"  A5 {region.sigungu_name} {base_ym} — {len(seen)}행 저장 "
+        f"  A5 {region.sigungu_name} {base_ym} — {len(seen)}행 저장 ({page_no}페이지) "
         f"(중심 {len(centers)}곳, 타 시군구 연관 {cross_region}행), "
         f"PLACE 매칭 중심 {len(matched_centers)}/{len(centers)} · "
         f"연관 {len(matched_related)}/{len(related_all)}"

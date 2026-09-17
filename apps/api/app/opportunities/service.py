@@ -304,6 +304,7 @@ def _evidence_places(
                 sub_theme_name=row.sub_theme_name,
                 linked_to_place=row.place_id is not None,
                 place_id=row.place_id,
+                evidence_id=f"{row.source_api}:{row.source_content_id}",
             )
         )
         if len(result) >= limit:
@@ -312,7 +313,7 @@ def _evidence_places(
 
 
 def infer_theme_candidates(
-    db: Session, ldong_code: str, *, call_llm: bool = True
+    db: Session, ldong_code: str, *, call_llm: bool = True, org_id=None
 ) -> RegionThemeCandidates:
     """지역 1곳의 F-O2 테마 후보. `ldong_code`가 `REGION`에 없으면 404 (TTJ017과 동일 원칙).
 
@@ -349,7 +350,15 @@ def infer_theme_candidates(
             system, user, schema = themes.build_theme_prompt(
                 region.sigungu_name, candidate.theme, evidence
             )
-            llm_result = get_llm_client().generate(
+            from app.observability.service import LoggedLLMClient
+            from app.proposals import prompt_service
+            template = prompt_service.get_active_prompt(db, "generate_theme_pitch")
+            client = LoggedLLMClient(
+                get_llm_client(), db, org_id=org_id, template=template,
+                feature="generate_theme_pitch",
+                evidence_ids=[p.evidence_id for p in evidence if p.evidence_id],
+            )
+            llm_result = client.generate(
                 system=system,
                 user=user,
                 schema=schema,

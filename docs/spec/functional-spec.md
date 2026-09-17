@@ -536,7 +536,7 @@ DB 차원 2중 방어(`COURSE_ITEM.place_id` FK)는 **아직 없다** — `COURS
 - 근거 패키지(`package`)를 주면 패키지 밖 장소도 제거한다(`out_of_evidence`) — `PLACE`에 있다는 사실만으론 R1(생성에 쓸 장소는 패키지가 준 것뿐)을 못 지킨다. 환각(`not_found`)과는 사유를 구분해 남긴다. `package` 생략 시 F-R7 원문 그대로 동작
 - 대체는 유형을 알 때만 한다(`GeneratedPlaceRef.category`, LLM이 말한 값이 유일한 출처) — 모르면 슬롯 삭제(`category_unknown`). 후보 조회는 F-E1과 같은 함수(`get_replacement_candidates_by_category`) 재사용. 2패스로 처리해 대체끼리 중복 배정을 막는다
 - 입력 타입은 얕다 — `GeneratedPlaceRef(contentId?, name, slotKey?, category?)`. 팀원2의 `CourseItem`을 그대로 안 받는다(`evidence`가 필수 필드라 검증 전 LLM 원문을 못 담음)
-- `LLM_RUN_LOG`는 아직 없어(TTJ064 소유) 쓰지 않는다 — `log_payload()`가 그 테이블 jsonb에 넣을 모양만 돌려준다. 영속화는 호출부 책임
+- `LLM_RUN_LOG`는 TTJ064에서 구현됐다. `log_payload()` 결과 중 사용 근거 ID는 생성 호출부가 `evidence_ids`에 영속화한다
 - 완료 기준: 최종 일정에 남은 `contentId` 전부가 `PLACE`에 실재. 실측(춘천·곡성): 4상태(`ok`/`corrected`/`removed`/`replaced`) 갈림, 대체 후보 중복 없음, 재현성 확인.
 
 ### F-R8. 장소별 출처 표시 (TTJ033) — 원문 없음, 이 절이 정본
@@ -551,7 +551,7 @@ DB 차원 2중 방어(`COURSE_ITEM.place_id` FK)는 **아직 없다** — `COURS
 - 출처를 못 붙인 장소는 표시 목록에서 빠진다(`sources` `min_length=1`) — 완료 기준 "모든 추천 장소에 출처 1개 이상"을 스키마로 강제. 못 붙은 항목은 버리지 않고 `unattributed`에 사유와 함께 남긴다
 - `PLACE` 재수집 회귀로 생긴 동명 중복(같은 장소가 다른 `contentId`로 두 행)은 임의로 합치지 않고 `duplicateNames`로 드러낸다 — 동일성 판정 규칙을 여기서 새로 만들면 `verification.py`(F-R7)와 두 벌이 된다. 집계 `sourceApis`는 라벨 집합이라 중복 행이 있어도 안 부풂
 - 한계: `RerankComponents.reasons`(F-R5가 채점하며 만든 사람이 읽는 근거 문구)가 F-R6 조립 단계에서 `EvidencePlace`로 안 옮겨져 이 모듈까지 안 온다 — 이유가 "순위와 점수"까지만 말하고 "어느 성분에서 왔는지"는 못 말한다. `schema.py` 필드 추가는 팀원2 합의 필요
-- 새 테이블·마이그레이션 없음, 아무것도 저장하지 않는다 — 영속화는 호출부/TTJ064 책임
+- 이 모듈 자체는 저장하지 않는다. 호출부가 TTJ064의 `LLM_RUN_LOG`에 근거 ID와 실행 정보를 저장한다
 - 완료 기준: 표시되는 모든 장소에 출처 1개 이상. 실측(춘천 100곳): `replaced` 출처가 원래 장소 근거와 교집합 0, 재현성(이유 문장까지 완전 일치 — LLM 텍스트 미섞임 확인).
 
 ---
@@ -852,7 +852,7 @@ confirmed 전이 허용 조건:
 
 긴 작업은 단계 표시 필수(완료 조건). 타임아웃 시 재시도 또는 오류 안내.
 
-**대시보드·RAG 검색은 실측상 이미 목표 안이라 캐싱·K 축소는 구현하지 않았다**(상품 3안 생성·문서 생성은 팀원2 소유, 미착수):
+**대시보드·RAG 검색은 실측상 이미 목표 안이라 캐싱·K 축소는 구현하지 않았다.** 상품 3안과 문서·홍보 화면은 3초 이후 처리 단계 안내, 전체 API 요청은 30초 타임아웃과 재시도 안내를 구현했다:
 
 | 대상 | 목표 | 실측(3회) |
 |---|---|---|

@@ -70,7 +70,7 @@ export function TrendCard({
       ) : (
         // 결측 — 숫자 자리에 대체값을 넣지 않는다
         <p className="text-md font-semibold text-fg-subtle">
-          {metric.statusLabel}
+          {metric.status === "ok" ? "값 없음" : metric.statusLabel}
         </p>
       )}
 
@@ -96,11 +96,18 @@ export function TrendCard({
       </div>
 
       <p className="text-xs leading-relaxed text-fg-subtle">
-        {metric.status === "ok" ? meta.hint : (metric.note ?? meta.hint)}
+        {value !== null ? meta.hint : (metric.note?.trim() || MISSING_HINT[metric.status])}
       </p>
     </div>
   );
 }
+
+const MISSING_HINT = {
+  ok: "응답에 지표 값이 없어 표시할 수 없습니다. 0을 의미하지 않습니다.",
+  no_data: "현재 조회된 데이터로 이 지표를 계산할 수 없습니다. 수요가 없다는 뜻은 아닙니다.",
+  unavailable: "현재 이 지표를 이용할 수 없습니다. 구체적인 사유는 제공되지 않았습니다.",
+  fetch_failed: "이 지표의 데이터 수집에 실패했습니다. 현재 값은 확인할 수 없습니다.",
+} as const;
 
 const TONE = {
   good: "bg-success-bg text-success",

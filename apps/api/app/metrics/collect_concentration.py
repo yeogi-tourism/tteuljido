@@ -83,7 +83,7 @@ async def collect_one_region(
     result: TourApiResult = await client.call(
         ApiCode.A3_CONCENTRATION, "tatsCnctrRatedList",
         {"areaCd": region.ldong_code[:2], "signguCd": region.ldong_code},
-        num_of_rows=2000,  # 관광지 × 30일 — 원주시 실측 1,590행 기준 여유
+            num_of_rows=10000,  # 대도시 관광지 × 30일도 한 번에 수용
     )
     log = record_fetch(db, result)
     db.commit()

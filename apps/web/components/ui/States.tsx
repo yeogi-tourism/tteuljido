@@ -31,7 +31,15 @@ export function LoadingRegion({
     <div role="status" aria-live="polite" aria-label={label}>
       {children}
       {slow && (
-        <p className="mt-2 text-xs text-fg-subtle">관광데이터 조회 중…</p>
+        <div className="mt-3 rounded-lg border border-line bg-surface px-3 py-3 text-xs text-fg-muted">
+          <p className="font-semibold text-fg">처리가 예상보다 오래 걸리고 있어요</p>
+          <ol className="mt-2 grid gap-1 sm:grid-cols-3" aria-label="처리 과정 안내">
+            <li>1. 요청 확인</li>
+            <li>2. 관광데이터·AI 처리</li>
+            <li>3. 결과 정리</li>
+          </ol>
+          <p className="mt-2 text-fg-subtle">서버가 진행률을 보내지 않아 단계별 완료 여부는 표시하지 않습니다.</p>
+        </div>
       )}
     </div>
   );
