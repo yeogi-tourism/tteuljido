@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -9,7 +9,7 @@ import {
   WarningIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import { opportunityToProposal } from "@/lib/api/opportunities";
-import { createProposal } from "@/lib/api/proposals";
+import { createProposal, getGenerationProgress } from "@/lib/api/proposals";
 import { getActualRegions } from "@/lib/api/regions";
 import { useRegion } from "@/lib/regionContext";
 import { useAsync } from "@/lib/useAsync";
@@ -20,7 +20,7 @@ import {
   ConditionForm,
   type SelectedRegion,
 } from "@/components/proposals/ConditionForm";
-import type { Conditions } from "@/types/proposalDetail";
+import type { Conditions, GenerationProgress } from "@/types/proposalDetail";
 
 /**
  * S4. 조건 입력 — 지역·기간·테마·대상·장소·체크박스 전부 선택형으로 즉시 채운다
@@ -44,6 +44,12 @@ function NewProposal() {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [failedConditions, setFailedConditions] = useState<Conditions | null>(null);
+  const [progress, setProgress] = useState<GenerationProgress | null>(null);
+  const [progressUnavailable, setProgressUnavailable] = useState(false);
+  const [noMatch, setNoMatch] = useState(false);
+  const activeRequest = useRef<AbortController | null>(null);
+  const conditionFields = useRef<HTMLDivElement>(null);
+  useEffect(() => () => activeRequest.current?.abort(), []);
 
   // 429 재시도 대기시간 — 상품 3안 생성(candidate_generation)이 LLM_RATE_LIMITED로
   // 실패했을 때만 쓴다. retryAfterSec 을 못 받으면 null 로 두고 즉시 재시도 가능한
@@ -123,16 +129,53 @@ function NewProposal() {
   }
 
   async function create(conditions: Conditions) {
+    if (activeRequest.current) return;
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    const requestId = crypto.randomUUID();
     setCreating(true);
     setError(null);
     setFailedConditions(null);
+    setNoMatch(false);
+    setProgress(null);
+    setProgressUnavailable(false);
+    let polling = false;
+    let finished = false;
+    const poll = async () => {
+      if (polling || finished || controller.signal.aborted) return;
+      polling = true;
+      try {
+        const next = await getGenerationProgress(requestId, controller.signal);
+        if (finished || controller.signal.aborted) return;
+        setProgress(next);
+        setProgressUnavailable(false);
+        if (next.stage === "completed" || next.stage === "failed") clearInterval(timer);
+      } catch {
+        if (!finished && !controller.signal.aborted) setProgressUnavailable(true);
+      } finally {
+        polling = false;
+      }
+    };
+    const timer = setInterval(() => void poll(), 1000);
+    const stopPolling = () => clearInterval(timer);
+    controller.signal.addEventListener("abort", stopPolling, { once: true });
     try {
       const { id } = await createProposal(
         conditions,
         card.status === "ready" ? card.data?.sourceCardId : undefined,
+        requestId,
+        controller.signal,
       );
+      if (controller.signal.aborted) return;
       router.push(`/proposals/${id}`);
     } catch (e) {
+      if (controller.signal.aborted) return;
+      const reason = e instanceof ApiError
+        ? [e.message, ...(e.validation?.conflicts ?? []), ...(e.validation?.warnings.map((warning) => warning.message) ?? [])]
+          .filter((message, index, all) => all.indexOf(message) === index).join("\n")
+        : API_ERROR_MESSAGE.LLM_GENERATION_FAILED;
+      setError(reason);
+      setNoMatch(e instanceof ApiError && e.noMatch);
       if (
         e instanceof ApiError &&
         e.code === "LLM_RATE_LIMITED" &&
@@ -141,20 +184,21 @@ function NewProposal() {
         setRetryAt(Date.now() + e.retryAfterSec * 1000);
         setRetryRemainingSec(e.retryAfterSec);
       } else {
-        setError(
-          e instanceof ApiError
-            ? e.message
-            : API_ERROR_MESSAGE.LLM_GENERATION_FAILED,
-        );
         setFailedConditions(conditions);
       }
       setCreating(false);
+    } finally {
+      finished = true;
+      stopPolling();
+      controller.signal.removeEventListener("abort", stopPolling);
+      controller.abort();
+      if (activeRequest.current === controller) activeRequest.current = null;
     }
   }
 
   return (
     <>
-      {creating && <GeneratingScreen />}
+      {creating && <GeneratingScreen progress={progress} unavailable={progressUnavailable} />}
       {/* creating일 때도 폼을 언마운트하지 않는다 — 조건부 리턴으로 트리를
           통째로 갈아치우면 실패 후 되돌아올 때 ConditionForm 이 새로 마운트되며
           로컬 state(입력한 기간·테마·대상 등)가 전부 초기화된다. */}
@@ -259,7 +303,17 @@ function NewProposal() {
           </p>
         )}
 
-        {error && <ErrorState message={error} onRetry={failedConditions ? () => void create(failedConditions) : undefined} />}
+        {error && <div className="whitespace-pre-line"><ErrorState message={error} onRetry={!noMatch && failedConditions ? () => void create(failedConditions) : undefined} /></div>}
+        {noMatch && (
+          <div role="alert" className="rounded-lg border border-warning/40 bg-warning-bg p-4 text-sm text-warning-text">
+            <p className="font-semibold">조건을 완화하시겠습니까?</p>
+            <p className="mt-1">선택한 조건으로 이용 가능한 관광 근거가 부족합니다. 조건을 검토하고 직접 변경해 주세요.</p>
+            <Button variant="secondary" className="mt-3" onClick={() => {
+              conditionFields.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+              conditionFields.current?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
+            }}>조건 수정으로 돌아가기</Button>
+          </div>
+        )}
         {rateLimited && (
           <ErrorState
             message={`AI 요청이 잠시 많습니다. ${retryRemainingSec}초 후 다시 시도해 주세요.`}
@@ -278,34 +332,34 @@ function NewProposal() {
             주세요.
           </p>
         )}
+        <div ref={conditionFields}>
         <ConditionForm
           autofill={prefill?.conditions ?? null}
           region={region}
           submitDisabled={rateLimited}
           onSubmit={create}
         />
+        </div>
       </div>
     </>
   );
 }
 
-/** 생성 3~10초 — 진행 표시 필수 (TTJ066) */
-function GeneratingScreen() {
-  const [showStages, setShowStages] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setShowStages(true), 3000);
-    return () => clearTimeout(timer);
-  }, []);
+const STAGE_LABELS: Record<GenerationProgress["stage"], string> = {
+  queued: "요청 대기", evidence: "관광 근거 검색·검증", generation: "상품 후보 생성",
+  planning: "후보별 일정 구성", saving: "기획 저장", completed: "생성 완료", failed: "생성 실패",
+};
+
+function GeneratingScreen({ progress, unavailable }: { progress: GenerationProgress | null; unavailable: boolean }) {
   return (
     <div className="mx-auto flex max-w-[900px] flex-col gap-4 px-4 py-16 md:px-6">
       <h1 className="text-lg font-semibold text-fg">
-        관광정보를 검색하고 상품 3안을 만들고 있어요
+        {progress ? STAGE_LABELS[progress.stage] : "상품 생성 요청을 처리하고 있습니다"}
       </h1>
-      {showStages ? <div className="rounded-lg border border-line bg-surface p-4" aria-live="polite"><p className="text-xs font-semibold text-fg">상품이 만들어지는 과정</p><ol className="mt-2 grid gap-2 text-sm text-fg-muted sm:grid-cols-3"><li>1. 요청 조건 확인</li><li>2. 관광지 근거 검색·검증</li><li>3. 후보별 일정 구성</li></ol><p className="mt-2 text-xs text-fg-subtle">단계별 완료 여부가 아닌 처리 과정 안내입니다.</p></div> : <p className="text-sm text-fg-muted" aria-live="polite">관광지 근거를 확인하고 후보별 일정을 구성하고 있습니다.</p>}
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-unverified-bg">
-        <div className="h-full w-1/2 animate-pulse rounded-full bg-primary" />
-      </div>
-      <p className="text-xs text-fg-subtle">30초 안에 완료되지 않으면 안전하게 중단하고 다시 시도할 수 있습니다.</p>
+      <p className="text-sm text-fg-muted" role="status" aria-live="polite">
+        {progress?.error?.message ?? progress?.message ?? "서버의 진행 상황을 기다리고 있습니다."}
+      </p>
+      {unavailable && <p className="text-xs text-warning-text">진행 상황을 확인하지 못해 다시 조회하고 있습니다. 생성 응답을 기다려 주세요.</p>}
     </div>
   );
 }

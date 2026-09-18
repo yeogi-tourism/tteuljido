@@ -58,9 +58,8 @@ export default function PasswordPage() {
       await changePassword(current, next);
       await refresh();
       setDone(true);
-    } catch {
-      setError("현재 비밀번호가 올바르지 않습니다.");
-      setCurrent("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "비밀번호를 변경하지 못했습니다. 다시 시도해 주세요.");
     } finally {
       setBusy(false);
     }

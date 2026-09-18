@@ -37,18 +37,10 @@ def _place_count_range(
     conditions: Conditions,
     available: int,
 ) -> tuple[int, int]:
-    configured = {
-        "대표 관광지형": (7, 9),
-        "체류시간 연장형": (4, 6),
-        "방문 분산형": (4, 9),
-    }
-    configured_minimum, configured_maximum = configured[candidate_type]
-    slots_per_day = 2 if conditions.nights == 0 else 3
-    schedule_capacity = conditions.days * slots_per_day * 2
-    maximum = min(configured_maximum, available, schedule_capacity)
-    # 당일 일정은 슬롯당 최대 2곳이라 대표형의 기본 7곳을 담을 수 없다.
-    # 이 경우 슬롯 규칙을 깨지 않고 가능한 최대 장소 수로 축소한다.
-    minimum = min(configured_minimum, maximum)
+    # These are unique evidence IDs, not scheduled visits: one hotel can serve
+    # several nights. The planner supplies the actual day-by-day composition.
+    minimum = 3 * conditions.days + int(conditions.nights > 0)
+    maximum = min(available, 6 * conditions.days + conditions.nights)
     return minimum, maximum
 
 def _serialize_place(place: EvidencePlace) -> dict:
@@ -58,6 +50,7 @@ def _serialize_place(place: EvidencePlace) -> dict:
         "contentId": place.contentId,
         "name": place.name,
         "category": place.category,
+        "visitRole": place.visitRole,
         "summary": place.summary,
         "themes": place.themes,
         "rerankScore": place.rerankScore,
@@ -119,7 +112,9 @@ def _build_user_prompt(
 7. JSON 스키마에 없는 필드를 추가하지 않는다.
 8. 장소는 {minimum_places}곳 이상 {maximum_places}곳 이하로 선택한다.
 9. mustPlaces의 장소는 반드시 포함한다.
-10. 숙박포함이 true이면 숙박 장소를 반드시 포함한다.
+10. nights가 1 이상이면 숙박 근거를 포함하고, 0이면 숙박을 제외한다. 같은 숙소의 날짜별 재방문은 서버가 배치한다.
+11. 매일 관광 2~3곳과 식사 1~2곳을 구성할 수 있게 선택한다. visitRole이 cafe인 음식점은 식사가 아니며 하루 최대 1곳이다.
+12. themes와 체험·음식 선호는 장소 선택의 선호이며, 명시된 반려동물·무장애 필수 조건은 완화하지 않는다.
 
 <data>
 <conditions>
@@ -178,7 +173,9 @@ def _build_candidate_set_prompt(
 8. 일정의 날짜와 시간대는 아직 만들지 않는다.
 9. JSON 스키마에 없는 필드를 추가하지 않는다.
 10. mustPlaces의 장소는 세 후보 모두에 반드시 포함한다.
-11. 숙박포함이 true이면 세 후보 모두 숙박 장소를 반드시 포함한다.
+11. nights가 1 이상이면 세 후보 모두 숙박 근거를 포함하고, 0이면 숙박을 제외한다. 같은 숙소의 날짜별 재방문은 서버가 배치한다.
+12. 매일 관광 2~3곳과 식사 1~2곳을 구성할 수 있게 선택한다. visitRole이 cafe인 음식점은 식사가 아니며 하루 최대 1곳이다.
+13. themes와 체험·음식 선호는 장소 선택의 선호이며, 명시된 반려동물·무장애 필수 조건은 완화하지 않는다.
 
 <data>
 <conditions>
@@ -243,20 +240,13 @@ def _validate_grounding(
             f"장소는 {minimum_places}~{maximum_places}곳이어야 합니다."
         )
 
-    if conditions.flags.lodging and not any(
+    if conditions.nights > 0 and not any(
         place.category == "숙박" for place in generated_places
     ):
         raise LlmGenerationFailed("숙박 포함 조건인데 숙박 장소가 없습니다.")
 
-    if conditions.flags.food and not any(
-        place.category == "음식점" for place in generated_places
-    ):
-        raise LlmGenerationFailed("음식 포함 조건인데 음식점이 없습니다.")
-
-    if conditions.flags.experience and not any(
-        place.category in {"문화시설", "레포츠"} for place in generated_places
-    ):
-        raise LlmGenerationFailed("체험 포함 조건인데 체험 가능한 장소가 없습니다.")
+    if conditions.nights == 0 and any(place.category == "숙박" for place in generated_places):
+        raise LlmGenerationFailed("당일 일정에는 숙박 장소를 포함할 수 없습니다.")
 
 def _validate_dispersion_rule(
     draft: GeneratedCandidateDraft,
@@ -314,29 +304,13 @@ def _grounded_fallback_candidate_set(
     candidates: list[GeneratedCandidateResult] = []
     for candidate_type in CANDIDATE_TYPES:
         allowed = places_by_type[candidate_type]
-        if candidate_type == "방문 분산형":
-            safe = [
-                place
-                for place in allowed
-                if place.concentrationRisk is None
-                or place.concentrationRisk < settings.CONCENTRATION_RISK_THRESHOLD
-            ]
-            if len(safe) >= 4:
-                allowed = safe + [
-                    place for place in allowed if place not in safe
-                ][:1]
-
         minimum, maximum = _place_count_range(candidate_type, conditions, len(allowed))
         required: list[EvidencePlace] = [
             place for place in allowed if _is_required_place(place, conditions)
         ]
         required_categories: list[set[str]] = []
-        if conditions.flags.lodging:
+        if conditions.nights > 0:
             required_categories.append({"숙박"})
-        if conditions.flags.food:
-            required_categories.append({"음식점"})
-        if conditions.flags.experience:
-            required_categories.append({"문화시설", "레포츠"})
         for categories in required_categories:
             match = next((place for place in allowed if place.category in categories), None)
             if match is None:
@@ -345,6 +319,8 @@ def _grounded_fallback_candidate_set(
                 required.append(match)
 
         selected = required + [place for place in allowed if place not in required]
+        if len(required) > maximum:
+            raise ValidationFailed("필수 장소가 일정의 최대 장소 수를 초과합니다.", field="mustPlaces")
         selected = selected[:maximum]
         if len(selected) < minimum:
             raise ValidationFailed(
@@ -477,12 +453,6 @@ def generate_candidate_set(
         from app.proposals.service import get_evidence_package
 
         package = get_evidence_package(db, conditions)
-
-    if len(package.places) < 7:
-        raise ValidationFailed(
-            "대표 관광지형 상품을 만들려면 근거 장소가 최소 7곳 필요합니다.",
-            field="conditions",
-        )
 
     places_by_type = {
         candidate_type: select_places_for_candidate(

@@ -30,23 +30,22 @@ import { Modal } from "@/components/ui/Modal";
 import { HistoryModal, type HistoryEntry } from "./HistoryModal";
 import { PlacePickerModal } from "./PlacePickerModal";
 import type { Evidence } from "@/types/evidence";
-import type { Conditions, CourseItem, ValidationWarning } from "@/types/proposalDetail";
+import type { CourseItem, ProposalDetail, ProposalValidation, ValidationWarning } from "@/types/proposalDetail";
 
 /**
  * S6. 코스 편집 — 일정 수정 + 대화형 추가 요청 + 조건 재검증.
  *
- * 확정 차단은 하드 룰 (TTJ047): 미확인 경고가 남아 있으면 [확정] disabled.
- * 각 경고를 [확인함] 체크해야 활성된다.
- *
- * 지금은 변경이 화면 상태에만 남는다. 백엔드가 붙으면 각 조작이
- * PATCH /{id}/course 의 reorder/replace/add/remove 로 나가야 한다 (TTJ044~046).
+ * 필수 조건 오류는 코스를 수정해야 해소된다. 정보성 안내는 확정을 막지 않는다.
  */
 export function CourseEditor({
   proposalId,
   regionCode,
   allowsEvening,
+  totalDays,
   course,
-  onCourseResult,
+  onProposalResult,
+  onValidationResult,
+  onBusyChange,
   validation,
   onOpenEvidence,
   onSaved,
@@ -55,19 +54,17 @@ export function CourseEditor({
   proposalId: string;
   regionCode: string;
   allowsEvening: boolean;
+  totalDays: number;
   course: CourseItem[];
-  onCourseResult: (
-    next: CourseItem[],
-    validation: { themeOk: boolean; conflicts: string[]; warnings: ValidationWarning[] },
-    conditions?: Conditions,
-  ) => void;
-  validation: { themeOk: boolean; conflicts: string[]; warnings: ValidationWarning[] };
+  onProposalResult: (proposal: ProposalDetail) => void;
+  onValidationResult: (validation: ProposalValidation) => void;
+  onBusyChange: (busy: boolean) => void;
+  validation: ProposalValidation;
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
   onSaved: () => void;
   onManualSave: () => Promise<void>;
 }) {
   const router = useRouter();
-  const [ack, setAck] = useState<string[]>([]);
   const [request, setRequest] = useState("");
   const [requesting, setRequesting] = useState(false);
   /** 방금 추가·교체된 항목. 변경분만 눈에 띄게 한다 (TTJ042 diff) */
@@ -90,28 +87,31 @@ export function CourseEditor({
 
   const coverage = computeCoverage(course);
 
-  /**
-   * 경고가 가리키는 장소가 코스에서 빠졌으면(교체·제외) 그 경고는 해소된 것으로 본다.
-   * 실제 재검증은 백엔드가 PATCH 응답으로 돌려줘야 한다 — 지금은 화면에서만 판정한다.
-   */
-  const resolved = (w: ValidationWarning) =>
-    Boolean(w.placeName) && !course.some((i) => i.placeName === w.placeName);
-
-  // 운영시간·요금·예약 여부는 여행 전 확인할 안내사항이지, 상품 확정을
-  // 막을 사유는 아니다. 조건 미충족/숙박 누락 같은 실제 조건 경고만 확인한다.
-  const open = validation.warnings.filter(
-    (w) => (w.id.startsWith("condition-") || w.id === "missing-lodging") && !resolved(w),
-  );
+  const isHardWarning = (warning: ValidationWarning) =>
+    warning.id.startsWith("condition-") || warning.id === "missing-lodging";
+  const open = validation.warnings;
   const canConfirm = validation.themeOk && validation.conflicts.length === 0
-    && open.every((w) => ack.includes(w.id));
-  const days = Array.from(new Set(course.map((i) => i.day))).sort();
+    && !open.some(isHardWarning);
+  const days = Array.from(new Set([
+    ...Array.from({ length: totalDays }, (_, index) => index + 1),
+    ...course.map((item) => item.day),
+  ])).sort((a, b) => a - b);
+
+  function showValidation(error: unknown) {
+    if (error instanceof ApiError && error.validation) {
+      onValidationResult(error.validation);
+      setValidationOpen(true);
+    }
+  }
 
   async function apply(operation: CourseOperation) {
+    onBusyChange(true);
     setMutating(true);
     setEditError(null);
     try {
       const result = await editProposalCourse(proposalId, operation);
-      onCourseResult(result.course, result.validation);
+      onProposalResult(result);
+      setConfirmError(null);
       const beforeById = new Map(course.map((item) => [item.id, item]));
       const changedItems = result.course.filter((item, index) => {
         const before = beforeById.get(item.id);
@@ -134,9 +134,11 @@ export function CourseEditor({
       }
       onSaved();
     } catch (error) {
+      showValidation(error);
       setEditError(error instanceof ApiError ? error.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR);
     } finally {
       setMutating(false);
+      onBusyChange(false);
     }
   }
 
@@ -186,11 +188,13 @@ export function CourseEditor({
 
   /** 추가 요청 — 기존 항목은 유지하고 변경분만 표시한다 (TTJ042) */
   async function sendRequest() {
+    onBusyChange(true);
     setRequesting(true);
     setEditError(null);
     try {
       const result = await applyAdditionalRequest(proposalId, request.trim());
-      onCourseResult(result.course, result.validation, result.conditions);
+      onProposalResult(result);
+      setConfirmError(null);
       const beforeBySlot = new Map(course.map((item) => [`${item.day}-${item.slot}`, item]));
       const changedItems = result.course.filter((item) => {
         const before = beforeBySlot.get(`${item.day}-${item.slot}`);
@@ -208,9 +212,11 @@ export function CourseEditor({
       setRequest("");
       onSaved();
     } catch (error) {
+      showValidation(error);
       setEditError(error instanceof ApiError ? error.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR);
     } finally {
       setRequesting(false);
+      onBusyChange(false);
     }
   }
 
@@ -223,13 +229,13 @@ export function CourseEditor({
             type="button"
             onClick={() => setValidationOpen(true)}
             className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium ${
-              open.length > 0 || validation.conflicts.length > 0
+              open.length > 0 || !canConfirm
                 ? "bg-warning-bg text-warning-text"
                 : "bg-success-bg text-success"
             }`}
           >
             <ListChecksIcon size={14} aria-hidden />
-            검증 {open.length + validation.conflicts.length}건
+            검증 {open.length + validation.conflicts.length + (validation.themeOk ? 0 : 1)}건
           </button>
         </div>
         {changeDetails.length > 0 && (
@@ -245,6 +251,10 @@ export function CourseEditor({
             setSaving(true);
             try {
               await onManualSave();
+              setEditError(null);
+            } catch (error) {
+              showValidation(error);
+              setEditError(error instanceof ApiError ? error.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR);
             } finally {
               setSaving(false);
             }
@@ -273,20 +283,26 @@ export function CourseEditor({
           variant="primary"
           size="sm"
           disabled={!canConfirm || confirming}
-          title={canConfirm ? undefined : "남은 경고를 확인해야 확정할 수 있습니다"}
+          title={canConfirm ? undefined : "일정 검증에서 필수 조건 오류를 확인하고 코스를 수정해 주세요"}
           onClick={async () => {
             // 확정 = 결과물 생성 단계로 넘어가는 것. 마지막 단계다 (기획서 5.1)
             // 서버가 경고를 다시 검증하므로(TTJ047), 성공한 뒤에만 이동한다.
             setConfirming(true);
+            onBusyChange(true);
             setConfirmError(null);
             try {
-              await confirmProposal(proposalId, ack);
+              const saved = await confirmProposal(proposalId);
+              onProposalResult(saved);
+              if (saved.status !== "confirmed") throw new Error("서버에서 확정되지 않았습니다. 일정 검증 내용을 확인해 주세요.");
               router.push(`/promo/${proposalId}?confirmed=1`);
             } catch (e) {
+              showValidation(e);
               setConfirmError(
-                e instanceof ApiError ? e.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR,
+                e instanceof Error ? e.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR,
               );
+            } finally {
               setConfirming(false);
+              onBusyChange(false);
             }
           }}
         >
@@ -459,7 +475,8 @@ export function CourseEditor({
 
       <Modal open={validationOpen} title="일정 검증" onClose={() => setValidationOpen(false)}>
         <div className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto pr-1">
-          {validation.conflicts.length === 0 && open.length === 0 ? (
+          {!validation.themeOk && <p role="alert" className="text-sm text-danger">필수 조건을 충족하지 못했습니다. 아래 사유를 확인하고 장소를 교체·추가하거나 일정을 수정해 주세요.</p>}
+          {canConfirm && open.length === 0 ? (
             <p className="rounded-lg bg-success-bg px-3 py-2.5 text-sm text-success">
               현재 코스에서 확인이 필요한 충돌이 없습니다.
             </p>
@@ -493,15 +510,7 @@ export function CourseEditor({
                           대체 후보 {w.alternatives}곳 보기
                         </button>
                       )}
-                      <label className="flex cursor-pointer items-center gap-2 text-xs text-fg-muted">
-                        <input
-                          type="checkbox"
-                          checked={ack.includes(w.id)}
-                          onChange={(e) => setAck((prev) => e.target.checked ? [...prev, w.id] : prev.filter((id) => id !== w.id))}
-                          className="size-4 cursor-pointer accent-[var(--tj-primary)]"
-                        />
-                        확인함
-                      </label>
+                      <span className="text-xs text-fg-muted">{isHardWarning(w) ? "필수 조건 — 일정 수정 필요" : "여행 전 확인할 안내사항"}</span>
                     </div>
                   </li>
                 ))}
@@ -517,10 +526,16 @@ export function CourseEditor({
         onRestore={(id) => {
           const entry = history.find((h) => h.id === id);
           if (!entry) return;
-          void restoreProposalVersion(proposalId, entry.versionNo).then(() => {
+          onBusyChange(true);
+          void restoreProposalVersion(proposalId, entry.versionNo).then((saved) => {
+            onProposalResult(saved);
             onSaved();
-            window.location.reload();
-          });
+            setHistoryOpen(false);
+            setConfirmError(null);
+          }).catch((error) => {
+            showValidation(error);
+            setEditError(error instanceof ApiError ? error.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR);
+          }).finally(() => onBusyChange(false));
         }}
         onClose={() => setHistoryOpen(false)}
       />

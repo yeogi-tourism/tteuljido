@@ -1,5 +1,6 @@
 """생성 후보를 일정·근거·비교지표가 있는 API 후보로 변환한다."""
 
+from itertools import permutations
 from math import asin, cos, radians, sin, sqrt
 from uuid import uuid4
 
@@ -48,7 +49,7 @@ def _assign_slots(
     places: list[EvidencePlace], conditions: Conditions
 ) -> list[tuple[int, str, EvidencePlace]]:
     roles = {
-        role: greedy_order([place for place in places if visit_role(place) == role])
+        role: [place for place in places if visit_role(place) == role]
         for role in ("sight", "meal", "cafe", "lodging")
     }
     if len(roles["sight"]) < conditions.days * 2:
@@ -59,81 +60,66 @@ def _assign_slots(
         raise ValidationFailed("숙박 일정에 필요한 숙박 장소가 부족합니다.", field="conditions")
 
     assignments: list[tuple[int, str, EvidencePlace]] = []
-    last_lodging = roles["lodging"][0] if roles["lodging"] else None
+    previous: EvidencePlace | None = None
+    hotels = roles["lodging"].copy()
+    counts = {role: len(group) for role, group in roles.items()}
     for day in range(1, conditions.days + 1):
-        days_left = conditions.days - day + 1
-        max_sights = 3 if conditions.nights else 2
-        sight_count = min(max_sights, len(roles["sight"]) - 2 * (days_left - 1))
-        day_sights = [roles["sight"].pop(0) for _ in range(sight_count)]
-        assignments.extend((day, "오전", place) for place in day_sights[:2])
-        if len(day_sights) > 2:
-            assignments.append((day, "오후", day_sights[2]))
+        # Spread each role across days, then choose nearby, varied daily groups.
+        daily: dict[str, list[EvidencePlace]] = {}
+        anchor = previous or roles["sight"][0]
+        for role in ("sight", "meal", "cafe"):
+            count, extra = divmod(counts[role], conditions.days)
+            daily[role] = []
+            for _ in range(count + int(day <= extra)):
+                def key(place: EvidencePlace) -> tuple:
+                    distance = distance_km(anchor, place)
+                    return (
+                        int(distance > 15),
+                        sum(item.category == place.category for item in daily[role]) if role == "sight" else 0,
+                        distance,
+                        place.contentId,
+                    )
+                place = min(roles[role], key=key)
+                daily[role].append(place)
+                roles[role].remove(place)
+            if role == "sight":
+                anchor = daily[role][0].model_copy(update={
+                    "lat": sum(place.lat for place in daily[role]) / len(daily[role]),
+                    "lng": sum(place.lng for place in daily[role]) / len(daily[role]),
+                })
 
-        meal_count = min(2, len(roles["meal"]) - (days_left - 1))
-        day_meals = [roles["meal"].pop(0) for _ in range(meal_count)]
-        assignments.append((day, "오후", day_meals[0]))
-        if len(day_meals) > 1:
-            assignments.append((day, "저녁" if conditions.nights else "오후", day_meals[1]))
-
-        if roles["cafe"]:
-            cafe_slot = "저녁" if conditions.nights and len(day_meals) < 2 else "오후"
-            # Keep every slot within the existing two-place UI contract.
-            if sum(d == day and slot == cafe_slot for d, slot, _ in assignments) < 2:
-                assignments.append((day, cafe_slot, roles["cafe"].pop(0)))
-
+        lodging = None
         if day <= conditions.nights:
-            lodging = roles["lodging"].pop(0) if roles["lodging"] else last_lodging
-            if lodging is None:
-                raise ValidationFailed("숙박 일정에 필요한 숙박 장소가 부족합니다.", field="conditions")
-            last_lodging = lodging
-            # Lodging is appended after every other visit on that day.
-            assignments.append((day, "저녁", lodging))
+            # Visit every selected (including required) hotel before reusing one.
+            lodging = min(roles["lodging"] or hotels,
+                          key=lambda place: (distance_km(anchor, place), place.contentId))
+            if lodging in roles["lodging"]:
+                roles["lodging"].remove(lodging)
+
+        routes: list[list[tuple[str, EvidencePlace]]] = []
+        for sights in permutations(daily["sight"]):
+            for meals in permutations(daily["meal"]):
+                route = [("오전", place) for place in sights[:2]]
+                route.append(("오후", meals[0]))
+                route.extend(("오후", place) for place in sights[2:])
+                route.extend(("오후", place) for place in daily["cafe"])
+                route.extend(("저녁" if conditions.nights else "오후", place) for place in meals[1:])
+                if lodging is not None:
+                    route.append(("저녁", lodging))
+                routes.append(route)
+
+        def route_key(route: list[tuple[str, EvidencePlace]]) -> tuple:
+            stops = ([previous] if previous else []) + [place for _, place in route]
+            return (sum(distance_km(left, right) for left, right in zip(stops, stops[1:])),
+                    tuple(place.contentId for _, place in route))
+
+        route = min(routes, key=route_key)
+        assignments.extend((day, slot, place) for slot, place in route)
+        previous = route[-1][1]
+    scheduled_ids = {place.contentId for _, _, place in assignments}
+    if any(place.contentId not in scheduled_ids for place in places):
+        raise ValidationFailed("선택한 장소를 모두 일정에 배치할 수 없습니다.", field="conditions")
     return assignments
-
-
-def _make_schedulable(
-    selected: list[EvidencePlace],
-    package: EvidencePackage,
-    conditions: Conditions,
-    reasons: dict[str, str],
-) -> tuple[list[EvidencePlace], dict[str, str]]:
-    """LLM 선택을 추가 호출 없이 일정 제약 안으로 보정한다."""
-    max_food = conditions.days * 2
-    food = [place for place in selected if place.category == "음식점"]
-    overflow = max(0, len(food) - max_food)
-    if overflow == 0:
-        return selected, reasons
-
-    removed_ids = {place.contentId for place in food[-overflow:]}
-    selected_ids = {place.contentId for place in selected}
-    replacements = sorted(
-        (
-            place
-            for place in package.places
-            if place.contentId not in selected_ids and place.category != "음식점"
-        ),
-        key=lambda place: place.rerankScore,
-        reverse=True,
-    )[:overflow]
-    if len(replacements) < overflow:
-        raise ValidationFailed(
-            "하루 음식점 2곳 이하 규칙을 만족할 대체 장소가 부족합니다.",
-            field="conditions",
-        )
-
-    replacement_iter = iter(replacements)
-    normalized: list[EvidencePlace] = []
-    normalized_reasons = dict(reasons)
-    for place in selected:
-        if place.contentId not in removed_ids:
-            normalized.append(place)
-            continue
-        replacement = next(replacement_iter)
-        normalized.append(replacement)
-        normalized_reasons[replacement.contentId] = (
-            "일정 배치 규칙을 충족하도록 근거 순위가 높은 장소로 보완했습니다."
-        )
-    return normalized, normalized_reasons
 
 
 def _course_item(
@@ -195,21 +181,20 @@ def plan_candidate(
     reasons = {generated.contentId: generated.reason for generated in draft.places}
     assignments = _assign_slots(selected, conditions)
     course: list[CourseItem] = []
-    previous_by_slot: dict[tuple[int, str], EvidencePlace] = {}
+    previous: EvidencePlace | None = None
     for day, slot, place in assignments:
-        key = (day, slot)
         course.append(
             _course_item(
                 day,
                 slot,
                 place,
-                reasons.get(place.contentId, place.summary),
+                reasons.get(place.contentId) or "일정 배치 규칙을 충족하도록 근거 장소로 보완했습니다.",
                 conditions,
-                previous_by_slot.get(key),
+                previous,
                 draft.checkPoints,
             )
         )
-        previous_by_slot[key] = place
+        previous = place
 
     scheduled = [place for _, _, place in assignments]
     dispersion, dispersion_score = _dispersion(scheduled)
