@@ -21,6 +21,7 @@ import type {
   ParsedConditions,
   GenerationProgress,
 } from "@/types/proposalDetail";
+import { areaCodeOf } from "@/types/regions";
 
 /**
  * S4. 조건 입력 — 지역·기간·테마·장소·체크박스 전부 선택형으로 즉시 채운다
@@ -71,22 +72,14 @@ function NewProposal() {
   }, [retryAt]);
   const rateLimited = retryAt !== null && retryRemainingSec > 0;
 
-  // 지역은 상시 노출된 검색 콤보박스로 확정한다(트렌드 레이더의 지역
-  // 선택기와 같은 패턴 — 화면마다 다른 방식으로 고르게 하지 않는다).
-  // 기회 카드 경유 진입이면 카드가 넘겨준 값을 먼저 보여주되, 사용자가
-  // 직접 고르면 그 값이 우선한다.
+  // 지역은 상시 노출된 드롭다운으로 확정한다. 기회 카드 경유 진입이면 카드가
+  // 넘겨준 값을 먼저 보여주되, 사용자가 직접 고르면 그 값이 우선한다.
   const [manualRegion, setManualRegion] = useState<SelectedRegion | null>(null);
-  const [regionSearch, setRegionSearch] = useState("");
   const regionQuery = useAsync(getActualRegions);
   const regions =
     regionQuery.status === "ready" ? regionQuery.data.regions : [];
-  const filteredRegions = regions.filter((r) =>
-    `${r.areaName} ${r.sigunguName}`
-      .replace(/\s/g, "")
-      .includes(regionSearch.replace(/\s/g, "")),
-  );
-  const filteredAreas = Array.from(
-    new Set(filteredRegions.map((r) => r.areaName)),
+  const areaCodes = Array.from(
+    new Set(regions.map((r) => areaCodeOf(r.ldongCode))),
   );
   // 헤더에서 보고 있던 지역을 기본값으로 미리 채운다 — 기회 카드·수동 선택이
   // 없을 때만 쓰는 최후순위 제안이라 사용자가 폼에서 바꾸면 그대로 우선한다.
@@ -143,7 +136,6 @@ function NewProposal() {
       ldongCode: found.ldongCode,
       regionLabel: `${found.areaName} ${found.sigunguName}`,
     });
-    setRegionSearch("");
   }
 
   const create = useCallback(
@@ -254,40 +246,53 @@ function NewProposal() {
         <section className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-5">
           <span className="text-sm font-medium text-fg">지역</span>
           <span className="flex flex-wrap gap-2">
-            <input
-              type="search"
-              aria-label="지역 검색"
-              placeholder="시도·시군구 검색"
-              value={regionSearch}
-              onChange={(e) => setRegionSearch(e.target.value)}
-              className="h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-fg outline-none focus:border-primary sm:w-52"
-            />
             <select
-              aria-label="지역 선택"
-              value={region?.ldongCode ?? ""}
-              disabled={regionQuery.status === "loading" || regions.length === 0}
-              onChange={(e) => selectRegion(e.target.value)}
-              className="h-11 w-full min-w-0 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg outline-none focus:border-primary disabled:opacity-60 sm:w-auto sm:max-w-full"
+              aria-label="광역 지역 선택"
+              value={region ? areaCodeOf(region.ldongCode) : ""}
+              disabled={regionQuery.status === "loading"}
+              onChange={(e) => {
+                const first = regions.find(
+                  (r) => areaCodeOf(r.ldongCode) === e.target.value,
+                );
+                if (first) selectRegion(first.ldongCode);
+              }}
+              className="h-11 min-w-36 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg outline-none focus:border-primary disabled:opacity-60"
             >
               <option value="">
-                {regionQuery.status === "loading" ? "불러오는 중…" : "지역 선택"}
+                {regionQuery.status === "loading"
+                  ? "불러오는 중…"
+                  : "광역 선택"}
               </option>
-              {region && !filteredRegions.some((r) => r.ldongCode === region.ldongCode) && (
-                <option value={region.ldongCode} disabled>
-                  {region.regionLabel} (현재 선택)
-                </option>
-              )}
-              {filteredAreas.map((area) => (
-                <optgroup key={area} label={area}>
-                  {filteredRegions
-                    .filter((r) => r.areaName === area)
-                    .map((r) => (
-                      <option key={r.ldongCode} value={r.ldongCode}>
-                        {r.areaName} {r.sigunguName}
-                      </option>
-                    ))}
-                </optgroup>
-              ))}
+              {areaCodes.map((code) => {
+                const r = regions.find(
+                  (item) => areaCodeOf(item.ldongCode) === code,
+                );
+                return (
+                  <option key={code} value={code}>
+                    {r?.areaName}
+                  </option>
+                );
+              })}
+            </select>
+            <select
+              aria-label="기초 지역 선택"
+              value={region?.ldongCode ?? ""}
+              disabled={!region || regionQuery.status !== "ready"}
+              onChange={(e) => selectRegion(e.target.value)}
+              className="h-11 min-w-36 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg outline-none focus:border-primary disabled:opacity-60"
+            >
+              <option value="">기초 지역 선택</option>
+              {regions
+                .filter(
+                  (r) =>
+                    areaCodeOf(r.ldongCode) ===
+                    (region ? areaCodeOf(region.ldongCode) : ""),
+                )
+                .map((r) => (
+                  <option key={r.ldongCode} value={r.ldongCode}>
+                    {r.sigunguName}
+                  </option>
+                ))}
             </select>
             {regionQuery.status === "error" && (
               <Button type="button" size="sm" onClick={regionQuery.retry}>
@@ -302,10 +307,6 @@ function NewProposal() {
           ) : !region ? (
             <span className="text-xs font-medium text-warning-text">
               확인 못 했어요 — 지역을 선택해 주세요
-            </span>
-          ) : regionSearch && filteredRegions.length === 0 ? (
-            <span className="text-xs text-fg-subtle">
-              검색 결과가 없습니다. 시도·시군구 이름을 바꿔 검색해 주세요.
             </span>
           ) : null}
         </section>

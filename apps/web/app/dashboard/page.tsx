@@ -14,6 +14,7 @@ import { RegionCompare } from "@/components/dashboard/RegionCompare";
 import { TrendCard } from "@/components/dashboard/TrendCard";
 import { latestAsOf, TREND_METRIC_KEYS } from "@/lib/trendMetrics";
 import type { Evidence } from "@/types/evidence";
+import { areaCodeOf } from "@/types/regions";
 
 /**
  * S2. 트렌드 레이더 — 지역 관광 흐름 파악 → 기회 카드에서 상품 생성으로 연결.
@@ -54,65 +55,67 @@ function DashboardResults() {
 }
 
 function DashboardRegionPicker() {
-  const { regions, ldongCode, label, setRegion } = useRegion();
+  const { regions, ldongCode, setRegion } = useRegion();
   const query = useAsync(getRegions);
-  const [search, setSearch] = useState("");
   const options = query.status === "ready" ? query.data.regions : regions;
-  const selected = options.find((r) => r.ldongCode === ldongCode);
-  const selectedLabel = selected
-    ? `${selected.areaName} ${selected.sigunguName}`
-    : label === "지역 선택" ? `선택 지역 (${ldongCode})` : label;
-  const filtered = options.filter((r) =>
-    `${r.areaName} ${r.sigunguName}`.replace(/\s/g, "").includes(search.replace(/\s/g, "")),
+  const areaCodes = Array.from(
+    new Set(options.map((r) => areaCodeOf(r.ldongCode))),
   );
-  const areas = Array.from(new Set(filtered.map((r) => r.areaName)));
+  const currentArea = areaCodeOf(ldongCode);
   return (
-    <section id="dashboard-region-picker" className="rounded-xl border border-line bg-surface p-4" aria-label="트렌드 지역 선택">
-      <div className="flex flex-wrap items-center gap-3">
-        <div>
-          <p className="text-xs font-semibold text-fg-subtle">트렌드 조회 지역</p>
-          <p className="mt-0.5 text-sm text-fg" aria-live="polite">{selectedLabel}</p>
-        </div>
-        <input
-          type="search"
-          aria-label="트렌드 지역 검색"
-          placeholder="시도·시군구 검색"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-fg focus-visible:outline-ring sm:w-52"
-        />
+    <section id="dashboard-region-picker" className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-4" aria-label="트렌드 지역 선택">
+      <p className="text-xs font-semibold text-fg-subtle">트렌드 조회 지역</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          aria-label="광역 지역 선택"
+          value={currentArea}
+          disabled={query.status === "loading"}
+          onChange={(e) => {
+            const first = options.find(
+              (r) => areaCodeOf(r.ldongCode) === e.target.value,
+            );
+            if (first) setRegion(first.ldongCode);
+          }}
+          className="h-11 min-w-36 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg focus-visible:outline-ring disabled:opacity-50"
+        >
+          <option value="">
+            {query.status === "loading" ? "불러오는 중…" : "광역 선택"}
+          </option>
+          {areaCodes.map((code) => {
+            const r = options.find((item) => areaCodeOf(item.ldongCode) === code);
+            return (
+              <option key={code} value={code}>
+                {r?.areaName}
+              </option>
+            );
+          })}
+        </select>
         <select
           id="dashboard-region"
-          aria-label="트렌드 지역"
+          aria-label="기초 지역 선택"
           aria-describedby="dashboard-region-help"
           value={ldongCode}
-          disabled={options.length === 0}
-          onChange={(e) => {
-            setRegion(e.target.value);
-            setSearch("");
-          }}
-          className="h-11 w-full min-w-0 scroll-mt-24 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg focus-visible:outline-ring disabled:opacity-50 sm:w-auto sm:max-w-full"
+          disabled={!currentArea || query.status !== "ready"}
+          onChange={(e) => setRegion(e.target.value)}
+          className="h-11 min-w-36 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg focus-visible:outline-ring disabled:opacity-50"
         >
-          {!filtered.some((r) => r.ldongCode === ldongCode) && (
-            <option value={ldongCode} disabled>{selectedLabel} (현재 선택)</option>
-          )}
-          {areas.map((area) => (
-            <optgroup key={area} label={area}>
-              {filtered.filter((r) => r.areaName === area).map((r) => (
-                <option key={r.ldongCode} value={r.ldongCode}>{r.areaName} {r.sigunguName}</option>
-              ))}
-            </optgroup>
-          ))}
+          <option value="">기초 지역 선택</option>
+          {options
+            .filter((r) => areaCodeOf(r.ldongCode) === currentArea)
+            .map((r) => (
+              <option key={r.ldongCode} value={r.ldongCode}>
+                {r.sigunguName}
+              </option>
+            ))}
         </select>
         {query.status === "error" && <Button variant="ghost" size="sm" onClick={query.retry}>지역 목록 다시 불러오기</Button>}
       </div>
-      <p id="dashboard-region-help" role="status" className="mt-3 text-xs text-fg-subtle">
+      <p id="dashboard-region-help" role="status" className="text-xs text-fg-subtle">
         {query.status === "error"
           ? options.length > 0 ? "지역 목록을 새로 불러오지 못했습니다. 기존 목록에서 선택할 수 있습니다." : "지역 목록을 불러오지 못했습니다. 다시 불러오기를 눌러 주세요."
           : query.status === "loading" ? "지역 목록을 불러오는 중입니다."
           : options.length === 0 ? "선택 가능한 지역이 없습니다."
-          : filtered.length === 0 ? "검색 결과가 없습니다. 시도·시군구 이름을 바꿔 검색해 주세요."
-          : "지역을 바꾸면 아래 현황·비교·기회 카드와 상단 지역 선택에 함께 반영됩니다. 지역 목록에 있어도 지표나 기회 카드가 없을 수 있습니다."}
+          : "지역을 바꾸면 아래 현황·비교·기회 카드에 함께 반영됩니다. 지역 목록에 있어도 지표나 기회 카드가 없을 수 있습니다."}
       </p>
     </section>
   );
