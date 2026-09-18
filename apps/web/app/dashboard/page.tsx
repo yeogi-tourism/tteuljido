@@ -18,7 +18,7 @@ import type { Evidence } from "@/types/evidence";
 /**
  * S2. 트렌드 레이더 — 지역 관광 흐름 파악 → 기회 카드에서 상품 생성으로 연결.
  * 완료 조건: 지역 변경 시 모든 지표가 동일 지역으로 갱신 (TTJ017).
- * 지역은 헤더 셀렉터와 RegionProvider 로 공유한다.
+ * 지역은 이 페이지의 DashboardRegionPicker가 RegionProvider로 공유한다.
  */
 export default function DashboardPage() {
   const { ldongCode } = useRegion();
@@ -134,7 +134,7 @@ function TrendSection({
   );
 }
 
-/** 기회 카드도 헤더 지역 셀렉터를 따라간다 — 서버가 regionCode 필터를 지원한다 */
+/** 기회 카드도 같은 지역 선택을 따라간다 — 서버가 regionCode 필터를 지원한다 */
 function OpportunitySection({
   onOpenEvidence,
 }: {
