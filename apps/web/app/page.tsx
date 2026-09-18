@@ -79,7 +79,7 @@ function Hero() {
         <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-5 shadow-lg">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-sm font-semibold text-fg">지금 뜨는 지역</h2>
-            <span className="text-xs text-asof">클릭하면 트렌드 레이더로</span>
+            <span className="text-xs text-asof">실시간 기회 감지 현황</span>
           </div>
           <KoreaMap />
         </div>

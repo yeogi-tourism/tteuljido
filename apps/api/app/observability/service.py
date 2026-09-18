@@ -152,6 +152,7 @@ def usage_summary(db: Session, org_id, start: date, end: date) -> dict:
         daily_costs[row.created_at.date()] += Decimal(row.estimated_cost)
     items = []
     for (day, feature), values in sorted(grouped.items()):
+        request_counts = _request_counts(values)
         latencies = sorted(value.latency_ms for value in values)
         p95_index = max(0, (95 * len(latencies) + 99) // 100 - 1)
         items.append({
@@ -164,11 +165,11 @@ def usage_summary(db: Session, org_id, start: date, end: date) -> dict:
             "p95LatencyMs": latencies[p95_index],
             "errors": sum(value.stop_reason != "complete" for value in values),
             "retries": sum(value.retry_count > 0 for value in values),
-            "duplicateCalls": sum(count - 1 for count in _request_counts(values).values() if count > 1),
+            "duplicateCalls": sum(count - 1 for count in request_counts.values() if count > 1),
             # The initial call is not a retry: four attempts mean three retries.
             "excessiveRetryRequests": len({
                 value.request_id for value in values
-                if value.retry_count > 3 or _request_counts(values)[value.request_id] > 4
+                if value.retry_count > 3 or request_counts[value.request_id] > 4
             }),
             "budgetExceeded": daily_calls[day] >= settings.LLM_DAILY_CALL_BUDGET,
         })

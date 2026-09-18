@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { useRegion } from "@/lib/regionContext";
 import { useSession } from "@/lib/sessionContext";
+import { ApiError } from "@/lib/fetchJson";
 import type { LoginRequest, Session } from "@/types/auth";
 
 /**
@@ -73,7 +74,7 @@ function LoginView() {
       setError(
         offline
           ? "서버에 연결하지 못했습니다. API 서버가 실행 중인지 확인해 주세요."
-          : "회사코드, 아이디 또는 비밀번호가 올바르지 않습니다.",
+          : e instanceof ApiError ? e.message : "로그인하지 못했습니다. 다시 시도해 주세요.",
       );
       setPassword("");
       setBusy(false);
@@ -83,6 +84,8 @@ function LoginView() {
   function afterLogin(session: Session) {
     if (remember) {
       localStorage.setItem(ORG_CODE_KEY, session.org.code);
+    } else {
+      localStorage.removeItem(ORG_CODE_KEY);
     }
     // 로그인 직후 화면이 바로 그 회사 관할 지역을 가리키게 한다 (TTJ002)
     setRegion(session.org.ldongCode);

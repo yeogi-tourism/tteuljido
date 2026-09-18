@@ -89,6 +89,7 @@ function toConfirmedConditions(
     nights: draft.nights,
     days: draft.days,
     themes: supportedThemes(draft.themes),
+    flags: { ...draft.flags, 숙박포함: draft.nights > 0 },
     audience,
     extraNote: note ? note : undefined,
   };
@@ -188,9 +189,10 @@ export function ConditionForm({
         ? prev.excludePlaces
         : autofill.excludePlaces,
       // 하나라도 체크돼 있으면 사용자가 손댄 것으로 보고 전체를 유지한다.
-      flags: Object.values(prev.flags).some(Boolean)
-        ? prev.flags
-        : { ...prev.flags, ...autofill.flags },
+      flags: {
+        ...(Object.values(prev.flags).some(Boolean) ? prev.flags : { ...prev.flags, ...autofill.flags }),
+        숙박포함: (prev.nights ?? autofill.nights ?? 0) > 0,
+      },
     }));
     // 대상 칩은 비어 있을 때만 기회 카드 값을 복원한다.
     if (!companion && autofill.audience) {
@@ -290,7 +292,7 @@ export function ConditionForm({
         </span>
       </Field>
 
-      <Field label="테마">
+      <Field label="선호 테마 (선택)">
         <div className="flex flex-col gap-1">
           <span className="flex flex-wrap gap-1.5">
             <ToggleChip active={c.themes.length === 0} onClick={() => setC({ ...c, themes: [] })}>전체</ToggleChip>
@@ -340,11 +342,7 @@ export function ConditionForm({
               </select>
             </label>
           </span>
-          {themeCounts && selectableThemes.length < ALLOWED_THEMES.length && (
-            <span className="text-xs text-fg-subtle">
-              이 지역에 근거 장소가 충분한 테마만 보여드려요.
-            </span>
-          )}
+          <span className="text-xs text-fg-subtle">선호 테마는 선택하지 않아도 됩니다. 장소가 부족하면 결과에서 적용·완화 내용을 확인할 수 있습니다.</span>
         </div>
       </Field>
 
@@ -419,7 +417,8 @@ export function ConditionForm({
             >
               <input
                 type="checkbox"
-                checked={on}
+                checked={key === "숙박포함" ? (c.nights ?? 0) > 0 : on}
+                disabled={key === "숙박포함"}
                 onChange={(e) =>
                   setC({ ...c, flags: { ...c.flags, [key]: e.target.checked } })
                 }
@@ -431,7 +430,7 @@ export function ConditionForm({
         </div>
         <p className="text-xs leading-relaxed text-fg-subtle">
           장애인·이동약자를 선택하면 접근 가능한 장소를 필수 조건으로 적용합니다.
-          화면의 선택값은 API에 기존 규격인 무장애로 전달됩니다.
+          숙박은 여행 기간이 1박 이상이면 자동으로 포함됩니다.
         </p>
       </fieldset>
 

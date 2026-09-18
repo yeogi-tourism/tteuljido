@@ -618,27 +618,73 @@ def _owned_proposal(db: Session, proposal_id: str, org_id, *, for_update: bool =
 
 def _detail(row: Proposal) -> ProposalDetail:
     payload = dict(row.detail)
-    # 과거 생성분에도 숙박 배치 버그가 남아 있을 수 있다. 조회 시에도
-    # 1박당 1곳·해당 일자의 마지막 슬롯 규칙을 적용해 화면에 잘못된 일정이
-    # 노출되지 않게 한다.
-    conditions = payload.get("conditions") or {}
-    nights = int(conditions.get("nights") or 0)
-    course = payload.get("course") or []
-    lodging_days: set[int] = set()
-    normalized_course = []
-    for item in course:
-        if item.get("category") != "숙박":
-            normalized_course.append(item)
-            continue
-        day = int(item.get("day") or 0)
-        if day < 1 or day > nights or day in lodging_days:
-            continue
-        lodging_days.add(day)
-        normalized_course.append({**item, "slot": "저녁"})
-    if normalized_course != course:
-        payload["course"] = normalized_course
     payload.update(id=str(row.id), docNo=row.doc_no, title=row.title, status=row.status)
     return ProposalDetail.model_validate(payload)
+
+
+def repair_proposal(db: Session, proposal_id: str, org_id, user_id) -> ProposalDetail:
+    """과거 또는 편집 중인 일정을 현재의 결정적 일정 규칙으로 다시 구성한다."""
+    from app.proposals.candidate_generation import _grounded_fallback_candidate_set
+    from app.proposals.candidate_rules import CANDIDATE_TYPES, select_places_for_candidate
+    from app.proposals.course_editing import revalidate_course
+
+    row = _owned_proposal(db, proposal_id, org_id, for_update=True)
+    before = _snapshot(row)
+    conditions = Conditions.model_validate(row.detail["conditions"])
+    package = get_evidence_package(db, conditions)
+    places_by_type = {
+        candidate_type: select_places_for_candidate(package, conditions, candidate_type)
+        for candidate_type in CANDIDATE_TYPES
+    }
+    drafts = _grounded_fallback_candidate_set(conditions, places_by_type).candidates
+    candidates = plan_candidate_set(drafts, package, conditions)
+
+    previous_selected = next(
+        (
+            candidate
+            for candidate in row.detail.get("candidates", [])
+            if candidate.get("id") == row.detail.get("selectedCandidateId")
+        ),
+        None,
+    )
+    preferred_type = previous_selected.get("type") if previous_selected else None
+    selected = next(
+        (candidate for candidate in candidates if candidate.type == preferred_type),
+        next((candidate for candidate in candidates if candidate.recommended), candidates[0]),
+    )
+    course, validation = revalidate_course(db, conditions, selected.preview)
+    if validation.conflicts or not validation.themeOk:
+        raise ValidationFailed(
+            "현재 조건으로 일정을 보정할 수 없습니다.",
+            field="conditions",
+            details={"validation": validation.model_dump(mode="json")},
+        )
+
+    detail = _detail(row).model_copy(
+        update={
+            "candidates": candidates,
+            "selectedCandidateId": selected.id,
+            "course": course,
+            "validation": validation,
+            "status": "editing",
+        }
+    )
+    row.status = "editing"
+    row.detail = detail.model_dump(mode="json", exclude={"id", "docNo", "title", "status"})
+    row.updated_at = func.now()
+    db.flush()
+    _sync_normalized_storage(db, row, detail)
+    after = _snapshot(row)
+    _append_version(
+        db,
+        row,
+        user_id,
+        summary="일정 규칙 자동 보정",
+        diff=_build_diff(before, after, {"candidates", "selectedCandidateId", "course", "validation", "status"}),
+    )
+    db.commit()
+    db.refresh(row)
+    return _detail(row)
 
 
 def list_proposals(db: Session, org_id, *, status: str | None, limit: int, offset: int):
@@ -956,21 +1002,24 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
             changes["course"] = [item.model_dump(mode="json") for item in active_course]
             changes["validation"] = current_validation.model_dump(mode="json")
         validation = changes.get("validation", detail.get("validation", {}))
-        # 운영시간·요금·예약은 참고 안내라 확정을 막지 않는다. 실제 조건
-        # 미충족과 숙박 누락만 사용자의 확인 대상이다.
-        warning_ids = {
-            warning.get("id")
+        # 운영시간·요금·예약은 정보 안내다. 반면 지역·무장애·반려동물·필수 장소·
+        # 숙박일 규칙은 사용자가 확인했다고 해서 무시할 수 없는 확정 조건이다.
+        hard_warnings = [
+            warning
             for warning in validation.get("warnings", [])
             if warning.get("id", "").startswith("condition-")
+            or warning.get("id", "").startswith("missing-required-")
             or warning.get("id") == "missing-lodging"
-        }
-        acknowledged = set(payload.acknowledgedWarningIds)
-        unacknowledged = sorted(item for item in warning_ids - acknowledged if item)
-        if not validation.get("themeOk", False) or unacknowledged:
+        ]
+        conflicts = validation.get("conflicts", [])
+        if not validation.get("themeOk", False) or conflicts or hard_warnings:
             raise ValidationFailed(
-                "확인하지 않은 경고가 있습니다.",
+                "필수 조건을 충족하지 않아 확정할 수 없습니다.",
                 field="status",
-                details={"unacknowledgedWarnings": unacknowledged},
+                details={
+                    "conflicts": conflicts,
+                    "blockingWarnings": hard_warnings,
+                },
             )
     detail.update(changes)
     if "conditions" in changes:

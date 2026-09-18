@@ -45,6 +45,11 @@ def generation_progress(request_id: str, ctx: CurrentUser):
     return progress.read(progress.key(ctx, request_id))
 
 
+@proposals_router.post("/{proposal_id}/repair-course", response_model=ProposalDetail)
+def repair_course(proposal_id: str, ctx: CurrentUser, db: DbSession):
+    return service.repair_proposal(db, proposal_id, ctx.org_id, ctx.user.id)
+
+
 @proposals_router.post("/parse", response_model=ParseResponse)
 def parse_proposal_request(
     payload: ParseRequest, ctx: CurrentUser, db: DbSession

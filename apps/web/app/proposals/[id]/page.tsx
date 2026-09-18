@@ -4,6 +4,8 @@ import { use, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeftIcon, InfoIcon, LockSimpleIcon } from "@phosphor-icons/react/dist/ssr";
 import { getProposal, updateProposal } from "@/lib/api/proposals";
+import { ApiError } from "@/lib/fetchJson";
+import { PROPOSAL_STATUS_LABEL } from "@/types/proposals";
 import { useAsync } from "@/lib/useAsync";
 import { useAutosave } from "@/lib/useAutosave";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
@@ -12,17 +14,7 @@ import { CandidateCompare } from "@/components/proposals/CandidateCompare";
 import { CourseEditor } from "@/components/proposals/CourseEditor";
 import { QualityCard } from "@/components/proposals/QualityCard";
 import type { Evidence } from "@/types/evidence";
-import type { CourseItem, ProposalDetail } from "@/types/proposalDetail";
-
-function normalizeLodging(course: CourseItem[], nights: number): CourseItem[] {
-  const usedDays = new Set<number>();
-  return course.flatMap((item) => {
-    if (item.category !== "숙박") return [item];
-    if (item.day < 1 || item.day > nights || usedDays.has(item.day)) return [];
-    usedDays.add(item.day);
-    return [{ ...item, slot: "저녁" as const }];
-  });
-}
+import type { ProposalDetail } from "@/types/proposalDetail";
 
 /** S5(탭1) 후보 비교 · S6(탭2) 코스 편집 — 선택 완료 시에만 탭2 활성 */
 export default function ProposalDetailPage({
@@ -53,16 +45,10 @@ export default function ProposalDetailPage({
   return <Workspace key={data.id} proposal={data} />;
 }
 
-function Workspace({ proposal }: { proposal: ProposalDetail }) {
+function Workspace({ proposal: initialProposal }: { proposal: ProposalDetail }) {
+  const [proposal, setProposal] = useState(initialProposal);
   const [tab, setTab] = useState<"compare" | "course">("compare");
-  const [selectedId, setSelectedId] = useState<string | null>(
-    proposal.selectedCandidateId,
-  );
-  const [course, setCourse] = useState<CourseItem[]>(
-    normalizeLodging(proposal.course, proposal.conditions.nights),
-  );
-  const [conditions, setConditions] = useState(proposal.conditions);
-  const [validation, setValidation] = useState(proposal.validation);
+  const { selectedCandidateId: selectedId, course, conditions, validation, candidates, conditionSummary } = proposal;
   const [evidence, setEvidence] = useState<{
     evidence: Evidence;
     subject: string;
@@ -70,20 +56,26 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
   const autosave = useAutosave();
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const [saveError, setSaveError] = useState<string | null>(null);
-  const candidates = proposal.candidates.map((candidate) => ({
-    ...candidate,
-    preview: normalizeLodging(candidate.preview, proposal.conditions.nights),
-  }));
+  const [savePending, setSavePending] = useState(false);
 
   function enqueueSave(patch: Parameters<typeof updateProposal>[1]): Promise<void> {
+    setSavePending(true);
     saveQueue.current = saveQueue.current
       .catch(() => undefined)
       .then(async () => {
         setSaveError(null);
-        await updateProposal(proposal.id, { saveMode: "edit", ...patch });
+        const saved = await updateProposal(proposal.id, { saveMode: "edit", ...patch });
+        setProposal(saved);
         autosave.markSaved();
       })
-      .catch(() => setSaveError("자동저장 실패 — 변경 내용을 확인하고 다시 시도해 주세요."));
+      .catch((error) => {
+        setSaveError(error instanceof ApiError ? error.message : "저장에 실패했습니다. 다시 시도해 주세요.");
+        if (error instanceof ApiError && error.validation) {
+          setProposal((current) => ({ ...current, validation: error.validation! }));
+        }
+        throw error;
+      })
+      .finally(() => setSavePending(false));
     return saveQueue.current;
   }
 
@@ -96,7 +88,7 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
         <div className="flex flex-wrap items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-primary-subtle px-2.5 py-1 text-xs font-semibold text-primary">상품 초안</span>
+              <span className="rounded-full bg-primary-subtle px-2.5 py-1 text-xs font-semibold text-primary">{PROPOSAL_STATUS_LABEL[proposal.status]}</span>
               <span className="tabular text-xs text-fg-subtle" data-numeric>{proposal.docNo}</span>
               <span className="text-xs text-fg-subtle">{autosave.label}</span>
             </div>
@@ -107,12 +99,12 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
         </div>
 
         <nav className="mt-5 flex w-fit rounded-lg bg-page p-1" aria-label="기획 단계">
-          <Tab active={tab === "compare"} onClick={() => setTab("compare")}>
+          <Tab active={tab === "compare"} disabled={savePending} onClick={() => setTab("compare")}>
             후보 비교
           </Tab>
           <Tab
             active={tab === "course"}
-            disabled={!selectedId}
+            disabled={!selectedId || savePending}
             onClick={() => setTab("course")}
           >
             {!selectedId && <LockSimpleIcon size={13} aria-hidden />}
@@ -120,6 +112,17 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
           </Tab>
         </nav>
       </header>
+
+      {conditionSummary && (
+        <section aria-label="조건 적용 결과" className="rounded-xl border border-line bg-surface p-4 text-sm">
+          <h2 className="font-semibold text-fg">조건 적용 결과</h2>
+          <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+            <div><dt className="font-medium text-fg">적용 조건</dt><dd className="mt-1 text-fg-muted">{conditionSummary.applied.length ? conditionSummary.applied.join(" · ") : "없음"}</dd></div>
+            <div><dt className="font-medium text-fg">완화 조건</dt><dd className="mt-1 text-fg-muted">{conditionSummary.relaxed.length ? conditionSummary.relaxed.join(" · ") : "없음"}</dd></div>
+            <div><dt className="font-medium text-fg">조건으로 제외된 장소</dt><dd className="mt-1 text-fg-muted">{conditionSummary.excludedPlaceCount}곳</dd></div>
+          </dl>
+        </section>
+      )}
 
       <QualityCard
         key={`${proposal.id}-${selectedId ?? "none"}-${course.length}`}
@@ -136,21 +139,21 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
         </p>
       )}
 
+      <div inert={savePending} aria-busy={savePending}>
       {tab === "compare" ? (
         <CandidateCompare
           candidates={candidates}
           selectedId={selectedId}
           onSelect={(candId) => {
+            if (savePending) return;
+            if (candId === selectedId) { setTab("course"); return; }
             const selected = candidates.find((candidate) => candidate.id === candId);
-            setSelectedId(candId);
-            if (selected) setCourse(selected.preview);
-            enqueueSave({
+            void enqueueSave({
               selectedCandidateId: candId,
-              course: selected ? normalizeLodging(selected.preview, conditions.nights) : undefined,
+              course: selected?.preview,
               status: "selected",
               summary: "후보 선택",
-            });
-            setTab("course");
+            }).then(() => setTab("course")).catch(() => undefined);
           }}
           onOpenEvidence={openEvidence}
         />
@@ -159,12 +162,11 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
           proposalId={proposal.id}
           regionCode={conditions.ldongCode}
           allowsEvening={conditions.nights > 0}
+          totalDays={conditions.days}
           course={course}
-          onCourseResult={(next, nextValidation, nextConditions) => {
-            setCourse(next);
-            setValidation(nextValidation);
-            if (nextConditions) setConditions(nextConditions);
-          }}
+          onProposalResult={setProposal}
+          onBusyChange={setSavePending}
+          onValidationResult={(next) => setProposal((current) => ({ ...current, validation: next }))}
           validation={validation}
           onOpenEvidence={openEvidence}
           onSaved={autosave.markSaved}
@@ -178,6 +180,7 @@ function Workspace({ proposal }: { proposal: ProposalDetail }) {
           }
         />
       )}
+      </div>
 
       <EvidenceModal
         evidence={evidence?.evidence ?? null}
