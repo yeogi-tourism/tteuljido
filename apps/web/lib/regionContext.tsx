@@ -72,25 +72,25 @@ export function RegionProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!orgCode || regions.length === 0) return;
+    // "이 orgCode로 이미 확정했는지"만 본다 — 이전엔 "현재 값이 전역
+    // 기본값(춘천)과 다르면 안 건드린다"는 조건도 같이 봤는데, 그러면
+    // 새로고침 없이 로그아웃 후 다른 조직으로 로그인했을 때(RegionProvider가
+    // 루트에 상주해 다시 마운트되지 않는다) 이전 조직이 남긴 지역값이
+    // "이미 뭔가 정해진 값"으로 오판돼 새 조직 기본값 적용을 막아버렸다
+    // (곡성 로그인 후 춘천으로 바꿔도 화면이 계속 곡성으로 남던 원인).
     if (appliedOrg.current === orgCode) return;
     appliedOrg.current = orgCode;
-    setLdongCode((current) => {
-      // 쿼리 파라미터(`?region=`·`?area=`) 등으로 이미 기본값이 아닌 다른
-      // 값이 잡혀 있으면 그게 더 구체적인 지시이니 조직 기본값으로 되돌리지
-      // 않는다.
-      if (current !== DEFAULT_LDONG) return current;
-      const key = storageKey(orgCode);
-      const saved = sessionStorage.getItem(key);
-      const savedValid = saved && regions.some((r) => r.ldongCode === saved);
-      const orgValid =
-        orgLdongCode && regions.some((r) => r.ldongCode === orgLdongCode);
-      // 이 조직 안에서 마지막으로 고른 지역이 있으면 그걸, 없으면(첫 로그인)
-      // 조직 관할 지역을 기본값으로 삼는다 — 둘 다 없으면(수집 대상 밖 지역)
-      // 전역 기본값으로 물러난다.
-      const next = savedValid ? saved : orgValid ? orgLdongCode : DEFAULT_LDONG;
-      sessionStorage.setItem(key, next);
-      return next;
-    });
+    const key = storageKey(orgCode);
+    const saved = sessionStorage.getItem(key);
+    const savedValid = saved && regions.some((r) => r.ldongCode === saved);
+    const orgValid =
+      orgLdongCode && regions.some((r) => r.ldongCode === orgLdongCode);
+    // 이 조직 안에서 마지막으로 고른 지역이 있으면 그걸, 없으면(첫 로그인)
+    // 조직 관할 지역을 기본값으로 삼는다 — 둘 다 없으면(수집 대상 밖 지역)
+    // 전역 기본값으로 물러난다.
+    const next = savedValid ? saved : orgValid ? orgLdongCode : DEFAULT_LDONG;
+    sessionStorage.setItem(key, next);
+    setLdongCode(next);
   }, [orgCode, orgLdongCode, regions]);
 
   const setRegion = useCallback(
