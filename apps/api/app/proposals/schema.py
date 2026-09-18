@@ -272,7 +272,7 @@ class GeneratedCandidateDraft(StrictModel):
     )
     places: list[GeneratedPlace] = Field(
         min_length=1,
-        max_length=30,
+        max_length=104,
         description="후보에 포함할 장소",
     )
     checkPoints: list[str] = Field(

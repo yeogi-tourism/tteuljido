@@ -120,7 +120,7 @@ function MemberList() {
                 <Th>이름</Th>
                 <Th>부서</Th>
                 <Th>직함</Th>
-                <Th>아이디</Th>
+                <Th>로그인 ID</Th>
                 <Th>최근 접속</Th>
                 <Th>권한</Th>
                 <Th>상태</Th>
@@ -163,13 +163,17 @@ function MemberRow({
   onIssued: (password: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const suspended = member.status === "suspended";
 
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);
+    setError(null);
     try {
       await fn();
       onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "계정을 변경하지 못했습니다. 다시 시도해 주세요.");
     } finally {
       setBusy(false);
     }
@@ -202,19 +206,22 @@ function MemberRow({
               : "text-xs text-fg-muted"
           }
         >
-          {member.role === "admin" ? "관리자" : "일반"}
+          {member.role === "admin" ? "관리자 (admin)" : "일반 (member)"}
         </span>
       </Td>
       <Td>
         <span className={`text-xs ${suspended ? "text-danger" : "text-fg-muted"}`}>
-          {suspended ? "중지됨" : "사용중"}
+          {suspended ? "중지됨" : "사용 중"}
         </span>
+        {member.mustChangePassword && (
+          <span className="mt-1 block text-xs text-warning-text">첫 로그인 시 비밀번호 변경 필요</span>
+        )}
       </Td>
       <Td>
         <span className="flex justify-end gap-1">
           <IconButton
             label="비밀번호 초기화"
-            disabled={busy || suspended}
+            disabled={busy || suspended || isSelf}
             onClick={() =>
               run(async () => {
                 const { temporaryPassword } = await resetMemberPassword(member.id);
@@ -260,6 +267,7 @@ function MemberRow({
             )}
           </IconButton>
         </span>
+        {error && <p role="alert" className="mt-2 max-w-64 text-xs text-danger">{error}</p>}
       </Td>
     </tr>
   );
@@ -283,7 +291,7 @@ function AddMemberForm({
   const [busy, setBusy] = useState(false);
 
   const canSubmit =
-    form.name.trim() !== "" && form.loginId.trim() !== "" && form.department.trim() !== "";
+    form.name.trim() !== "" && /^[A-Za-z0-9._-]{1,64}$/.test(form.loginId.trim());
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -291,7 +299,7 @@ function AddMemberForm({
     setBusy(true);
     setError(null);
     try {
-      const res = await createMember(form);
+      const res = await createMember({ ...form, loginId: form.loginId.trim(), name: form.name.trim() });
       onCreated(res.member.name, res.temporaryPassword);
     } catch (err) {
       setError(err instanceof Error ? err.message : "추가하지 못했습니다.");
@@ -317,14 +325,14 @@ function AddMemberForm({
         />
         <Input
           id="loginId"
-          label="아이디"
+          label="로그인 ID"
           value={form.loginId}
           onChange={(v) => setForm({ ...form, loginId: v })}
-          hint="영문·숫자만. 회사 안에서만 겹치지 않으면 됩니다."
+          hint="영문·숫자·점·밑줄·하이픈, 최대 64자. 회사 안에서만 겹치지 않으면 됩니다."
         />
         <Input
           id="department"
-          label="부서"
+          label="부서 (선택)"
           value={form.department}
           onChange={(v) => setForm({ ...form, department: v })}
         />
@@ -404,11 +412,12 @@ function TemporaryPasswordNotice({
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
 
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-evidence bg-evidence-bg p-5">
       <p className="text-sm font-semibold text-fg">
-        {name} 계정이 만들어졌습니다
+        {name} 계정의 임시 비밀번호가 발급되었습니다
       </p>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -417,14 +426,22 @@ function TemporaryPasswordNotice({
         </code>
         <Button
           size="sm"
-          onClick={() => {
-            void navigator.clipboard.writeText(password).then(() => setCopied(true));
+          onClick={async () => {
+            setCopyError(false);
+            try {
+              await navigator.clipboard.writeText(password);
+              setCopied(true);
+            } catch {
+              setCopyError(true);
+            }
           }}
         >
           <CopyIcon size={15} aria-hidden />
           {copied ? "복사됨" : "복사"}
         </Button>
       </div>
+
+      {copyError && <p role="alert" className="text-xs text-danger">복사하지 못했습니다. 위 임시 비밀번호를 직접 선택해 복사해 주세요.</p>}
 
       <p className="text-xs leading-relaxed text-fg-muted">
         <strong className="font-semibold text-danger">
@@ -503,6 +520,7 @@ function Input({
       <input
         id={id}
         value={value}
+        maxLength={id === "loginId" ? 64 : id === "title" ? 30 : 50}
         onChange={(e) => onChange(e.target.value)}
         autoComplete="off"
         aria-describedby={hintId}

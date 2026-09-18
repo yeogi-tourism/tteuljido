@@ -10,6 +10,7 @@ from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.places.models import Place, PlaceTheme
+from app.proposals.catalog_evidence import visit_role as catalog_visit_role
 from app.proposals.schema import (
     Conditions,
     CourseEditRequest,
@@ -45,6 +46,11 @@ _SOURCE_LABELS = {
 }
 _TRAVEL_NOTE = "직선거리 기준 — 실제 이동시간 확인 필요"
 _OPERATION_NOTE = "운영시간·휴무일·연락처 미확인 — 담당자 확인 필요"
+
+
+def _slot_capacity(slot: str) -> int:
+    # Lunch, one afternoon sight, a cafe and (on a day trip) dinner can coexist.
+    return 4 if slot == "오후" else 2
 
 
 def _source_label(value: str) -> str:
@@ -212,35 +218,62 @@ def revalidate_course(
     conflicts: list[str] = []
 
     ids = [item.contentId for item in course]
-    if len(ids) != len(set(ids)):
+    categories = {content_id: api_category(place) for content_id, place in places.items()}
+
+    def role(item: CourseItem) -> str:
+        category = categories[item.contentId]
+        if category == "숙박":
+            return "lodging"
+        if category == "음식점":
+            return catalog_visit_role(places[item.contentId]) or "meal"
+        return "sight"
+
+    repeats = Counter(ids)
+    if any(count > 1 and categories[content_id] != "숙박" for content_id, count in repeats.items()):
         conflicts.append("같은 장소가 일정에 중복되어 있습니다.")
     for (day, slot), count in Counter((item.day, item.slot) for item in course).items():
-        if count > 2:
-            conflicts.append(f"{day}일차 {slot} 슬롯은 장소를 최대 2곳까지 담을 수 있습니다.")
+        if count > _slot_capacity(slot):
+            conflicts.append(f"{day}일차 {slot} 슬롯은 장소를 최대 {_slot_capacity(slot)}곳까지 담을 수 있습니다.")
     for item in course:
-        if item.category == "음식점" and item.slot == "오전":
+        if not 1 <= item.day <= conditions.days:
+            conflicts.append(f"{item.day}일차는 여행 기간을 벗어납니다.")
+        if item.category != categories[item.contentId]:
+            conflicts.append(f"{item.placeName} 유형이 실제 관광정보와 다릅니다.")
+        if categories[item.contentId] == "음식점" and item.slot == "오전":
             conflicts.append(f"{item.placeName} 음식점은 오전에 배치할 수 없습니다.")
-    for day, count in Counter(item.day for item in course if item.category == "음식점").items():
-        if count > 2:
-            conflicts.append(f"{day}일차 음식점은 최대 2곳까지 배치할 수 있습니다.")
-    lodging_by_day = Counter(item.day for item in course if item.category == "숙박")
-    for day, count in lodging_by_day.items():
-        if count > 1:
-            conflicts.append(f"{day}일차 숙박은 1곳만 배치할 수 있습니다.")
-    for item in course:
-        if item.category == "숙박" and item.slot != "저녁":
-            conflicts.append(f"{item.day}일차 숙박은 일정 마지막(저녁)에 배치해야 합니다.")
+    order = [(item.day, {"오전": 0, "오후": 1, "저녁": 2}[item.slot]) for item in course]
+    if order != sorted(order):
+        conflicts.append("일정은 날짜와 시간대 순서대로 배치해야 합니다.")
+    for day in range(1, conditions.days + 1):
+        daily = [item for item in course if item.day == day]
+        counts = Counter(role(item) for item in daily)
+        if not 2 <= counts["sight"] <= 3:
+            conflicts.append(f"{day}일차 관광 장소는 2~3곳이어야 합니다.")
+        if not 1 <= counts["meal"] <= 2:
+            conflicts.append(f"{day}일차 식사 장소는 1~2곳이어야 합니다.")
+        if counts["cafe"] > 1:
+            conflicts.append(f"{day}일차 카페는 최대 1곳까지 배치할 수 있습니다.")
+        expected_lodging = int(day <= conditions.nights)
+        if counts["lodging"] != expected_lodging:
+            conflicts.append(f"{day}일차 숙박은 정확히 {expected_lodging}곳이어야 합니다.")
+        if counts["lodging"] and (role(daily[-1]) != "lodging" or daily[-1].slot != "저녁"):
+            conflicts.append(f"{day}일차 숙박은 일정 마지막(저녁)에 배치해야 합니다.")
 
-    course_names = {item.placeName for item in course}
+    course_names = {places[item.contentId].name for item in course}
     course_ids = set(ids)
     for required in conditions.mustPlaces:
         if required not in course_names and required not in course_ids:
+            conflicts.append(f"필수 장소가 일정에서 제외되었습니다: {required}")
             warnings.append(ValidationWarning(
                 id=f"missing-required-{required}",
                 message=f"필수 장소가 일정에서 제외되었습니다: {required}",
             ))
-    if (conditions.flags.lodging or conditions.nights > 0) and not any(
-        item.category == "숙박" for item in course
+    for item in course:
+        actual_name = places[item.contentId].name
+        if item.contentId in conditions.excludePlaces or actual_name in conditions.excludePlaces:
+            conflicts.append(f"제외 장소가 일정에 포함되어 있습니다: {actual_name}")
+    if conditions.nights > 0 and not any(
+        role(item) == "lodging" for item in course
     ):
         warnings.append(ValidationWarning(
             id="missing-lodging", message="숙박 일정에 숙박 장소가 없습니다."
@@ -254,8 +287,7 @@ def revalidate_course(
             missing.append("반려동물")
         if conditions.flags.barrierFree and "무장애" not in actual:
             missing.append("무장애")
-        if conditions.themes and not set(conditions.themes).intersection(actual):
-            missing.append("요청 테마")
+        # Requested themes are preferences. Only explicit access/pet flags block.
         if missing:
             hard_theme_failure = True
             alternatives = len(search_place_options(
@@ -408,14 +440,15 @@ def apply_course_operation(db: Session, row, user_id, payload: CourseEditRequest
     else:
         if not payload.contentId or payload.day is None or payload.slot is None:
             raise ValidationFailed("추가할 장소와 날짜·시간대가 필요합니다.", field="contentId")
-        if sum(item.day == payload.day and item.slot == payload.slot for item in course) >= 2:
-            raise ValidationFailed("한 시간대에는 장소를 최대 2곳까지 추가할 수 있습니다.", field="slot")
-        if payload.contentId in {item.contentId for item in course}:
-            raise ValidationFailed("이미 일정에 포함된 장소입니다.", field="contentId")
+        if sum(item.day == payload.day and item.slot == payload.slot for item in course) >= _slot_capacity(payload.slot):
+            raise ValidationFailed(f"한 시간대에는 장소를 최대 {_slot_capacity(payload.slot)}곳까지 추가할 수 있습니다.", field="slot")
         options = search_place_options(db, conditions, limit=100)
         selected = next((item for item in options if item.contentId == payload.contentId), None)
         if selected is None:
             raise ValidationFailed("현재 지역의 근거가 있는 장소만 추가할 수 있습니다.", field="contentId")
+        if any(item.contentId == payload.contentId and (selected.category != "숙박" or item.day == payload.day)
+               for item in course):
+            raise ValidationFailed("이미 일정에 포함된 장소입니다.", field="contentId")
         new_item = _item_from_option(selected, day=payload.day, slot=payload.slot)
         course.append(new_item)
         summary = f"{new_item.placeName} 추가"

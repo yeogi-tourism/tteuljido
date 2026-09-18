@@ -149,4 +149,4 @@ export async function fetchJson<T>(
 }
 
 /** 백엔드 미완성 구간은 mock 으로 개발한다 (memory: 프론트 선행) */
-export const USE_MOCK = process.env.NEXT_PUBLIC_DATA_SOURCE !== "api";
+export const USE_MOCK = process.env.NEXT_PUBLIC_DATA_SOURCE === "mock";

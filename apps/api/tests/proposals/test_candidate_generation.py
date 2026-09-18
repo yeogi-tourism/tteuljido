@@ -121,7 +121,9 @@ def test_required_food_must_be_in_generated_places():
         concept="필수 음식 조건 누락",
         places=[
             {"contentId": value, "reason": "근거 장소"}
-            for value in ["2733967", "2612345", "3000", "3002"]
+            # nights=0(당일치기)에서 숙박(3000)을 넣으면 그 규칙이 먼저 걸린다 —
+            # 3003(레포츠)으로 바꿔 이 테스트가 검증하려는 음식 누락만 남긴다.
+            for value in ["2733967", "2612345", "3003", "3002"]
         ],
     )
 
@@ -320,12 +322,11 @@ def test_planning_builds_slots_evidence_and_metrics():
 
     candidate = plan_candidate(draft, package, conditions)
 
-    # nights=0(당일치기)이면 _assign_slots()의 max_sights=2라 select 단계가 고른
-    # 관광지 3곳(2733967·3002·3003) 중 1곳은 하루 슬롯에 못 들어가고 조용히
-    # 빠진다(코드 확인 — select 단계 상한(3*days)과 배치 단계 상한이 서로 다름,
-    # 배치 단계의 "당일치기는 이동시간상 2곳"이 의도된 제약으로 판단해 이쪽을
-    # 정본으로 삼는다). 그래서 최종 placeCount는 4가 아니라 3(관광지 2+식사 1).
-    assert candidate.placeCount == 3
+    # 관광지 3곳(2733967·3002·3003)+식사 1곳(3001), 하루 일정. 거리 기반 일자
+    # 배치(candidate_planning.py)가 역할별 인원을 요일 수로 나눠 그대로 배치하므로
+    # (days=1이라 전부 하루에) 4곳 다 유지된다 — course_editing.py의 "하루 관광
+    # 2~3곳" 규칙과도 일치.
+    assert candidate.placeCount == 4
     assert all(sum(item.slot == slot for item in candidate.preview) <= 2 for slot in ("오전", "오후"))
     assert all(item.slot != "오전" for item in candidate.preview if item.category == "음식점")
     assert all(TRAVEL_NOTE in item.unverified for item in candidate.preview)
