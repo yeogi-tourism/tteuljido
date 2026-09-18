@@ -12,6 +12,7 @@ import {
 } from "react";
 import { useSearchParams } from "next/navigation";
 import { getRegions } from "@/lib/api/regions";
+import { useSession } from "@/lib/sessionContext";
 import { areaCodeOf, type Region } from "@/types/regions";
 
 /**
@@ -22,10 +23,19 @@ import { areaCodeOf, type Region } from "@/types/regions";
  * 선택값은 **법정동 시군구 5자리 하나**다. 예전에는 `(areaCode, sigunguCode)` 두 값이었는데,
  * 법정동은 앞 2자리가 곧 시도라 쪼갤 이유가 없다 (`docs/spec/external-api-spec.md` 5장).
  *
- * 세션 유지는 sessionStorage. 로그인이 붙으면 사용자 설정으로 옮긴다.
+ * 세션 유지는 sessionStorage — **조직 코드별로 키를 나눈다**(`tj:region:{orgCode}`).
+ * 한 브라우저 탭에서 계정을 바꿔 가며 쓰면(데모·QA에서 흔함) 공용 키 하나로는
+ * 다른 조직이 저장해 둔 값이 그대로 새어 들어온다 — 곡성 계정으로 들어가도
+ * 직전에 테스트한 춘천 값이 복원되던 원인이었다. 조직마다 처음 들어오면 그
+ * 조직의 관할 지역(`org.ldongCode`)을 기본값으로 삼고, 그다음부터는 그 조직
+ * 안에서 마지막으로 고른 값을 기억한다.
  */
 const STORAGE_KEY = "tj:region";
-const DEFAULT_LDONG = "51110"; // 강원특별자치도 춘천시
+const DEFAULT_LDONG = "51110"; // 강원특별자치도 춘천시 — 조직 정보를 아직 모를 때만 쓰는 임시값
+
+function storageKey(orgCode: string | null): string {
+  return orgCode ? `${STORAGE_KEY}:${orgCode}` : STORAGE_KEY;
+}
 
 interface RegionState {
   /** 법정동 시군구 5자리 */
@@ -41,44 +51,55 @@ const RegionContext = createContext<RegionState | null>(null);
 
 export function RegionProvider({ children }: { children: React.ReactNode }) {
   const [regions, setRegions] = useState<Region[]>([]);
-  // 세션에 저장된 마지막 선택을 첫 렌더에서 곧바로 읽는다(지연 초기화 —
-  // effect 안에서 비동기로 복원하면, 그 사이 로그인이 `setRegion(orgLdongCode)`을
-  // 먼저 불러도 나중에 도착하는 복원 콜백이 그 값을 덮어쓸 수 있다. 로그인
-  // 계정마다 결과가 달랐던 원인 — 하필 기본값이 춘천이라 춘천 계정만
-  // 우연히 안 걸렸다). ref로 "초기 추정값"을 따로 잡아 두는 이유는 아래
-  // effect에서 "그 사이 다른 값으로 바뀌었는지"를 판별하기 위해서다.
-  const [ldongCode, setLdongCode] = useState(() => {
-    if (typeof window === "undefined") return DEFAULT_LDONG;
-    return sessionStorage.getItem(STORAGE_KEY) ?? DEFAULT_LDONG;
-  });
-  const initialGuess = useRef(ldongCode);
+  const [ldongCode, setLdongCode] = useState(DEFAULT_LDONG);
+  const { session } = useSession();
+  const orgCode = session?.org.code ?? null;
+  const orgLdongCode = session?.org.ldongCode ?? null;
+  // 이 조직으로 이미 기본값을 확정했는지 — 조직이 바뀌면(로그아웃 후 다른
+  // 계정 로그인) 다시 확정해야 하므로 "실행 여부"가 아니라 "어느 orgCode로
+  // 실행했는지"를 기억한다.
+  const appliedOrg = useRef<string | null>(null);
 
   useEffect(() => {
     let alive = true;
     getRegions().then((res) => {
-      if (!alive) return;
-      setRegions(res.regions);
-
-      // 세션 복원값이 실제로 유효한 지역인지는 목록이 와야 알 수 있다.
-      // 그 사이 로그인 등으로 이미 다른 값이 설정됐다면 건드리지 않는다
-      // (초기 추정값과 다르면 "이미 바뀐 것"으로 본다).
-      setLdongCode((current) => {
-        if (current !== initialGuess.current) return current;
-        const stillValid = res.regions.some((r) => r.ldongCode === current);
-        // 수집 대상에서 빠진 지역이 세션에 남아 있으면 무시한다 —
-        // 고를 수 없는 지역을 복원해 빈 화면을 보여주는 게 제일 나쁘다
-        return stillValid ? current : DEFAULT_LDONG;
-      });
+      if (alive) setRegions(res.regions);
     });
     return () => {
       alive = false;
     };
   }, []);
 
-  const setRegion = useCallback((next: string) => {
-    setLdongCode(next);
-    sessionStorage.setItem(STORAGE_KEY, next);
-  }, []);
+  useEffect(() => {
+    if (!orgCode || regions.length === 0) return;
+    if (appliedOrg.current === orgCode) return;
+    appliedOrg.current = orgCode;
+    setLdongCode((current) => {
+      // 쿼리 파라미터(`?region=`·`?area=`) 등으로 이미 기본값이 아닌 다른
+      // 값이 잡혀 있으면 그게 더 구체적인 지시이니 조직 기본값으로 되돌리지
+      // 않는다.
+      if (current !== DEFAULT_LDONG) return current;
+      const key = storageKey(orgCode);
+      const saved = sessionStorage.getItem(key);
+      const savedValid = saved && regions.some((r) => r.ldongCode === saved);
+      const orgValid =
+        orgLdongCode && regions.some((r) => r.ldongCode === orgLdongCode);
+      // 이 조직 안에서 마지막으로 고른 지역이 있으면 그걸, 없으면(첫 로그인)
+      // 조직 관할 지역을 기본값으로 삼는다 — 둘 다 없으면(수집 대상 밖 지역)
+      // 전역 기본값으로 물러난다.
+      const next = savedValid ? saved : orgValid ? orgLdongCode : DEFAULT_LDONG;
+      sessionStorage.setItem(key, next);
+      return next;
+    });
+  }, [orgCode, orgLdongCode, regions]);
+
+  const setRegion = useCallback(
+    (next: string) => {
+      setLdongCode(next);
+      sessionStorage.setItem(storageKey(orgCode), next);
+    },
+    [orgCode],
+  );
 
   const setArea = useCallback(
     (areaCode: string) => {
