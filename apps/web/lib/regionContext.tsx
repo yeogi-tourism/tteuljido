@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useSearchParams } from "next/navigation";
@@ -40,7 +41,17 @@ const RegionContext = createContext<RegionState | null>(null);
 
 export function RegionProvider({ children }: { children: React.ReactNode }) {
   const [regions, setRegions] = useState<Region[]>([]);
-  const [ldongCode, setLdongCode] = useState(DEFAULT_LDONG);
+  // 세션에 저장된 마지막 선택을 첫 렌더에서 곧바로 읽는다(지연 초기화 —
+  // effect 안에서 비동기로 복원하면, 그 사이 로그인이 `setRegion(orgLdongCode)`을
+  // 먼저 불러도 나중에 도착하는 복원 콜백이 그 값을 덮어쓸 수 있다. 로그인
+  // 계정마다 결과가 달랐던 원인 — 하필 기본값이 춘천이라 춘천 계정만
+  // 우연히 안 걸렸다). ref로 "초기 추정값"을 따로 잡아 두는 이유는 아래
+  // effect에서 "그 사이 다른 값으로 바뀌었는지"를 판별하기 위해서다.
+  const [ldongCode, setLdongCode] = useState(() => {
+    if (typeof window === "undefined") return DEFAULT_LDONG;
+    return sessionStorage.getItem(STORAGE_KEY) ?? DEFAULT_LDONG;
+  });
+  const initialGuess = useRef(ldongCode);
 
   useEffect(() => {
     let alive = true;
@@ -48,14 +59,16 @@ export function RegionProvider({ children }: { children: React.ReactNode }) {
       if (!alive) return;
       setRegions(res.regions);
 
-      // 쿼리로 넘어온 `?region=`·`?area=`는 아래 `RegionQuerySync`가 뒤이어
-      // 덮어쓴다 — 여기서는 세션에 저장해 둔 마지막 선택으로만 복원한다.
-      const saved = sessionStorage.getItem(STORAGE_KEY);
-      if (saved && res.regions.some((r) => r.ldongCode === saved)) {
+      // 세션 복원값이 실제로 유효한 지역인지는 목록이 와야 알 수 있다.
+      // 그 사이 로그인 등으로 이미 다른 값이 설정됐다면 건드리지 않는다
+      // (초기 추정값과 다르면 "이미 바뀐 것"으로 본다).
+      setLdongCode((current) => {
+        if (current !== initialGuess.current) return current;
+        const stillValid = res.regions.some((r) => r.ldongCode === current);
         // 수집 대상에서 빠진 지역이 세션에 남아 있으면 무시한다 —
         // 고를 수 없는 지역을 복원해 빈 화면을 보여주는 게 제일 나쁘다
-        setLdongCode(saved);
-      }
+        return stillValid ? current : DEFAULT_LDONG;
+      });
     });
     return () => {
       alive = false;
