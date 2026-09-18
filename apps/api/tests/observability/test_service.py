@@ -18,7 +18,7 @@ def test_mask_sensitive_removes_keys_and_personal_information() -> None:
 
 def test_logged_client_keeps_required_metadata(monkeypatch) -> None:
     stored = []
-    db = SimpleNamespace(add=stored.append, commit=lambda: None)
+    db = SimpleNamespace(add=stored.append, commit=lambda: None, scalar=lambda *_: 0)
     template = SimpleNamespace(id=uuid.uuid4(), version=3)
 
     class Client:

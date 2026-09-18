@@ -26,7 +26,7 @@ def test_create_route_returns_201_and_generated_id(monkeypatch):
     )
     captured = {}
 
-    def fake_create(db, payload, actual_org_id, actual_user_id):
+    def fake_create(db, payload, actual_org_id, actual_user_id, *, on_progress=None):
         captured.update(payload=payload, org_id=actual_org_id, user_id=actual_user_id)
         return expected
 
@@ -65,7 +65,7 @@ def test_create_route_forwards_source_card_id(monkeypatch):
     )
     captured = {}
 
-    def fake_create(db, payload, actual_org_id, actual_user_id):
+    def fake_create(db, payload, actual_org_id, actual_user_id, *, on_progress=None):
         captured["source_card_id"] = payload.sourceCardId
         return expected
 

@@ -1,6 +1,7 @@
 """RAG provider 주입·근거 패키지 검증·예외 변환 테스트."""
 
 import unittest
+from types import SimpleNamespace
 from typing import cast
 from unittest.mock import patch
 
@@ -41,7 +42,8 @@ class EvidenceBoundaryTests(unittest.TestCase):
 
         request = build_evidence_request(conditions)
 
-        self.assertEqual(request.query, "숙박 포함")
+        # conditions_fixture()의 flags는 음식=True(숙박 아님) — 실제 값에 맞춘다.
+        self.assertEqual(request.query, "음식 포함")
         self.assertEqual(request.regionCode, conditions.ldongCode)
 
     def test_extra_note_is_appended_to_evidence_query(self) -> None:
@@ -89,17 +91,23 @@ class EvidenceBoundaryTests(unittest.TestCase):
         self.assertEqual(package.evidenceIds, ["ev-gokseong-001", "ev-gokseong-002"])
 
     def test_default_provider_is_the_real_rag_entrypoint(self) -> None:
+        # 기본 진입점이 build_evidence_package()에서 build_catalog_package()로
+        # 바뀌었다(PR #59, catalog_evidence.py 신설) — provider 생략 시 이제
+        # 지역을 먼저 조회하므로 self.db(순수 object())로는 db.scalar()를 못 받는다.
         expected = evidence_package_fixture()
+        fake_region = SimpleNamespace(ldong_code="12720")
+        fake_db = SimpleNamespace(scalar=lambda *_: fake_region)
         with patch(
-            "app.proposals.service.build_evidence_package",
+            "app.proposals.catalog_evidence.build_catalog_package",
             return_value=expected,
-        ) as real_rag:
-            package = get_evidence_package(self.db, conditions_fixture())
+        ) as real_entrypoint:
+            package = get_evidence_package(cast(Session, fake_db), conditions_fixture())
 
-        real_rag.assert_called_once()
-        called_db, called_request = real_rag.call_args.args
-        self.assertIs(called_db, self.db)
-        self.assertEqual(called_request.regionCode, "12720")
+        real_entrypoint.assert_called_once()
+        called_db, called_conditions, called_region = real_entrypoint.call_args.args
+        self.assertIs(called_db, fake_db)
+        self.assertEqual(called_conditions.ldongCode, "12720")
+        self.assertIs(called_region, fake_region)
         self.assertEqual(package, expected)
 
     def test_no_match_stops_generation_with_validation_error(self) -> None:

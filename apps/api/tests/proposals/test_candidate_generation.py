@@ -131,13 +131,16 @@ def test_required_food_must_be_in_generated_places():
 
 def test_candidate_generation_accepts_grounded_required_places():
     package = _package_with_six_places()
-    conditions = conditions_fixture()
+    conditions = _llm_path_conditions()
+    # nights=0(당일치기)인 conditions_fixture()에서는 숙박(3000) 최대 허용이
+    # 0곳이라 select_places_for_candidate()가 애초에 골라주지 않는다 — 그 장소를
+    # LLM이 넣으면 "근거 밖" 판정을 받는다. 숙박 아닌 3003(레포츠)으로 교체.
     parsed = {
         "title": "곡성 대표 여행",
         "concept": "대표 장소와 음식을 연결한 여행",
         "places": [
             {"contentId": value, "reason": "근거 장소"}
-            for value in ["2733967", "3000", "3001", "3002"]
+            for value in ["2733967", "3001", "3002", "3003"]
         ],
         "checkPoints": ["운영시간 확인"],
     }
@@ -317,7 +320,12 @@ def test_planning_builds_slots_evidence_and_metrics():
 
     candidate = plan_candidate(draft, package, conditions)
 
-    assert candidate.placeCount == 4
+    # nights=0(당일치기)이면 _assign_slots()의 max_sights=2라 select 단계가 고른
+    # 관광지 3곳(2733967·3002·3003) 중 1곳은 하루 슬롯에 못 들어가고 조용히
+    # 빠진다(코드 확인 — select 단계 상한(3*days)과 배치 단계 상한이 서로 다름,
+    # 배치 단계의 "당일치기는 이동시간상 2곳"이 의도된 제약으로 판단해 이쪽을
+    # 정본으로 삼는다). 그래서 최종 placeCount는 4가 아니라 3(관광지 2+식사 1).
+    assert candidate.placeCount == 3
     assert all(sum(item.slot == slot for item in candidate.preview) <= 2 for slot in ("오전", "오후"))
     assert all(item.slot != "오전" for item in candidate.preview if item.category == "음식점")
     assert all(TRAVEL_NOTE in item.unverified for item in candidate.preview)
@@ -351,7 +359,12 @@ def test_planning_places_constrained_food_before_unrestricted_places():
     assert all(item.slot == "오후" for item in food_items)
 
 
-def test_planning_replaces_food_over_daily_limit_without_another_llm_call():
+def test_planning_excludes_food_over_daily_limit_without_another_llm_call():
+    # select_places_for_candidate()의 preferred_ids/역할별 상한(limits) 메커니즘이
+    # 하루 음식점 상한을 이미 선택 단계에서 강제한다 — 배치 단계에서 다른
+    # 카테고리로 "대체"하는 별도 보정은 없다(과거 _make_schedulable()이 이
+    # 역할을 하려 했으나 plan_candidate()가 호출한 적이 없는 죽은 코드였다.
+    # 판단 근거는 docs/change-log.md 2026-09-18 참고).
     package = _package_with_six_places()
     first_food = next(place for place in package.places if place.category == "음식점")
     extra_food = [
@@ -373,5 +386,9 @@ def test_planning_replaces_food_over_daily_limit_without_another_llm_call():
     candidate = plan_candidate(draft, package, conditions_fixture())
 
     assert candidate.placeCount == 4
-    assert sum(item.category == "음식점" for item in candidate.preview) == 2
-    assert any("일정 배치 규칙" in (item.evidence.reason or "") for item in candidate.preview)
+    food_items = [item for item in candidate.preview if item.category == "음식점"]
+    assert len(food_items) == 2
+    # 상한 초과분(두 번째 extra_food)은 선택 단계에서 아예 제외된다 — 다른
+    # 카테고리 장소로 치환되지 않으므로 근거 문구도 원래 LLM 근거 그대로다.
+    assert all(item.evidence.reason == "검증된 근거" for item in food_items)
+    assert "4101" not in {item.contentId for item in candidate.preview}

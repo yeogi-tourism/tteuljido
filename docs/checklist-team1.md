@@ -395,6 +395,55 @@ change-log에만 기록.
 **프론트 지도·mock이 광주·전남 통합(코드 `12`)을 반영 못 해** 곡성 등 27개 시군구 카드가
 지도에 안 뜨는 문제가 있다. 수정은 아직 안 됐다 — TTJ009와 안 겹치려고 기록만 해둔 상태.
 
+**2026-09-18 세션 — 상품생성 실패 버그 수정(거제시 캠핑 카드 재현) + 죽은 코드 제거,
+로컬에만 적용·미배포·미커밋(브랜치 `feat/region-expansion-and-deploy-start`, 현재
+`develop` merge 커밋 `9821566` 위에 uncommitted).**
+
+- **버그**: 기회카드에서 "이 아이디어로 상품" 클릭 시 상품 생성 실패
+  ("검색 질의에 맞는 관광정보를 찾지 못했습니다"). 근본 원인은
+  `apps/api/app/proposals/schema.py::Conditions.validate_period()`가
+  `self.flags.lodging = self.nights > 0`로 **사용자 체크 여부와 무관하게** 1박
+  이상이면 무조건 숙박 플래그를 강제로 켰던 것 — 이 플래그가 그대로
+  `service.py::build_evidence_request()`의 RAG 검색 `categories`/검색어에
+  들어가 "숙박" 쪽으로 편향되고, 필수 장소(mustPlaces)가 다른 카테고리(예:
+  음식점)면 검색이 0건이 되는 구조였다. develop 머지로 들어온 팀원 코드라
+  임의로 고치지 않고 사용자에게 원인 설명 후 승인받아 수정.
+  **수정**: 강제 덮어쓰기 줄 삭제, `flags.lodging`은 사용자가 체크한 값
+  그대로 둔다. 대신 "숙박 장소가 실제로 필요한가"를 판단하던 두 곳
+  (`candidate_generation.py`의 후보 검증 두 군데)은 `conditions.nights > 0`을
+  OR 조건으로 추가해 다박 여행 시 숙박 미포함 검증이 계속 걸리도록 유지
+  (`course_editing.py`는 이미 이 패턴이었다 — 그걸 기준으로 맞춤).
+  **실측 검증**: 실제 로컬 DB로 거제시(48310)·2박3일·무장애·필수장소="바릇"
+  (음식점)·제외장소="앵산" 조건 재현 — 수정 전 categories가 `['숙박']`으로
+  강제됐던 것이 수정 후 `[]`로, 검색어에서 "숙박 포함"이 사라짐 →
+  `get_evidence_package()` 실호출 결과 160개 장소 반환 + 필수장소 "바릇" 포함
+  확인(수정 전엔 이 흐름이 0건으로 막혔을 것으로 추정됨).
+- **죽은 코드**: `candidate_planning.py::_make_schedulable()`(하루 음식점 상한
+  초과 시 다른 카테고리로 "대체"하려던 함수)가 정의만 되고 `plan_candidate()`
+  어디서도 호출되지 않는 죽은 코드였다 — 실제로는
+  `candidate_rules.py::select_places_for_candidate()`의 역할별 상한
+  (`limits`)이 이미 선택 단계에서 상한 초과분을 걸러내고 있어 같은 문제를
+  대체 없이 해결하고 있었다(실험으로 확인). 함수 삭제, 이 함수를 전제로 짜여
+  있던 테스트
+  `test_candidate_generation.py::test_planning_replaces_food_over_daily_limit_without_another_llm_call`을
+  `test_planning_excludes_food_over_daily_limit_without_another_llm_call`로
+  이름과 단언을 실제 동작(치환이 아니라 배제)에 맞게 재작성.
+- **테스트**: `apps/api` 전체 114개 중 관련 항목 전부 통과(108 passed, 6
+  skipped). **무관한 사전 존재 실패 1건 발견**:
+  `test_storage_service.py::test_confirm_rejects_theme_failure_and_unacknowledged_warnings`
+  — 오늘 수정 전 develop 머지본에도 이미 실패하던 것(`git stash`로 대조
+  확인). 오늘 스코프 밖이라 손 안 댐, 팀원 확인 필요.
+- **로컬 admin 비번 재확인**: EC2 덤프를 로컬로 복원한 이후 로컬 DB의 admin
+  해시가 이 문서 위쪽(2026-09-12 기록, `admin123`)과 달라져 있었다(로그인
+  401 실측 확인). `hash_password('admin123')`로 재해시해 GOKSEONG·CHUNCHEON
+  두 admin 계정 모두 DB 직접 UPDATE, curl로 200 재확인 완료. **현재 로컬
+  로그인은 다시 GOKSEONG/CHUNCHEON 둘 다 `admin`/`admin123`.**
+- **다음 세션이 이어갈 것**: ① 이번 diff(7개 파일) 커밋 여부 사용자 확인 후
+  진행 ② 청킹 재개(A1 쿼터, 아래 2026-09-16~17 항목 참고, 남은 지역
+  16곳·약 562건) → 완료되면 `rag.collect_embeddings` ③ develop 머지 + 오늘
+  수정분을 EC2에 재배포(EC2엔 아직 병합 전 상태만 배포돼 있음) ④ 위 사전
+  존재 pytest 실패 1건 팀원과 확인.
+
 ---
 
 ## 1. P0 · 코드보다 먼저 해야 할 일 — 공공API 신청

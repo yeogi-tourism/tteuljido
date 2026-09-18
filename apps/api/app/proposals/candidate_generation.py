@@ -243,7 +243,7 @@ def _validate_grounding(
             f"장소는 {minimum_places}~{maximum_places}곳이어야 합니다."
         )
 
-    if conditions.flags.lodging and not any(
+    if (conditions.flags.lodging or conditions.nights > 0) and not any(
         place.category == "숙박" for place in generated_places
     ):
         raise LlmGenerationFailed("숙박 포함 조건인데 숙박 장소가 없습니다.")
@@ -331,7 +331,7 @@ def _grounded_fallback_candidate_set(
             place for place in allowed if _is_required_place(place, conditions)
         ]
         required_categories: list[set[str]] = []
-        if conditions.flags.lodging:
+        if conditions.flags.lodging or conditions.nights > 0:
             required_categories.append({"숙박"})
         if conditions.flags.food:
             required_categories.append({"음식점"})

@@ -91,51 +91,6 @@ def _assign_slots(
     return assignments
 
 
-def _make_schedulable(
-    selected: list[EvidencePlace],
-    package: EvidencePackage,
-    conditions: Conditions,
-    reasons: dict[str, str],
-) -> tuple[list[EvidencePlace], dict[str, str]]:
-    """LLM 선택을 추가 호출 없이 일정 제약 안으로 보정한다."""
-    max_food = conditions.days * 2
-    food = [place for place in selected if place.category == "음식점"]
-    overflow = max(0, len(food) - max_food)
-    if overflow == 0:
-        return selected, reasons
-
-    removed_ids = {place.contentId for place in food[-overflow:]}
-    selected_ids = {place.contentId for place in selected}
-    replacements = sorted(
-        (
-            place
-            for place in package.places
-            if place.contentId not in selected_ids and place.category != "음식점"
-        ),
-        key=lambda place: place.rerankScore,
-        reverse=True,
-    )[:overflow]
-    if len(replacements) < overflow:
-        raise ValidationFailed(
-            "하루 음식점 2곳 이하 규칙을 만족할 대체 장소가 부족합니다.",
-            field="conditions",
-        )
-
-    replacement_iter = iter(replacements)
-    normalized: list[EvidencePlace] = []
-    normalized_reasons = dict(reasons)
-    for place in selected:
-        if place.contentId not in removed_ids:
-            normalized.append(place)
-            continue
-        replacement = next(replacement_iter)
-        normalized.append(replacement)
-        normalized_reasons[replacement.contentId] = (
-            "일정 배치 규칙을 충족하도록 근거 순위가 높은 장소로 보완했습니다."
-        )
-    return normalized, normalized_reasons
-
-
 def _course_item(
     day: int,
     slot: str,
