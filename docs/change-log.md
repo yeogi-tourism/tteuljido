@@ -453,3 +453,27 @@
 - **대상:** apps/web/package.json, apps/web/package-lock.json, apps/api/requirements-dev.txt
 - **사유:** 직전 커밋(9a74c7d) 푸시 직후 GitHub이 default 브랜치에 dependabot 경고 7건(critical 2·high 4·moderate 1)을 띄웠다. `gh api repos/.../dependabot/alerts`로 전수 확인한 결과: **critical 2건(#4·#6)이 전부 `next` 16.3.0의 알려진 RCE**(AVIF 이미지 최적화 시 libheif 경유 RCE, Windows 호스팅 시 경로순회 RCE — 후자는 EC2가 Linux라 직접 위험도는 낮지만 GitHub 심각도 판정과 무관하게 최신 패치가 있어 같이 해결)였고, high 1건(#2, `sharp`)도 next가 내부적으로 물고 있는 버전이라 next만 올리면 같이 해결됨. 패치 버전(`16.3.3`) 이상이 이미 나와 있어 **최신 안정판 `16.3.5`로 업그레이드**(`eslint-config-next`도 버전 맞춰 동반 업그레이드). js-yaml(high, #7)은 eslint 개발 의존성(`eslint→@eslint/eslintrc→js-yaml`)이라 런타임에는 안 실리지만, `package.json`에 `overrides: {"js-yaml": "^4.3.2"}`를 추가해 패치 버전으로 강제 고정했다. pytest(medium, #1)는 `requirements-dev.txt`에서 `8.3.5`→`9.0.3`으로 올렸다 — 로컬 `.venv`에 설치해 전체 테스트(114개) 재실행, 결과 동일(108 passed·6 skipped·기존에도 있던 무관 실패 1건 그대로)해서 호환성 문제 없음을 확인했다. **image-size(high, #8·#9)는 `pptxgenjs@4.0.1`이 내부에서 물고 있는 버전인데, 두 CVE 다 `first_patched_version: null`(2026-09-18 기준 업스트림에 패치 자체가 없음) — 지금은 고칠 방법이 없어 그대로 남긴다.** 프론트 검증: `npx tsc --noEmit`·`npm run lint`·`npm run build` 셋 다 통과(라우트 12개 정상 생성, Turbopack 빌드 이상 없음).
 - **남은 것:** image-size 취약점은 업스트림 패치 나올 때까지 대기 — 주기적으로 `npm audit` 재확인 필요. 그 외 6건은 이번에 전부 해결.
+
+## 2026-09-19
+
+### 지역 선택 버그 8개 수정 — 근본 원인은 곡성군이 지역 필터에서 빠져 있던 것 (사용자=팀원1)
+
+- **대상:** apps/web/lib/api/regions.ts, apps/web/lib/regionContext.tsx, apps/web/components/dashboard/KoreaMap.tsx, apps/web/components/ui/AppShell.tsx, apps/web/components/ui/RegionSelector.tsx(삭제), apps/web/app/dashboard/page.tsx, apps/web/app/proposals/new/page.tsx, apps/web/app/login/page.tsx
+- **사유:** 사용자가 조직(춘천/곡성)을 바꿔가며 로그인해도 화면 지역이 안 바뀌고, 지도·기회알림 클릭이 엉뚱한 지역으로 가고, 로그인 화면에서 런타임 에러가 뜬다고 제보 — 콘솔 디버그 로그(`orgValid: false`)로 추적한 결과 `getActualRegions()`의 통합 특별시 예외 필터가 곡성군(`12720`)을 빠뜨려 **전 지역 선택기 목록에서 곡성군 자체가 사라져 있었다**(곡성은 춘천과 함께 이 프로젝트의 원래 데모 대상 지역, `mockRegions`에도 항목이 없었다). 이게 유효성 검사 기준 목록이라 곡성 조직 로그인 시 관할 지역이 "목록에 없는 값"으로 판정돼 기본값(춘천)으로 밀려났다 — 지역 셀렉터 부재와 로그인 시 기본지역 오류가 같은 원인이었다. 필터에 `12720` 추가, `mockRegions`에도 곡성군 항목 추가.
+- 같은 세션에서 함께 고친 것들: ① 지도/기회알림 클릭이 시도의 "첫 지역"이 아니라 그 시도 안에서 기회 카드가 가장 많은 시군구로 이동하도록(`KoreaMap.tsx`) — 부산 수영구가 기회지역인데 부산 중구로 가던 문제. ② 헤더의 `<RegionSelector />`를 전 화면에서 제거하고 `RegionSelector.tsx` 파일 자체를 삭제 — 대시보드·기획만들기가 각자 자체 선택기를 갖고 있어 헤더 것과 중복돼 이질감이 있었다(사용자 지적). ③ 트렌드 레이더·기획만들기의 지역 선택 UI를 검색 콤보박스에서 **광역/기초 2단 `<select>`로 통일** — 사용자가 "서울로 이전에는 서울 선택만 하면 됬었잖아 그렇게 하고 싶다고"로 명시적으로 정정, 두 화면 다 같은 패턴으로 맞췄다. ④ `regionContext.tsx`의 sessionStorage 키를 조직별로 분리(`tj:region:{orgCode}`)하고, 조직 전환 가드에서 `current !== DEFAULT_LDONG` 조건을 제거 — 이 조건이 "새로고침 없이 로그아웃 후 다른 조직으로 로그인"한 경우 이전 조직이 남긴 값을 "이미 정해진 값"으로 오판해 새 조직 기본값 적용을 막고 있었다(곡성 로그인 후 새로고침 없이 춘천으로 바꿔도 화면이 곡성으로 남던 원인). ⑤ `getRegions()`를 `orgCode`가 있을 때만 호출하고 `ApiError`의 `UNAUTHENTICATED`를 방어적으로 catch — 로그인 전 페이지에서도 무조건 호출되면서 401이 안 잡힌 예외로 Next.js 에러 오버레이가 뜨던 버그였다.
+- 총 8개 커밋(`ba42262 → 27b3e46`). `regions.ts` 필터 버그 자체는 두 번째 시도에서야 잡혔다 — 첫 커밋(`8be5732`)은 sessionStorage 복원 타이밍만 고쳤는데 여전히 재현돼서, 콘솔 로그로 `orgValid: false`를 직접 찍어 확인하고서야 진짜 원인(필터 누락)을 발견했다(`6dd7c86`).
+
+### EC2 배포 상태 실측 재확인 — Elastic IP·DuckDNS·컨테이너 이미 정상 가동 중 (사용자=팀원1)
+
+- **대상:** docs/checklist-team1.md(0장 배포 행)
+- **사유:** 문서(09-17 기록)는 "Elastic IP 할당이 다음 필수 단계"로 남아 있었는데, 오늘 SSH로 직접 접속(`43.202.243.90`)해 확인하니 Elastic IP·DuckDNS(`tteuljido.duckdns.org`) 연결과 `docker compose ps` 기준 api/caddy/web/db 4개 컨테이너 20시간+ 가동이 이미 끝나 있었다. 언제 누가 마쳤는지는 기록에 없다 — 실측이 문서보다 앞서 있던 사례라 문서만 실제 상태로 정정. EC2에는 아직 오늘 지역버그 수정 8개 커밋과 develop 병합(PR #60)이 반영 안 된 구버전이 올라가 있어 재배포가 남았다.
+
+### Gemini 임베딩 일일 쿼터(1,000건) 첫 실측 — 정본 문서 정정 (사용자=팀원1)
+
+- **대상:** docs/spec/functional-spec.md(F-R2)
+- **사유:** 청킹은 19개 수집 대상 지역 전부 100% 완료(DB 카운트로 확인)됐고 임베딩을 이어 돌리다 3,056/6,274건(약 49%)에서 멈췄다. 원인은 분당 100건 쿼터가 아니라 **일일 1,000건 쿼터**(`EmbedContentRequestsPerDayPerProjectPerModel-FreeTier`)로, 오늘 처음 실제로 걸려봤다 — 기존 F-R2엔 "일일 한도 없음"으로 잘못 적혀 있었다. 이 상태로 방치하면 다음 세션이 "임베딩은 분당 쿼터만 있으니 그냥 돌리면 된다"고 잘못 판단해 계속 실패를 반복할 것 — 청킹(A1)과 같은 "다음날까지 복구 불가" 제약임을 정본에 남겼다. 오늘은 루프(`embed_loop.sh`) 정지, 남은 3,218개 청크는 내일 쿼터 리셋 후 재개.
+
+### 관광데이터 공모전 운영계정(A1·A3 트래픽 증설) 신청 착수 — 심사 필수 아님을 확인 (사용자=팀원1)
+
+- **대상:** (레포 외부, data.go.kr 신청 폼)
+- **사유:** 주최측이 "운영계정 신청 시 승인이 간헐적으로 보류되는 포털 오류가 있다"는 공지 메일을 보내와, 사용자가 운영계정이 API 호출량을 늘려주는지 문의했다. 확인 결과 **운영계정 전환은 심사와 무관한 선택 사항이며, 전환 안 하고 개발계정으로 심사 자료를 제출해도 불이익이 없다**(주최측 공지 원문 그대로) — 그래도 남은 수집·재현 작업이 트래픽 여유가 있으면 편해지므로 신청은 계속 진행. 서비스명·설명·기능설명·썸네일까지 입력했으나 최종 제출 여부는 이번 세션에서 확인 못 함 — 다음 세션에서 사용자에게 확인 필요.
