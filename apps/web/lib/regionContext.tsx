@@ -12,6 +12,7 @@ import {
 } from "react";
 import { useSearchParams } from "next/navigation";
 import { getRegions } from "@/lib/api/regions";
+import { ApiError } from "@/lib/fetchJson";
 import { useSession } from "@/lib/sessionContext";
 import { areaCodeOf, type Region } from "@/types/regions";
 
@@ -61,14 +62,28 @@ export function RegionProvider({ children }: { children: React.ReactNode }) {
   const appliedOrg = useRef<string | null>(null);
 
   useEffect(() => {
+    // `/api/regions`는 로그인해야 응답한다 — `RegionProvider`는 공개 랜딩
+    // (`/`)·로그인 화면에도 걸려 있어(루트 레이아웃), 로그인 전에 무조건
+    // 호출하면 401(`UNAUTHENTICATED`)이 그대로 터져 로그인 화면 위에 런타임
+    // 에러 화면이 뜬다 — 로그인 아이디를 바꿔 가며 테스트하던 중 재현됐다.
+    // 조직이 확인된 뒤에만 부른다.
+    if (!orgCode) return;
     let alive = true;
-    getRegions().then((res) => {
-      if (alive) setRegions(res.regions);
-    });
+    getRegions()
+      .then((res) => {
+        if (alive) setRegions(res.regions);
+      })
+      .catch((error: unknown) => {
+        // 요청 도중 세션이 끊겼을 수 있다 — 지역 목록 없이도 화면은
+        // 정상 동작해야 한다(선택기가 "선택 가능한 지역이 없습니다"로
+        // 빈 상태를 보여준다). 그 외 에러는 그대로 드러낸다.
+        if (error instanceof ApiError && error.code === "UNAUTHENTICATED") return;
+        throw error;
+      });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [orgCode]);
 
   useEffect(() => {
     if (!orgCode || regions.length === 0) return;
