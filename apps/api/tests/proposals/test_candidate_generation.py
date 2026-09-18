@@ -14,6 +14,17 @@ from app.shared.llm.base import LLMResult
 from tests.fixtures.proposals import conditions_fixture, evidence_package_fixture
 
 
+def _llm_path_conditions():
+    """`conditions_fixture()`는 무장애(`flags.barrierFree=True`)가 기본값이라(`test_schema.py`
+    가 그 기본값 자체를 검증한다), LLM 호출 경로를 확인하는 테스트에서 그대로 쓰면
+    `generate_candidate_set()`의 무장애 결정적 폴백(candidate_generation.py)이 먼저
+    걸려 LLM을 호출하지 않는다. 무장애와 무관한 테스트만 이 조건으로 바꿔 쓴다."""
+    fixture = conditions_fixture()
+    return fixture.model_copy(
+        update={"flags": fixture.flags.model_copy(update={"barrierFree": False})}
+    )
+
+
 def _package_with_six_places() -> EvidencePackage:
     package = evidence_package_fixture()
     source = package.places[0]
@@ -110,7 +121,9 @@ def test_required_food_must_be_in_generated_places():
         concept="필수 음식 조건 누락",
         places=[
             {"contentId": value, "reason": "근거 장소"}
-            for value in ["2733967", "2612345", "3000", "3002"]
+            # nights=0(당일치기)에서 숙박(3000)을 넣으면 그 규칙이 먼저 걸린다 —
+            # 3003(레포츠)으로 바꿔 이 테스트가 검증하려는 음식 누락만 남긴다.
+            for value in ["2733967", "2612345", "3003", "3002"]
         ],
     )
 
@@ -120,13 +133,16 @@ def test_required_food_must_be_in_generated_places():
 
 def test_candidate_generation_accepts_grounded_required_places():
     package = _package_with_six_places()
-    conditions = conditions_fixture()
+    conditions = _llm_path_conditions()
+    # nights=0(당일치기)인 conditions_fixture()에서는 숙박(3000) 최대 허용이
+    # 0곳이라 select_places_for_candidate()가 애초에 골라주지 않는다 — 그 장소를
+    # LLM이 넣으면 "근거 밖" 판정을 받는다. 숙박 아닌 3003(레포츠)으로 교체.
     parsed = {
         "title": "곡성 대표 여행",
         "concept": "대표 장소와 음식을 연결한 여행",
         "places": [
             {"contentId": value, "reason": "근거 장소"}
-            for value in ["2733967", "3000", "3001", "3002"]
+            for value in ["2733967", "3001", "3002", "3003"]
         ],
         "checkPoints": ["운영시간 확인"],
     }
@@ -141,7 +157,7 @@ def test_candidate_generation_accepts_grounded_required_places():
 
 def test_candidate_set_is_generated_with_one_llm_call(monkeypatch):
     package = _package_with_six_places()
-    conditions = conditions_fixture()
+    conditions = _llm_path_conditions()
     parsed = {
         "candidates": [
             {
@@ -207,7 +223,7 @@ def test_rate_limited_candidate_set_is_not_retried(monkeypatch):
 
     with pytest.raises(LlmGenerationFailed) as caught:
         generate_candidate_set(
-            object(), conditions_fixture(), llm_client=client, package=package
+            object(), _llm_path_conditions(), llm_client=client, package=package
         )
 
     assert client.call_count == 1
@@ -225,7 +241,7 @@ def test_invalid_candidate_set_uses_grounded_fallback_without_second_llm_call(mo
     )
 
     result = generate_candidate_set(
-        object(), conditions_fixture(), llm_client=client, package=package
+        object(), _llm_path_conditions(), llm_client=client, package=package
     )
 
     assert client.call_count == 1
@@ -260,7 +276,7 @@ def test_incomplete_candidate_set_uses_grounded_fallback_without_retry(monkeypat
     )
 
     result = generate_candidate_set(
-        object(), conditions_fixture(), llm_client=client, package=package
+        object(), _llm_path_conditions(), llm_client=client, package=package
     )
 
     assert client.call_count == 1
@@ -277,7 +293,6 @@ def test_barrier_free_candidate_set_uses_verified_rag_without_llm(monkeypatch):
     })
     conditions = conditions_fixture().model_copy(update={
         "themes": ["무장애"],
-        "audience": "장애인·이동약자 가족",
         "flags": conditions_fixture().flags.model_copy(update={"barrierFree": True}),
     })
     client = FixedClient({})
@@ -307,6 +322,10 @@ def test_planning_builds_slots_evidence_and_metrics():
 
     candidate = plan_candidate(draft, package, conditions)
 
+    # 관광지 3곳(2733967·3002·3003)+식사 1곳(3001), 하루 일정. 거리 기반 일자
+    # 배치(candidate_planning.py)가 역할별 인원을 요일 수로 나눠 그대로 배치하므로
+    # (days=1이라 전부 하루에) 4곳 다 유지된다 — course_editing.py의 "하루 관광
+    # 2~3곳" 규칙과도 일치.
     assert candidate.placeCount == 4
     assert all(sum(item.slot == slot for item in candidate.preview) <= 2 for slot in ("오전", "오후"))
     assert all(item.slot != "오전" for item in candidate.preview if item.category == "음식점")
@@ -341,7 +360,12 @@ def test_planning_places_constrained_food_before_unrestricted_places():
     assert all(item.slot == "오후" for item in food_items)
 
 
-def test_planning_replaces_food_over_daily_limit_without_another_llm_call():
+def test_planning_excludes_food_over_daily_limit_without_another_llm_call():
+    # select_places_for_candidate()의 preferred_ids/역할별 상한(limits) 메커니즘이
+    # 하루 음식점 상한을 이미 선택 단계에서 강제한다 — 배치 단계에서 다른
+    # 카테고리로 "대체"하는 별도 보정은 없다(과거 _make_schedulable()이 이
+    # 역할을 하려 했으나 plan_candidate()가 호출한 적이 없는 죽은 코드였다.
+    # 판단 근거는 docs/change-log.md 2026-09-18 참고).
     package = _package_with_six_places()
     first_food = next(place for place in package.places if place.category == "음식점")
     extra_food = [
@@ -363,5 +387,9 @@ def test_planning_replaces_food_over_daily_limit_without_another_llm_call():
     candidate = plan_candidate(draft, package, conditions_fixture())
 
     assert candidate.placeCount == 4
-    assert sum(item.category == "음식점" for item in candidate.preview) == 2
-    assert any("일정 배치 규칙" in (item.evidence.reason or "") for item in candidate.preview)
+    food_items = [item for item in candidate.preview if item.category == "음식점"]
+    assert len(food_items) == 2
+    # 상한 초과분(두 번째 extra_food)은 선택 단계에서 아예 제외된다 — 다른
+    # 카테고리 장소로 치환되지 않으므로 근거 문구도 원래 LLM 근거 그대로다.
+    assert all(item.evidence.reason == "검증된 근거" for item in food_items)
+    assert "4101" not in {item.contentId for item in candidate.preview}

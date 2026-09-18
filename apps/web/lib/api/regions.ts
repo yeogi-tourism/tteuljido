@@ -24,6 +24,7 @@ const mockRegions: RegionsResponse = {
     { ldongCode: "44130", areaName: "충청남도", sigunguName: "천안시" },
     { ldongCode: "52110", areaName: "전북특별자치도", sigunguName: "전주시" },
     { ldongCode: "12130", areaName: "전라남도", sigunguName: "여수시" },
+    { ldongCode: "12720", areaName: "전라남도", sigunguName: "곡성군" },
     { ldongCode: "47130", areaName: "경상북도", sigunguName: "경주시" },
     { ldongCode: "48310", areaName: "경상남도", sigunguName: "거제시" },
     { ldongCode: "50130", areaName: "제주특별자치도", sigunguName: "서귀포시" },
@@ -62,13 +63,20 @@ export async function getActualRegions(): Promise<RegionsResponse> {
   });
   return {
     regions: response.regions
-      // 통합 특별시의 기존 시·군·구는 제출 대상인 광주 동구·전남 여수시만
-      // 남겨 화면 권역 선택과 실제 API 코드가 어긋나지 않게 한다.
+      // 통합 특별시의 기존 시·군·구는 제출 대상인 광주 동구·전남 여수시·
+      // 전남 곡성군만 남겨 화면 권역 선택과 실제 API 코드가 어긋나지 않게
+      // 한다. **곡성군(12720)이 이 예외 목록에서 빠져 있던 적이 있다** —
+      // 그동안 지역 선택기(대시보드·기획 만들기·헤더 어디서도) 목록에
+      // 곡성군이 아예 안 떴고, 곡성 조직 계정으로 로그인해도 곡성이 관할
+      // 지역 기본값으로 안 잡혔다(유효성 검사가 이 필터링된 목록을 기준으로
+      // 하기 때문). 곡성은 춘천과 함께 이 프로젝트의 원래 데모 대상
+      // 지역이다(CLAUDE.md) — 빠지면 안 된다.
       .filter(
         (region) =>
           region.areaName !== "전남광주통합특별시" ||
           region.ldongCode === "12210" ||
-          region.ldongCode === "12130",
+          region.ldongCode === "12130" ||
+          region.ldongCode === "12720",
       )
       .map((region) => {
       if (region.ldongCode === "12210") {
@@ -76,6 +84,9 @@ export async function getActualRegions(): Promise<RegionsResponse> {
       }
       if (region.ldongCode === "12130") {
         return { ...region, areaName: "전라남도", sigunguName: "여수시" };
+      }
+      if (region.ldongCode === "12720") {
+        return { ...region, areaName: "전라남도", sigunguName: "곡성군" };
       }
       if (region.ldongCode === "36110") {
         return { ...region, sigunguName: "세종동 일대" };

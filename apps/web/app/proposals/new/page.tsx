@@ -1,13 +1,9 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  ArrowLeftIcon,
-  SealCheckIcon,
-  WarningIcon,
-} from "@phosphor-icons/react/dist/ssr";
+import { ArrowLeftIcon, SealCheckIcon } from "@phosphor-icons/react/dist/ssr";
 import { opportunityToProposal } from "@/lib/api/opportunities";
 import { createProposal, getGenerationProgress } from "@/lib/api/proposals";
 import { getActualRegions } from "@/lib/api/regions";
@@ -20,15 +16,23 @@ import {
   ConditionForm,
   type SelectedRegion,
 } from "@/components/proposals/ConditionForm";
-import type { Conditions, GenerationProgress } from "@/types/proposalDetail";
+import type {
+  Conditions,
+  ParsedConditions,
+  GenerationProgress,
+} from "@/types/proposalDetail";
+import { areaCodeOf } from "@/types/regions";
 
 /**
- * S4. 조건 입력 — 지역·기간·테마·대상·장소·체크박스 전부 선택형으로 즉시 채운다
+ * S4. 조건 입력 — 지역·기간·테마·장소·체크박스 전부 선택형으로 즉시 채운다
  * (TTJ035, 036). 구조화 항목으로 못 담는 내용은 폼 맨 아래 "추가 메모"에
  * 적으면 상품 3안 생성 시 참고로만 반영된다(강제 매칭 아님) — 자연어 문장을
- * 통째로 분석해 자동 채우던 기능은 없앴다: 대상·필수/제외 장소까지 포함한
- * 조건을 문장 하나로 정확히 적는 게 항목별로 고르는 것보다 느리다는 게
- * 실사용 판단이었다(2026-09-15).
+ * 통째로 분석해 자동 채우던 기능은 없앴다: 필수/제외 장소까지 포함한 조건을
+ * 문장 하나로 정확히 적는 게 항목별로 고르는 것보다 느리다는 게 실사용
+ * 판단이었다. 기회 카드에서 넘어온 조건은 `to-proposal` 응답이 이미
+ * `POST /api/proposals` 요청 그대로 쓸 수 있게 완전한 상태로 내려주므로(카드에
+ * 없는 정보는 서버가 기본값으로 채운다, `defaultedFields`로 어떤 필드인지만
+ * 알려줌), 폼을 보여주지 않고 곧바로 상품 3안 생성으로 넘어간다.
  */
 export default function NewProposalPage() {
   return (
@@ -74,10 +78,13 @@ function NewProposal() {
   const regionQuery = useAsync(getActualRegions);
   const regions =
     regionQuery.status === "ready" ? regionQuery.data.regions : [];
-  const areaNames = Array.from(new Set(regions.map((r) => r.areaName)));
+  const areaCodes = Array.from(
+    new Set(regions.map((r) => areaCodeOf(r.ldongCode))),
+  );
   // 헤더에서 보고 있던 지역을 기본값으로 미리 채운다 — 기회 카드·수동 선택이
   // 없을 때만 쓰는 최후순위 제안이라 사용자가 폼에서 바꾸면 그대로 우선한다.
-  // (헤더 지역 셀렉터와 이 폼의 지역을 매번 따로 고르게 하는 게 중복이라는 지적)
+  // (예전엔 헤더 셀렉터와 이 폼의 지역을 매번 따로 고르게 했다 — 헤더 것은
+  // 없앴지만, 마지막으로 보고 있던 지역을 기본값으로 이어주는 흐름은 유지한다)
   const { ldongCode: headerLdongCode } = useRegion();
   const headerRegion: SelectedRegion | null = (() => {
     const found = regions.find((r) => r.ldongCode === headerLdongCode);
@@ -95,29 +102,32 @@ function NewProposal() {
   const card = useAsync(() =>
     fromCard ? opportunityToProposal(fromCard) : Promise.resolve(null),
   );
-  // 서버가 이미 `unresolvedFields`(period·target)를 채워 준다 — 프론트가 임의로
-  // 덧붙이지 않는다 (TTJ024·TTJ035)
-  const prefill =
-    card.status === "ready" && card.data ? card.data.parsed : null;
+  // `to-proposal` 응답의 conditions는 이미 완전한 `Conditions`다 — 카드에 없는
+  // 정보(체류 일수 등)는 서버가 기본값으로 채우고 `defaultedFields`로만 알려준다.
+  const prefill = card.status === "ready" ? card.data : null;
 
-  const resolvedRegion: SelectedRegion | null =
-    prefill?.conditions.ldongCode && prefill.conditions.regionLabel
-      ? {
-          ldongCode: prefill.conditions.ldongCode,
-          regionLabel: prefill.conditions.regionLabel,
-        }
-      : null;
+  const resolvedRegion: SelectedRegion | null = prefill
+    ? {
+        ldongCode: prefill.conditions.ldongCode,
+        regionLabel: prefill.conditions.regionLabel,
+      }
+    : null;
   const region = manualRegion ?? resolvedRegion ?? headerRegion;
-  // 드롭다운이 이미 채워져 있으면 "확인 필요" 경고를 다시 띄우지 않는다 — 실제
-  // 미확정 상태 기준으로만 판단한다 (백엔드 필드명 regionCode, api-contract.md 2장).
-  const unresolvedFields =
-    prefill?.unresolvedFields.filter((f) =>
-      f === "regionCode"
-        ? !region
-        : f === "audience" || f === "target"
-          ? false // 대상의 명시적 기본값은 "전체"(API에는 빈 문자열)다.
-          : true,
-    ) ?? [];
+  // ConditionForm은 부분 확정 상태(ParsedConditions)를 받는다 — 카드 조건은 전부
+  // 확정된 값이라 그대로 옮겨 담는다(널 필드 없음).
+  const autofill: ParsedConditions | null = prefill
+    ? {
+        ldongCode: prefill.conditions.ldongCode,
+        regionLabel: prefill.conditions.regionLabel,
+        nights: prefill.conditions.nights,
+        days: prefill.conditions.days,
+        themes: prefill.conditions.themes,
+        audience: prefill.conditions.audience ?? null,
+        mustPlaces: prefill.conditions.mustPlaces,
+        excludePlaces: prefill.conditions.excludePlaces,
+        flags: prefill.conditions.flags,
+      }
+    : null;
 
   function selectRegion(ldongCode: string) {
     const found = regions.find((r) => r.ldongCode === ldongCode);
@@ -128,73 +138,89 @@ function NewProposal() {
     });
   }
 
-  async function create(conditions: Conditions) {
-    if (activeRequest.current) return;
-    const controller = new AbortController();
-    activeRequest.current = controller;
-    const requestId = crypto.randomUUID();
-    setCreating(true);
-    setError(null);
-    setFailedConditions(null);
-    setNoMatch(false);
-    setProgress(null);
-    setProgressUnavailable(false);
-    let polling = false;
-    let finished = false;
-    const poll = async () => {
-      if (polling || finished || controller.signal.aborted) return;
-      polling = true;
+  const create = useCallback(
+    async (conditions: Conditions) => {
+      if (activeRequest.current) return;
+      const controller = new AbortController();
+      activeRequest.current = controller;
+      const requestId = crypto.randomUUID();
+      setCreating(true);
+      setError(null);
+      setFailedConditions(null);
+      setNoMatch(false);
+      setProgress(null);
+      setProgressUnavailable(false);
+      let polling = false;
+      let finished = false;
+      const poll = async () => {
+        if (polling || finished || controller.signal.aborted) return;
+        polling = true;
+        try {
+          const next = await getGenerationProgress(requestId, controller.signal);
+          if (finished || controller.signal.aborted) return;
+          setProgress(next);
+          setProgressUnavailable(false);
+          if (next.stage === "completed" || next.stage === "failed") clearInterval(timer);
+        } catch {
+          if (!finished && !controller.signal.aborted) setProgressUnavailable(true);
+        } finally {
+          polling = false;
+        }
+      };
+      const timer = setInterval(() => void poll(), 1000);
+      const stopPolling = () => clearInterval(timer);
+      controller.signal.addEventListener("abort", stopPolling, { once: true });
       try {
-        const next = await getGenerationProgress(requestId, controller.signal);
-        if (finished || controller.signal.aborted) return;
-        setProgress(next);
-        setProgressUnavailable(false);
-        if (next.stage === "completed" || next.stage === "failed") clearInterval(timer);
-      } catch {
-        if (!finished && !controller.signal.aborted) setProgressUnavailable(true);
+        const { id } = await createProposal(
+          conditions,
+          card.status === "ready" ? card.data?.sourceCardId : undefined,
+          requestId,
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        router.push(`/proposals/${id}`);
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        const reason = e instanceof ApiError
+          ? [e.message, ...(e.validation?.conflicts ?? []), ...(e.validation?.warnings.map((warning) => warning.message) ?? [])]
+            .filter((message, index, all) => all.indexOf(message) === index).join("\n")
+          : API_ERROR_MESSAGE.LLM_GENERATION_FAILED;
+        setError(reason);
+        setNoMatch(e instanceof ApiError && e.noMatch);
+        if (
+          e instanceof ApiError &&
+          e.code === "LLM_RATE_LIMITED" &&
+          e.retryAfterSec
+        ) {
+          setRetryAt(Date.now() + e.retryAfterSec * 1000);
+          setRetryRemainingSec(e.retryAfterSec);
+        } else {
+          setFailedConditions(conditions);
+        }
+        setCreating(false);
       } finally {
-        polling = false;
+        finished = true;
+        stopPolling();
+        controller.signal.removeEventListener("abort", stopPolling);
+        controller.abort();
+        if (activeRequest.current === controller) activeRequest.current = null;
       }
-    };
-    const timer = setInterval(() => void poll(), 1000);
-    const stopPolling = () => clearInterval(timer);
-    controller.signal.addEventListener("abort", stopPolling, { once: true });
-    try {
-      const { id } = await createProposal(
-        conditions,
-        card.status === "ready" ? card.data?.sourceCardId : undefined,
-        requestId,
-        controller.signal,
-      );
-      if (controller.signal.aborted) return;
-      router.push(`/proposals/${id}`);
-    } catch (e) {
-      if (controller.signal.aborted) return;
-      const reason = e instanceof ApiError
-        ? [e.message, ...(e.validation?.conflicts ?? []), ...(e.validation?.warnings.map((warning) => warning.message) ?? [])]
-          .filter((message, index, all) => all.indexOf(message) === index).join("\n")
-        : API_ERROR_MESSAGE.LLM_GENERATION_FAILED;
-      setError(reason);
-      setNoMatch(e instanceof ApiError && e.noMatch);
-      if (
-        e instanceof ApiError &&
-        e.code === "LLM_RATE_LIMITED" &&
-        e.retryAfterSec
-      ) {
-        setRetryAt(Date.now() + e.retryAfterSec * 1000);
-        setRetryRemainingSec(e.retryAfterSec);
-      } else {
-        setFailedConditions(conditions);
-      }
-      setCreating(false);
-    } finally {
-      finished = true;
-      stopPolling();
-      controller.signal.removeEventListener("abort", stopPolling);
-      controller.abort();
-      if (activeRequest.current === controller) activeRequest.current = null;
-    }
-  }
+    },
+    [card, router],
+  );
+
+  // 카드에서 왔으면(fromCard) 폼을 보여주지 않고 곧바로 3안 생성으로 넘어간다 —
+  // "이 아이디어로 상품" 클릭 후 빈 폼을 다시 채우게 하던 문제를 없앤다.
+  // `to-proposal` 응답의 conditions는 `POST /api/proposals`가 그대로 받는 완전한
+  // 값이라(카드에 없는 필드는 서버가 기본값으로 채움) 별도 검증 없이 바로 쓴다.
+  // ref로 1회만 트리거해 재시도 루프를 막는다.
+  const autoCreateFired = useRef(false);
+  useEffect(() => {
+    if (!fromCard || !prefill) return;
+    if (autoCreateFired.current || creating) return;
+    autoCreateFired.current = true;
+    void create(prefill.conditions);
+  }, [fromCard, prefill, creating, create]);
 
   return (
     <>
@@ -222,10 +248,12 @@ function NewProposal() {
           <span className="flex flex-wrap gap-2">
             <select
               aria-label="광역 지역 선택"
-              value={region ? regions.find((r) => r.ldongCode === region.ldongCode)?.areaName ?? "" : ""}
+              value={region ? areaCodeOf(region.ldongCode) : ""}
               disabled={regionQuery.status === "loading"}
               onChange={(e) => {
-                const first = regions.find((r) => r.areaName === e.target.value);
+                const first = regions.find(
+                  (r) => areaCodeOf(r.ldongCode) === e.target.value,
+                );
                 if (first) selectRegion(first.ldongCode);
               }}
               className="h-11 min-w-36 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg outline-none focus:border-primary disabled:opacity-60"
@@ -235,11 +263,16 @@ function NewProposal() {
                   ? "불러오는 중…"
                   : "광역 선택"}
               </option>
-              {areaNames.map((areaName) => (
-                  <option key={areaName} value={areaName}>
-                    {areaName}
+              {areaCodes.map((code) => {
+                const r = regions.find(
+                  (item) => areaCodeOf(item.ldongCode) === code,
+                );
+                return (
+                  <option key={code} value={code}>
+                    {r?.areaName}
                   </option>
-              ))}
+                );
+              })}
             </select>
             <select
               aria-label="기초 지역 선택"
@@ -252,10 +285,8 @@ function NewProposal() {
               {regions
                 .filter(
                   (r) =>
-                    r.areaName ===
-                    (region
-                      ? regions.find((item) => item.ldongCode === region.ldongCode)?.areaName
-                      : ""),
+                    areaCodeOf(r.ldongCode) ===
+                    (region ? areaCodeOf(region.ldongCode) : ""),
                 )
                 .map((r) => (
                   <option key={r.ldongCode} value={r.ldongCode}>
@@ -300,6 +331,11 @@ function NewProposal() {
             <span className="text-fg-muted">
               근거 {card.data.evidenceCount}건이 최종 상품까지 유지됩니다.
             </span>
+            {card.data.defaultedFields.length > 0 && (
+              <span className="text-fg-muted">
+                체류 기간은 1박 2일로 기본 설정했습니다.
+              </span>
+            )}
           </p>
         )}
 
@@ -320,21 +356,9 @@ function NewProposal() {
           />
         )}
 
-        {unresolvedFields.length > 0 && (
-          <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-bg px-3 py-2.5 text-sm text-warning-text">
-            <WarningIcon
-              size={16}
-              weight="fill"
-              aria-hidden
-              className="mt-0.5"
-            />
-            확인하지 못한 항목이 있습니다. 임의로 채우지 않았으니 직접 입력해
-            주세요.
-          </p>
-        )}
         <div ref={conditionFields}>
         <ConditionForm
-          autofill={prefill?.conditions ?? null}
+          autofill={autofill}
           region={region}
           submitDisabled={rateLimited}
           onSubmit={create}
@@ -345,6 +369,7 @@ function NewProposal() {
   );
 }
 
+/** 생성 3~10초 — 진행 표시 필수 (TTJ066) */
 const STAGE_LABELS: Record<GenerationProgress["stage"], string> = {
   queued: "요청 대기", evidence: "관광 근거 검색·검증", generation: "상품 후보 생성",
   planning: "후보별 일정 구성", saving: "기획 저장", completed: "생성 완료", failed: "생성 실패",

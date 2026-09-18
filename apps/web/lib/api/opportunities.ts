@@ -4,7 +4,7 @@ import type {
   OpportunityQuery,
   ToProposalResponse,
 } from "@/types/opportunities";
-import type { ParseResponse } from "@/types/proposalDetail";
+import type { Conditions } from "@/types/proposalDetail";
 
 /** 백엔드 app/opportunities/ 와 1:1 대응 */
 
@@ -36,13 +36,15 @@ export async function markOpportunityRead(id: string): Promise<void> {
 /**
  * "이 아이디어로 상품 만들기" — 기회 카드 근거를 요청형 생성 입력값으로 변환 (TTJ024).
  *
- * 서버 응답(`ToProposalResponse`)과 S4 조건 폼(`ParseResponse`)은 필드 이름이 다르다.
- * 서버는 `regionCode`/`period`/`target`/`mustInclude`, 폼은 `ldongCode`/`nights`·`days`/
- * `audience`/`mustPlaces` 를 쓴다. 변환을 화면에 두면 화면마다 규칙이 갈리므로 여기서 한다.
+ * 서버 응답의 `conditions`는 `POST /api/proposals`가 받는 `Conditions`와 완전히 같은
+ * shape이라 필드 매핑 없이 그대로 생성 요청에 실어 보낼 수 있다(round-trip 백엔드가
+ * 보장). `defaultedFields`는 카드 근거가 아니라 서버가 기본값(1박 2일 등)으로 채운
+ * 필드 이름 — 폼 생략 여부·안내 문구는 호출부(page.tsx)가 이 값으로 판단한다.
  */
 export interface CardPrefill {
   sourceCardId: string;
-  parsed: ParseResponse;
+  conditions: Conditions;
+  defaultedFields: string[];
   regionName: string;
   theme: string | null;
   reason: string;
@@ -57,31 +59,15 @@ export async function opportunityToProposal(
     { method: "POST" },
   );
 
-  const { conditions, sourceCard } = res;
+  const { conditions, defaultedFields, sourceCard } = res;
 
   return {
     sourceCardId: res.sourceCardId,
+    conditions,
+    defaultedFields,
     regionName: sourceCard.regionName,
     theme: sourceCard.theme,
     reason: sourceCard.reason,
     evidenceCount: sourceCard.evidencePlaceCount,
-    parsed: {
-      conditions: {
-        ldongCode: conditions.regionCode,
-        regionLabel: sourceCard.regionName,
-        nights: conditions.period?.nights ?? null,
-        days: conditions.period?.days ?? null,
-        themes: conditions.theme,
-        audience: conditions.target,
-        mustPlaces: conditions.mustInclude,
-        excludePlaces: conditions.mustExclude,
-        // 서버는 체크박스형 조건을 주지 않는다. 없는 값을 만들지 않고 비워 둔다
-        flags: {},
-      },
-      // 서버의 `target` 은 폼에서 `audience` 라는 이름으로 표시된다
-      unresolvedFields: conditions.unresolvedFields.map((f) =>
-        f === "target" ? "audience" : f,
-      ),
-    },
   };
 }

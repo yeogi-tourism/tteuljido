@@ -6,7 +6,6 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { AppBottomNav, AppSidebar } from "./AppNav";
 import { HealthBadge } from "./HealthBadge";
-import { RegionSelector } from "./RegionSelector";
 import { useSession } from "@/lib/sessionContext";
 
 /** 세션 없이 볼 수 있는 화면 — 사이드바·지역 셀렉터도 붙지 않는다 */
@@ -21,9 +20,14 @@ const BARE_PATHS = new Set(["/password"]);
 
 /**
  * 랜딩(`/`)·로그인(`/login`)과 앱 화면의 껍데기가 다르다.
- * - 공개: 넓게. 사이드바·지역 셀렉터 없음, CTA 만
+ * - 공개: 넓게. 사이드바 없음, CTA 만
  * - 비밀번호 변경: 헤더만. 메뉴 없음
- * - 앱: 사이드바(≥1024) / 하단탭(<1024) + 헤더 지역 셀렉터
+ * - 앱: 사이드바(≥1024) / 하단탭(<1024)
+ *
+ * 지역 선택기는 헤더에 없다 — 지역이 필요한 화면(대시보드, 기획 만들기)마다
+ * 그 화면 안에 자체 선택기를 둔다. 예전엔 헤더에도 있어서 같은 값을 바꾸는
+ * 컨트롤이 두 곳에 보이는 이질감이 있었다(그마저도 /dashboard에선 페이지
+ * 안 선택기와 겹쳐 숨겨야 했다) — 화면마다 필요한 곳에만 두는 쪽으로 정리했다.
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -61,9 +65,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ) : (
             <span className="flex items-center gap-3">
               <HealthBadge />
-              <span className={pathname === "/dashboard" ? "hidden sm:inline-flex" : "inline-flex"}>
-                <RegionSelector />
-              </span>
               <UserChip />
             </span>
           )}

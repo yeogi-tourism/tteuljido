@@ -22,8 +22,8 @@ export interface Conditions {
   nights: number;
   days: number;
   themes: string[];
-  /** 대상(고객층). 파싱 실패 시 빈 문자열로 두고 unresolved 에 넣는다 */
-  audience: string;
+  /** 대상(고객층) — 조건 폼 UI에서 제거했다. 프론트는 값을 보내지 않는다(optional) */
+  audience?: string;
   mustPlaces: string[];
   excludePlaces: string[];
   flags: Record<string, boolean>;

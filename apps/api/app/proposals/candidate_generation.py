@@ -240,13 +240,23 @@ def _validate_grounding(
             f"장소는 {minimum_places}~{maximum_places}곳이어야 합니다."
         )
 
-    if conditions.nights > 0 and not any(
+    if (conditions.flags.lodging or conditions.nights > 0) and not any(
         place.category == "숙박" for place in generated_places
     ):
         raise LlmGenerationFailed("숙박 포함 조건인데 숙박 장소가 없습니다.")
 
     if conditions.nights == 0 and any(place.category == "숙박" for place in generated_places):
         raise LlmGenerationFailed("당일 일정에는 숙박 장소를 포함할 수 없습니다.")
+
+    if conditions.flags.food and not any(
+        place.category == "음식점" for place in generated_places
+    ):
+        raise LlmGenerationFailed("음식 포함 조건인데 음식점이 없습니다.")
+
+    if conditions.flags.experience and not any(
+        place.category in {"문화시설", "레포츠"} for place in generated_places
+    ):
+        raise LlmGenerationFailed("체험 포함 조건인데 체험 가능한 장소가 없습니다.")
 
 def _validate_dispersion_rule(
     draft: GeneratedCandidateDraft,
@@ -304,13 +314,29 @@ def _grounded_fallback_candidate_set(
     candidates: list[GeneratedCandidateResult] = []
     for candidate_type in CANDIDATE_TYPES:
         allowed = places_by_type[candidate_type]
+        if candidate_type == "방문 분산형":
+            safe = [
+                place
+                for place in allowed
+                if place.concentrationRisk is None
+                or place.concentrationRisk < settings.CONCENTRATION_RISK_THRESHOLD
+            ]
+            if len(safe) >= 4:
+                allowed = safe + [
+                    place for place in allowed if place not in safe
+                ][:1]
+
         minimum, maximum = _place_count_range(candidate_type, conditions, len(allowed))
         required: list[EvidencePlace] = [
             place for place in allowed if _is_required_place(place, conditions)
         ]
         required_categories: list[set[str]] = []
-        if conditions.nights > 0:
+        if conditions.flags.lodging or conditions.nights > 0:
             required_categories.append({"숙박"})
+        if conditions.flags.food:
+            required_categories.append({"음식점"})
+        if conditions.flags.experience:
+            required_categories.append({"문화시설", "레포츠"})
         for categories in required_categories:
             match = next((place for place in allowed if place.category in categories), None)
             if match is None:
@@ -462,10 +488,7 @@ def generate_candidate_set(
     }
     # 무장애는 누락되면 안 되는 검증 조건이다. 생성 문장보다 실제 검증 태그 보존이
     # 중요하므로 RAG 순위로 결정론적으로 구성하고 Gemini 호출을 생략한다.
-    if (
-        conditions.flags.barrierFree
-        and "장애인·이동약자" in conditions.audience
-    ):
+    if conditions.flags.barrierFree:
         return _grounded_fallback_candidate_set(conditions, places_by_type)
 
     client = llm_client or get_llm_client()

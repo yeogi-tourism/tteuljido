@@ -176,7 +176,12 @@ class Conditions(StrictModel):
             raise ValueError(
                 "여행 일수는 숙박 일수보다 1일 많아야 합니다."
             )
-        self.flags.lodging = self.nights > 0
+        # flags.lodging은 사용자가 직접 체크한 값 그대로 둔다. nights>0이라고
+        # 여기서 강제로 True로 덮으면 RAG 검색(build_evidence_request)까지
+        # "숙박" 카테고리로 편향돼, mustPlaces가 음식점 등 다른 카테고리일 때
+        # 검색이 0건이 되는 문제가 있었다(거제 캠핑 카드, 2026-09-18).
+        # 숙박 장소가 실제로 필요한지는 course_editing._check_conflicts와
+        # candidate_generation의 검증에서 `nights > 0`을 직접 본다.
         return self
 
     @field_validator("themes")

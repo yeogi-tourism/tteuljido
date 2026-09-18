@@ -80,6 +80,9 @@ export function mockParse(text = ""): ParseResponse {
       nights,
       days,
       themes: themes.length ? themes : DEFAULT_CONDITIONS.themes,
+      // Conditions.audience는 optional(string|undefined)이라 ParsedConditions가
+      // 요구하는 string|null과 안 맞는다 — 여기서만 명시적으로 null로 맞춘다.
+      audience: null,
       flags: {
         ...DEFAULT_CONDITIONS.flags,
         무장애: text.includes("무장애"),

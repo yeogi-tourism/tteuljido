@@ -25,6 +25,10 @@ app = FastAPI(
     version="0.1.0",
     # demo 에서는 내부 정보를 덜 흘리도록 디버그를 끈다
     debug=settings.APP_ENV == "local",
+    # 라우터가 전부 /api 프리픽스라 문서 경로도 맞춘다 — 기본값(/docs)이면
+    # Caddy가 /api/*만 이 앱으로 보내서 프론트(Next.js)로 가 404가 난다.
+    docs_url="/api/docs",
+    openapi_url="/api/openapi.json",
 )
 
 # local 만 오리진이 다르다. demo 는 Caddy 뒤에서 같은 오리진이라 CORS 가 발생하지 않는다.

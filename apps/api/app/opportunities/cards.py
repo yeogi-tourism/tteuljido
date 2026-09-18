@@ -195,7 +195,7 @@ def build_theme_card(
     reason = (
         f"{region_label} — 지역 기회 점수 {opportunity_score:.2f}점"
         f"(임계치 {score_threshold:.0f} 이상). "
-        f"{theme} 테마 근거 장소 {verified_count}곳 확인(theme_fit={theme_fit_value:.4f})."
+        f"확인된 {theme} 테마 근거 장소 {verified_count}곳."
     )
 
     score_inputs = {
@@ -332,7 +332,7 @@ def build_dispersion_card(
     reason = (
         f"{region_label} — 집중률 예측 {concentration_risk:.4f}"
         f"(임계치 {concentration_threshold} 이상), 방문 분산 제안. "
-        f"근거: {hub_basis} {coverage_note}."
+        f"근거: 관광공사 데이터로 확인된 중심 관광지 기준 {coverage_note}."
     )
 
     score_inputs = {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { getOpportunities } from "@/lib/api/opportunities";
 import { ApiError } from "@/lib/fetchJson";
 import { MAP_VIEW, PROVINCES } from "@/lib/koreaProvinces";
@@ -15,6 +16,7 @@ import { ErrorState, LoadingRegion } from "@/components/ui/States";
  * 색만으로 읽히지 않도록 건수는 지도 아래 목록에 숫자로 함께 쓴다.
  */
 export function KoreaMap() {
+  const router = useRouter();
   const { status, data, error, slow, retry } = useAsync(() =>
     getOpportunities().catch((error: unknown) => {
       // 첫 화면의 지도는 공개 현황판이다. 기회 API가 인증을 요구해도
@@ -28,14 +30,37 @@ export function KoreaMap() {
   const [hover, setHover] = useState<string | null>(null);
 
   const countByArea = new Map<string, number>();
+  // 시도 클릭 시 실제로 이동할 시군구 — 그 시도 안에서 기회 카드가 가장 많은
+  // regionCode 로 보낸다. countByArea(시도 집계)만 쓰면 어느 시군구로 갈지
+  // 알 수 없어, 예전엔 지역 목록의 "그 시도 첫 항목"으로 가는 바람에 기회가
+  // 없는 시군구로 넘어가는 문제가 있었다.
+  const countByRegion = new Map<string, number>();
   if (status === "ready") {
     for (const card of data.cards) {
       // regionCode 는 법정동 5자리 — 앞 2자리가 시도다 (types/regions.ts areaCodeOf)
       const area = areaCodeOf(card.regionCode);
       countByArea.set(area, (countByArea.get(area) ?? 0) + 1);
+      countByRegion.set(
+        card.regionCode,
+        (countByRegion.get(card.regionCode) ?? 0) + 1,
+      );
+    }
+  }
+  const bestRegionByArea = new Map<string, string>();
+  for (const [regionCode, count] of countByRegion) {
+    const area = areaCodeOf(regionCode);
+    const current = bestRegionByArea.get(area);
+    if (!current || count > (countByRegion.get(current) ?? 0)) {
+      bestRegionByArea.set(area, regionCode);
     }
   }
   const max = Math.max(1, ...countByArea.values());
+
+  function enter(areaCode: string) {
+    const regionCode = bestRegionByArea.get(areaCode);
+    if (!regionCode) return;
+    router.push(`/dashboard?region=${regionCode}`);
+  }
 
   if (status === "error") return <ErrorState message={error} onRetry={retry} />;
 
@@ -70,8 +95,10 @@ export function KoreaMap() {
               <path
                 key={p.areaCode}
                 d={p.d}
+                onClick={() => on && enter(p.areaCode)}
                 onMouseEnter={() => setHover(p.areaCode)}
                 onMouseLeave={() => setHover(null)}
+                className={on ? "cursor-pointer" : undefined}
                 fill={on ? "var(--tj-primary)" : "var(--tj-aqua-200)"}
                 fillOpacity={
                   on ? (isHover ? 1 : 0.35 + (count / max) * 0.45) : 1
@@ -105,21 +132,25 @@ export function KoreaMap() {
             })}
         </svg>
 
-        {/* 첫 화면에서는 지도만 보여주고 지역 이동은 하지 않는다. */}
+        {/* 지도를 못 쓰는 환경·키보드 사용자를 위한 동일 기능 목록.
+            기회 카드가 없는 공개 랜딩(로그인 전)에서는 active 가 비어 있어
+            아무것도 안 뜬다 — 클릭할 지역 자체가 없으니 이동도 필요 없다. */}
         {status === "ready" && (
           <figcaption className="flex w-full flex-wrap justify-center gap-1.5" aria-label="기회 감지 지역">
             {active.map((p) => (
-              <span
+              <button
                 key={p.areaCode}
+                type="button"
+                onClick={() => enter(p.areaCode)}
                 onMouseEnter={() => setHover(p.areaCode)}
                 onMouseLeave={() => setHover(null)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-primary/30 bg-primary-subtle px-3 text-[13px] font-medium text-primary"
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-primary/30 bg-primary-subtle px-3 text-[13px] font-medium text-primary transition-colors duration-200 ease-out hover:border-primary"
               >
                 {p.name}
                 <span className="tabular text-xs" data-numeric>
                   기회 {p.count}
                 </span>
-              </span>
+              </button>
             ))}
           </figcaption>
         )}
