@@ -438,11 +438,22 @@ change-log에만 기록.
   401 실측 확인). `hash_password('admin123')`로 재해시해 GOKSEONG·CHUNCHEON
   두 admin 계정 모두 DB 직접 UPDATE, curl로 200 재확인 완료. **현재 로컬
   로그인은 다시 GOKSEONG/CHUNCHEON 둘 다 `admin`/`admin123`.**
-- **다음 세션이 이어갈 것**: ① 이번 diff(7개 파일) 커밋 여부 사용자 확인 후
-  진행 ② 청킹 재개(A1 쿼터, 아래 2026-09-16~17 항목 참고, 남은 지역
-  16곳·약 562건) → 완료되면 `rag.collect_embeddings` ③ develop 머지 + 오늘
-  수정분을 EC2에 재배포(EC2엔 아직 병합 전 상태만 배포돼 있음) ④ 위 사전
-  존재 pytest 실패 1건 팀원과 확인.
+- **다음 세션이 이어갈 것**: ① 청킹 재개(A1 쿼터, 아래 2026-09-16~17 항목
+  참고, 남은 지역 16곳·약 562건) → 완료되면 `rag.collect_embeddings` ②
+  develop 머지 + 오늘 수정분을 EC2에 재배포(EC2엔 아직 병합 전 상태만
+  배포돼 있음) ③ 위 사전 존재 pytest 실패 1건(`test_storage_service.py`)
+  팀원과 확인 ④ image-size 취약점(아래 dependabot 항목) 업스트림 패치 나왔는지
+  주기적으로 `npm audit` 재확인.
+
+**2026-09-18 (같은 세션, 이어서) — GitHub dependabot 취약점 대응**: 위 커밋
+푸시 직후 GitHub이 default 브랜치에 취약점 7건(critical 2·high 4·moderate 1)을
+알려와 바로 처리. `next` 16.3.0→16.3.5(critical 2건+high 1건(sharp) 해결),
+`js-yaml`은 eslint 개발 의존성이라 `package.json`에 `overrides`로 4.3.2
+강제 고정(high 1건 해결), `pytest` 8.3.5→9.0.3(medium 1건 해결, 전체
+테스트 재실행해 호환성 확인). **image-size 관련 high 2건은 업스트림에
+패치 자체가 없어(`first_patched_version: null`) 못 고쳤다** — `pptxgenjs`가
+내부에 물고 있는 버전이라 우리 쪽에서 직접 손댈 수 없음, 다음에 나올 때까지
+대기. 상세 근거는 `change-log.md` 2026-09-18 두 번째 항목.
 
 ---
 
