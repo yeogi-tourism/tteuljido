@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Suspense,
   createContext,
   useCallback,
   useContext,
@@ -8,6 +9,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useSearchParams } from "next/navigation";
 import { getRegions } from "@/lib/api/regions";
 import { areaCodeOf, type Region } from "@/types/regions";
 
@@ -45,19 +47,10 @@ export function RegionProvider({ children }: { children: React.ReactNode }) {
       if (!alive) return;
       setRegions(res.regions);
 
+      // 쿼리로 넘어온 `?region=`·`?area=`는 아래 `RegionQuerySync`가 뒤이어
+      // 덮어쓴다 — 여기서는 세션에 저장해 둔 마지막 선택으로만 복원한다.
       const saved = sessionStorage.getItem(STORAGE_KEY);
-      const params = new URLSearchParams(window.location.search);
-      const area = params.get("area");
-      // `?region=` 은 시군구를 정확히 지목한다 — 기회 알림에서 그 카드의 지역으로
-      // 바로 넘어올 때 쓴다. `?area=` 는 지도에서 시도만 넘어온 경우다
-      const region = params.get("region");
-
-      if (region && res.regions.some((r) => r.ldongCode === region)) {
-        setLdongCode(region);
-      } else if (area) {
-        const first = res.regions.find((r) => areaCodeOf(r.ldongCode) === area);
-        if (first) setLdongCode(first.ldongCode);
-      } else if (saved && res.regions.some((r) => r.ldongCode === saved)) {
+      if (saved && res.regions.some((r) => r.ldongCode === saved)) {
         // 수집 대상에서 빠진 지역이 세션에 남아 있으면 무시한다 —
         // 고를 수 없는 지역을 복원해 빈 화면을 보여주는 게 제일 나쁘다
         setLdongCode(saved);
@@ -92,8 +85,52 @@ export function RegionProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <RegionContext.Provider value={value}>{children}</RegionContext.Provider>
+    <RegionContext.Provider value={value}>
+      {/* `useSearchParams()`는 정적 프리렌더 페이지에서 Suspense 경계를
+          요구한다 — 앱 전체를 동적 렌더링으로 끌어내리지 않도록 쿼리 동기화만
+          이 작은 자식 하나에 가둔다(화면엔 아무것도 안 그림). */}
+      <Suspense fallback={null}>
+        <RegionQuerySync regions={regions} setRegion={setRegion} setArea={setArea} />
+      </Suspense>
+      {children}
+    </RegionContext.Provider>
   );
+}
+
+/**
+ * `?region=`·`?area=` 쿼리를 지역 선택에 반영한다 — 클라이언트 라우팅으로
+ * 들어와도(지도 클릭, 기회 알림 "보기") 반응하도록 `useSearchParams()`를 쓴다
+ * (`RegionProvider`는 루트 레이아웃에 상주해 페이지 이동으로 다시 마운트되지
+ * 않는다 — mount 시점 `window.location.search` 1회만 읽으면 새로고침 없이는
+ * 무시된다. 클릭해도 있던 지역 그대로 보이던 원인이었다).
+ */
+function RegionQuerySync({
+  regions,
+  setRegion,
+  setArea,
+}: {
+  regions: Region[];
+  setRegion: (ldongCode: string) => void;
+  setArea: (areaCode: string) => void;
+}) {
+  const searchParams = useSearchParams();
+  const regionParam = searchParams.get("region");
+  const areaParam = searchParams.get("area");
+
+  useEffect(() => {
+    if (regions.length === 0) return;
+    // setState는 effect 본문에서 동기 호출하지 않는다(린트 금지, cascading
+    // render) — 마운트 effect와 같은 관례로 콜백 안에서 호출한다.
+    Promise.resolve().then(() => {
+      if (regionParam && regions.some((r) => r.ldongCode === regionParam)) {
+        setRegion(regionParam);
+      } else if (areaParam) {
+        setArea(areaParam);
+      }
+    });
+  }, [regions, regionParam, areaParam, setRegion, setArea]);
+
+  return null;
 }
 
 export function useRegion() {

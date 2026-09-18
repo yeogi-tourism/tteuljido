@@ -61,9 +61,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ) : (
             <span className="flex items-center gap-3">
               <HealthBadge />
-              <span className={pathname === "/dashboard" ? "hidden sm:inline-flex" : "inline-flex"}>
-                <RegionSelector />
-              </span>
+              {/* /dashboard 는 페이지 안에 자체 지역 선택기(DashboardRegionPicker,
+                  같은 RegionProvider 공유)를 따로 두고 있다 — 헤더까지 겹치면
+                  같은 값을 바꾸는 컨트롤이 화면에 두 개 보여 이질감이 든다.
+                  그 페이지에서만 헤더 쪽을 숨긴다. */}
+              {pathname !== "/dashboard" && <RegionSelector />}
               <UserChip />
             </span>
           )}
