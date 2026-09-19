@@ -1,6 +1,9 @@
 "use client";
 
 import { getDocument } from "@/lib/api/documents";
+import { getProposal } from "@/lib/api/proposals";
+import { summarizeSources } from "@/lib/evidenceCoverage";
+import { formatDate } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import type { DocumentType } from "@/types/proposalDetail";
@@ -24,6 +27,7 @@ export function ProposalDocument({
   const { status, data, error, slow, retry } = useAsync(() =>
     getDocument(proposalId, type, outline),
   );
+  const isReport = type === "report";
 
   if (status === "loading")
     return (
@@ -44,12 +48,12 @@ export function ProposalDocument({
       <header className="border-b-2 border-primary pb-6"><span className="studio-eyebrow">TOURISM PRODUCT PROPOSAL</span><h2 className="mt-3 text-3xl font-extrabold leading-tight tracking-tight text-fg">{data.sections.find(s => s.heading === "상품 개요")?.bullets[0]?.text ?? "관광상품 운영 기획서"}</h2><p className="mt-3 text-sm text-fg-muted">코스 구성 · 장소별 선정 근거 · 운영 검토</p></header>
       {data.sections.map((section, index) => (
         <section key={section.heading} className="flex flex-col gap-2">
-          <h2 className="flex items-center gap-3 text-base font-bold text-fg"><span className="text-xs font-semibold text-primary">{String(index + 1).padStart(2, "0")}</span>{section.heading}</h2>
+          <h2 className="flex items-center gap-3 text-base font-bold text-fg"><span className="text-xs font-semibold text-primary">{isReport ? "□" : String(index + 1).padStart(2, "0")}</span>{section.heading}</h2>
           <ul className="flex flex-col gap-2">
             {section.bullets.map((b) => (
               <li key={b.text} className="flex flex-col gap-1">
                 <span className="text-md leading-relaxed text-fg">
-                  {b.text}
+                  {isReport && "○ "}{b.text}
                 </span>
                 {b.sub?.map((s) => (
                   <span
@@ -65,8 +69,27 @@ export function ProposalDocument({
         </section>
       ))}
 
-      <CourseStory proposalId={proposalId} />
+      {type === "full" && <CourseStory proposalId={proposalId} />}
+      <SourceAppendix proposalId={proposalId} isReport={isReport} />
       {data.unverified.length > 0 && <p className="border-t border-line pt-4 text-sm text-fg-subtle">확정 전 확인: {data.unverified.join(", ")}</p>}
     </article>
+  );
+}
+
+/** 말미 "데이터 출처" 부록 — 데이터 이름과 조회일만 적는다. 근거 ID·API 코드는 넣지 않는다 */
+function SourceAppendix({ proposalId, isReport }: { proposalId: string; isReport: boolean }) {
+  const { status, data } = useAsync(() => getProposal(proposalId));
+  if (status !== "ready") return null;
+  const summary = summarizeSources(data.course);
+  if (summary.names.length === 0) return null;
+
+  return (
+    <section className="flex flex-col gap-2 border-t border-line pt-4">
+      <h2 className="text-base font-bold text-fg">{isReport && "□ "}데이터 출처</h2>
+      <p className="text-sm leading-relaxed text-fg-muted">
+        {isReport && "○ "}{summary.names.join(" · ")}
+        {summary.latestFetchedAt && ` (조회일 ${formatDate(summary.latestFetchedAt)})`}
+      </p>
+    </section>
   );
 }

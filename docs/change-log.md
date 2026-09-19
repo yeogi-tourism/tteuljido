@@ -517,3 +517,33 @@
 
 - **대상:** `auth/*`(cleanup·service·router·models), `opportunities/*`(회사별 읽음), `observability/service.py`, `shared/tour_api.py`·collect 8종, `proposals/*`, `documents/router.py`, `main.py`, `config.py`, `Dockerfile`·`.dockerignore`·`docker-compose.demo.yml`, `requirements.txt`, 마이그레이션 `20260919_1100`·`20260919_1200`, 관련 명세
 - **사유:** 사용자가 "7장 제외 남은 건 Low 포함 전부 마무리"라고 지시. ① SEC-05 잔여 — `login_attempt.updated_at`을 추가해 30일 넘은 행 정리와 "한 IP가 10분 안에 서로 다른 계정 20개로 실패하면 그 IP 차단"을 구현(계정 대입 방지). ② SEC-06 — 카드 읽음이 전 회사 공용이라 곡성군청이 읽으면 춘천투어 알림도 사라지던 것을 `opportunity_card_read(card_id, org_id)`로 회사별 분리(기존 읽음은 모든 회사가 읽은 것으로 이전, 재알림은 모든 회사 읽음 해제). `scripts/notification_smoke.py`는 옛 `card.read_at` 기준이라 낡음. ③ BUG-02/03 — 비밀번호 변경 후 재로그인 대신 세션 직접 발급, 첫 시도 유니크 충돌은 `ON CONFLICT DO NOTHING`. ④ QUAL-04 — LLM 로그를 호출자 세션이 아니라 독립 세션에 커밋. ⑤ OPS-07 — 주입 없는 `TourApiClient`가 HTTP 클라이언트를 재사용하고 수집기가 `aclose()`. ⑥ OPS-06·SEC-07 — demo api가 기동 시 `alembic upgrade head` 실행(uvicorn 워커 1개 전제 주석), Dockerfile non-root(uid 10001)+`.dockerignore`에 tests/scripts/evals(빌드·id·import 확인). ⑦ DEP-01 — `pip-audit` 결과 직접 의존성은 이상 없으나 fastapi 0.115가 고정하던 starlette 0.41.3에 취약점 7건(수정 1.3.1) → fastapi 0.141.1·starlette 1.6.0으로 상향, 스크래치 venv에서 pytest 전체와 실서버 로그인·생성·읽음 흐름 통과 후 반영. ⑧ QUAL-01/02/03 — 죽은 `COLLECT_TARGET_REGIONS` 첫 정의·`__import__("uuid")`·무의미 `hasattr` 분기·`python-docx`·미사용 후보 생성 함수 2개 삭제, 라우터의 private 함수 호출은 `get_owned_proposal`/`to_detail`/`proposal_detail`로 공개화, 문서 라우터 `HTTPException`→`AppError`(에러 계약 통일), 검색어 `%`·`_` 이스케이프. ⑨ `/api/health`에 적재 건수·외부 키 설정 여부 추가(DB 실패 시 degraded). **미확인:** OPS-05 포털 KST 리셋 여부, `rag/attribution·coverage` 런타임 연결(7-5).
+
+### 프론트 디자인·UX 다듬기 T1~T26 + N1·N2·N6 — 브랜치 `feat/web-design-polish` (사용자=팀원1)
+
+- **대상:** apps/web 전반(`design-system/tokens.css`, `components/ui/Toast.tsx` 신설 외), docs/spec/screen-design.md, docs/requirements.md
+- **사유:** 리포트(`리포트/work-order.md`)의 점검 결과 반영. 핵심만 적는다. ① **팔레트 A안**(틸 유지) — 틸 하나가 CTA·링크·근거를 겸해 제품 차별점(근거)이 안 보인다는 점검(C1)에 따라 `--tj-evidence`를 인디고로 분리하고 살구 `--tj-accent`를 추가. B안(전면 교체)은 변경 범위가 크고 브랜드 아이콘 재출력이 필요해 채택 안 함. 다크 팔레트는 토글 계획이 없어 삭제. ② **합니다체 통일** — 공공 도구라서. "상품"→"기획"은 제품 정의가 "기획안을 만드는 도구"라서(서비스 부제 "관광상품 기획 자동화"는 유지). ③ **기간 칩**(T8) — `일 = 박 + 1`을 사용자가 맞추게 하던 입력이 유일한 오류 상태였고, 칩 + 파생으로 오류 상태 자체를 없앴다. ④ **자동저장 라벨**(T9) — 실제로는 저장 성공 시각만 아는데 "자동저장"이라 적어 거짓 안심을 줬다. ⑤ **초안 기획의 경고 카드 숨김**(T3) — 후보 선택 전에는 평가할 장소가 없는데 빨강 0% 카드가 첫인상이 되던 문제. ⑥ **토스트**(T13)는 전역 Provider 1개만 예외로 추가. ⑦ 죽은 코드(`lib/mocks/proposalDetail.ts`, `parseRequest`, `PagePlaceholder`) 삭제 — 참조 0건 확인 후. 건너뜀: T26 숫자 카운트업(값이 단위 포함 문자열이라 파싱 위험), N7·N8(백엔드 `CourseItem.lat/lng`·`promo.photos[].url` 없음). 충돌: T12(뱃지 "근거 · A5")와 N1(API 코드 화면 노출 금지)이 서로 모순 — 뱃지는 T12대로 두고 N1 UI에는 코드를 쓰지 않았다.
+
+### 프론트 후속 — 확정 흐름 막다른 길 2건 수정, 근거 뱃지 코드 제거 (사용자=팀원1)
+
+- **대상:** apps/web `CourseEditor.tsx`, `lib/fetchJson.ts`, `EvidenceBadge.tsx`, `ProposalDocument.tsx`, `CourseStory.tsx`, `tokens.css`, docs/spec/screen-design.md
+- **사유:** 실제 데이터로 끝까지 눌러 보니 ① 서버가 확정을 거부할 때 `conflicts`(6건)를 주는데 프론트는 일반 문구만 보여 사유를 알 수 없었고 ② 미확인 경고(장소별 `unverified-<contentId>`)가 하나라도 있으면 `acknowledgedWarningIds`를 보내는 UI가 없어 **어떤 기획도 확정할 수 없었다**(춘천 14곳 기획으로 재현). 화면설계서 S6이 이미 "확인함 체크 후 활성"을 요구하고 있어 확인 모달로 구현. 근거 뱃지의 "근거 · A5"는 N1의 "API 코드 화면 노출 금지"와 충돌해 후자를 택했다(코드는 사람이 못 읽고, 사용 API 이름은 모달에 있음). 1p 요약에는 기획서용 장문(CourseStory)이 붙던 것을 full 문서로 한정, 본문의 근거 ID 노출 제거. `--tj-danger`는 danger-bg 위 4.41:1로 AA 미달이라 `#D02020`으로 조정.
+
+### 시연 지역을 기회 카드 있는 곳 기준으로 전환 — 랜딩 예시·기본 지역 변경 (사용자=팀원1)
+
+- **대상:** apps/web `app/page.tsx`, `lib/regionContext.tsx`, docs/team-conventions.md
+- **사유:** 춘천·곡성은 임시 시연지였고 지금 기회 카드가 0장이라 "카드에서 시작하는" 주 흐름이 비었다. DB 실측으로 카드는 거제·유성구·대구 중구·수영구에만 있고, 실제로 유성구·대구 중구는 카드 경로로 3안 생성이 됐다(곡성은 숙박 3곳뿐이라 실패). 프론트에는 지역 고정 로직이 없어 랜딩 예시 문구와 기본 지역(춘천→유성구)만 바꿨다.
+
+### 이전 세션 worktree 2개 삭제 — 미처리로 남아 있던 항목 종결 (사용자=팀원1)
+
+- **대상:** `.claude/worktrees/agent-a075ab6bd270dcdf1`, `agent-ab6ba9374da4d7832`(+ 브랜치 `worktree-agent-*`), docs/checklist-team1.md 0장
+- **사유:** 09-17 세션의 서브에이전트 격리 실행이 남긴 폴더로, base `9446e9f`(09-15)에서 커밋 없이 미커밋 수정만 들고 있었고 원격에도 없었다(`.gitignore`가 `.claude/worktrees/`를 무시). 하던 일(카드→3안 생성, TTJ024 후속)은 develop에 이미 구현돼 있어 남길 이유가 없다고 사용자가 판단해 삭제. 복구용 diff는 임시로 `backup/`에 뒀다가 불필요해 폴더째 삭제했다.
+
+### EC2 demo 재배포 — develop `9298c02`(PR #60~#63) 반영 (사용자=팀원1)
+
+- **대상:** EC2 `43.202.243.90`(`tteuljido.duckdns.org`) — api 이미지 재빌드, DB 마이그레이션, Caddy 설정, web-build
+- **사유:** 백엔드 점검 수정(PR #61·#62)과 사이드바 메뉴 숨김(#63)을 시연 서버에 반영. 순서: ① `pg_dump` 백업(`~/backup/db-pre-deploy-2026-09-19-1226.sql.gz`, 28MB) ② EC2 작업 트리에 git 에 없는 수정 5개+새 파일 1개(`opportunities/candidate_generation.py`)가 있어 **버리지 않고 `git stash`(`ec2-uncommitted-before-deploy-2026-09-19`)로 보관** ③ **EC2 는 GitHub 에 접근 못 해**(SSH 키 없음, `git fetch` 실패) 로컬 `develop`을 `git bundle`로 전송해 `deploy-develop` 브랜치로 체크아웃 ④ `docker compose build api` → `up -d api`(기동 시 alembic 이 `b28d5f1a3300`→`20260919_1200` 5개 적용) ⑤ Caddy `reload`(요청 본문 상한 반영) ⑥ `deploy-web.sh`(기존 `web-build`는 `web-build.prev`로 보관). 검증: `/api/health` 200(`env=demo`, 지역 269·장소 5,296), `/api/docs`·`/api/openapi.json` 404, `/`·`/login`·`/home`·`/dashboard` 200, 잘못된 로그인 401, 컨테이너 4개 정상. **롤백:** 백엔드는 `git checkout dd4d4b1`(이전 브랜치 HEAD)+재빌드+백업 복원(마이그레이션이 컬럼을 추가했으므로 옛 코드는 그대로 동작하나 `downgrade` 필요 없음), 프론트는 `web-build.prev`. **미실행:** 시드(`gs_ops`/`cc_ops` 계정 생성 — demo compose 는 시드를 안 돌린다), EC2 crontab(수집·`app.jobs.opportunity`), 실키 로그인 흐름 눈확인.
+
+### 로컬 청크·임베딩을 EC2 DB로 병합 이관 — EC2 임베딩 1,081 → 3,056 (사용자=팀원1)
+
+- **대상:** EC2 `place_chunk`(데이터만, 코드 변경 없음)
+- **사유:** 재배포 직후 `/api/health`가 EC2 청크 5,001·임베딩 1,081이라고 나왔는데, 로컬은 6,274·3,056(49%)이었다 — EC2 에 올라가 있던 건 2026-09-15 덤프 기반의 옛 상태였다(`deployment-spec.md` 6-1a 의 "로컬에서 끝낸 임베딩을 EC2 가 다시 하지 않는다" 원칙이 이번엔 안 지켜진 상태). Gemini 임베딩 일일 1,000건 한도 때문에 EC2 에서 다시 만들 수 없어 로컬 값을 옮겼다. **전체 덤프 복원은 EC2 에 쌓인 데이터(계정·기획·job_run)를 덮으므로 쓰지 않고 병합했다:** ① 두 DB 의 `place` id 집합 해시가 같음을 확인(같은 id 로 병합 가능) ② 로컬 `place_chunk`를 `COPY`로 내보내 EC2 에서 임시 테이블에 적재 ③ 한 트랜잭션에서 EC2 에 없는 청크 1,273개 INSERT(`place`·`region` FK 존재 조건, `ON CONFLICT DO NOTHING`) + **`content_hash`가 같은 청크에만** 임베딩 1,895개 UPDATE(내용이 다르면 벡터를 옮기지 않는다). 결과 EC2 청크 6,274·임베딩 3,056 = 로컬과 동일. 기존 EC2 데이터는 삭제·덮어쓰기 없음, 배포 전 백업(`~/backup/db-pre-deploy-2026-09-19-1226.sql.gz`)이 있다. **남은 일:** 나머지 3,218 청크는 Gemini 일일 한도 리셋(KST 09:00) 후 로컬에서 `collect_embeddings`로 만든 뒤 같은 방법(로컬 `COPY` → EC2 병합)으로 다시 이관한다. 임베딩이 절반인 지역(곡성 등)은 RAG 검색이 일부 장소를 못 찾을 수 있다.

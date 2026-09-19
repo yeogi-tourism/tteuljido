@@ -1,11 +1,10 @@
 "use client";
 
-import { Suspense, use, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { Suspense, use, useEffect, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeftIcon,
-  ArrowsClockwiseIcon,
   CheckCircleIcon,
   PrinterIcon,
 } from "@phosphor-icons/react/dist/ssr";
@@ -14,6 +13,7 @@ import { computeCoverage } from "@/lib/evidenceCoverage";
 import { periodLabel } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { Button } from "@/components/ui/Button";
+import { useToast } from "@/components/ui/Toast";
 import { Skeleton } from "@/components/ui/States";
 import { EvidenceCoverageCard } from "@/components/documents/EvidenceCoverageCard";
 import { ItineraryPanel } from "@/components/documents/ItineraryPanel";
@@ -26,6 +26,8 @@ type Tab = DocumentType | "itinerary" | "promo";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "full", label: "기획서" },
+  { key: "summary", label: "1p 요약" },
+  { key: "report", label: "개조식 보고서" },
   { key: "itinerary", label: "일정표" },
   { key: "promo", label: "홍보 콘텐츠" },
 ];
@@ -50,7 +52,25 @@ export default function PromoPage({
 
 function PromoView({ proposalId }: { proposalId: string }) {
   // 목록 카드에서 원하는 문서를 바로 열 수 있게 ?tab= 을 받는다
-  const requested = useSearchParams().get("tab") as Tab | null;
+  const params = useSearchParams();
+  const requested = params.get("tab") as Tab | null;
+  const router = useRouter();
+  const pathname = usePathname();
+  const toast = useToast();
+  const confirmedShown = useRef(false);
+
+  // 확정 직후(?confirmed=1) 토스트 1회, 그다음 URL 에서 파라미터를 지운다
+  useEffect(() => {
+    if (params.get("confirmed") !== "1" || confirmedShown.current) return;
+    confirmedShown.current = true;
+    void Promise.resolve().then(() => {
+      toast.show("기획을 확정했습니다");
+      const next = new URLSearchParams(params.toString());
+      next.delete("confirmed");
+      const qs = next.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname);
+    });
+  }, [params, pathname, router, toast]);
   const [tab, setTab] = useState<Tab>(
     requested && TABS.some((t) => t.key === requested) ? requested : "full",
   );
@@ -70,13 +90,6 @@ function PromoView({ proposalId }: { proposalId: string }) {
           코스 수정
         </Link>
         <span className="ml-auto flex items-center gap-2">
-          <Link
-            href={`/proposals/${proposalId}`}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 text-[13px] font-medium text-fg hover:border-primary"
-          >
-            <ArrowsClockwiseIcon size={14} aria-hidden />
-            다시 생성
-          </Link>
           <Button size="sm" onClick={() => window.print()}>
             <PrinterIcon size={16} aria-hidden />
             PDF 저장
@@ -165,6 +178,21 @@ function ResultMeta({ proposalId }: { proposalId: string }) {
 
   if (status !== "ready")
     return <Skeleton className="h-64 w-full print:hidden" />;
+
+  if (data.status !== "confirmed") {
+    return (
+      <aside className="flex h-fit flex-col gap-3 rounded-xl border border-line bg-surface p-4 print:hidden">
+        <h2 className="text-sm font-semibold text-fg">문서 정보</h2>
+        <p className="text-sm text-fg-muted">코스를 확정하면 문서가 생성됩니다</p>
+        <Link
+          href={`/proposals/${proposalId}`}
+          className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-3 text-sm font-medium text-on-primary transition-colors duration-200 ease-out hover:bg-primary-hover"
+        >
+          코스 편집으로
+        </Link>
+      </aside>
+    );
+  }
 
   const coverage = computeCoverage(data.course);
   const c = data.conditions;

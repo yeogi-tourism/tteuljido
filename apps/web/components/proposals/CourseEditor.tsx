@@ -47,6 +47,7 @@ export function CourseEditor({
   onValidationResult,
   onBusyChange,
   validation,
+  saveError,
   onOpenEvidence,
   onSaved,
   onManualSave,
@@ -60,6 +61,7 @@ export function CourseEditor({
   onValidationResult: (validation: ProposalValidation) => void;
   onBusyChange: (busy: boolean) => void;
   validation: ProposalValidation;
+  saveError?: string | null;
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
   onSaved: () => void;
   onManualSave: () => Promise<void>;
@@ -341,6 +343,11 @@ export function CourseEditor({
       {confirmError && (
         <p role="alert" className="text-sm text-danger">
           {confirmError}
+        </p>
+      )}
+      {saveError && saveError !== editError && (
+        <p role="alert" className="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-sm text-danger">
+          {saveError}
         </p>
       )}
 

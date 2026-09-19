@@ -15,8 +15,8 @@ export function useAutosave() {
   const markSaved = useCallback(() => setSavedAt(new Date()), []);
 
   const label = savedAt
-    ? `${String(savedAt.getHours()).padStart(2, "0")}:${String(savedAt.getMinutes()).padStart(2, "0")} 자동저장`
-    : "자동저장 대기";
+    ? `마지막 저장 ${String(savedAt.getHours()).padStart(2, "0")}:${String(savedAt.getMinutes()).padStart(2, "0")}`
+    : "아직 저장되지 않음";
 
   return { savedAt, label, markSaved };
 }

@@ -3,6 +3,7 @@
 import { CheckCircleIcon, CaretRightIcon } from "@phosphor-icons/react/dist/ssr";
 import { Button } from "@/components/ui/Button";
 import { EvidenceBadge } from "@/components/ui/EvidenceBadge";
+import { UnverifiedTag } from "@/components/ui/EvidenceBadge";
 import type { Evidence } from "@/types/evidence";
 import type { Candidate } from "@/types/proposalDetail";
 
@@ -110,6 +111,7 @@ export function CandidateCompare({
                     {supports(item, "무장애", "무장애") && (
                       <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">장애인·이동약자</span>
                     )}
+                    {item.unverified.length > 0 && <UnverifiedTag />}
                   </span>
                 </span>
                 <EvidenceBadge evidence={item.evidence} onOpen={(e) => onOpenEvidence(e, item.placeName)} />

@@ -1,6 +1,7 @@
 "use client";
 
 import { TrendDownIcon, TrendUpIcon } from "@phosphor-icons/react/dist/ssr";
+import { CountUp } from "@/components/ui/CountUp";
 import { AsOf, EvidenceBadge } from "@/components/ui/EvidenceBadge";
 import {
   formatMetricValue,
@@ -21,11 +22,17 @@ import type { TrendMetric, TrendMetricKey } from "@/types/trends";
 export function TrendCard({
   metricKey,
   metric,
+  index = 0,
+  percentile = null,
   regionCode,
   onOpenEvidence,
 }: {
   metricKey: TrendMetricKey;
   metric: TrendMetric;
+  /** 등장 애니메이션 순번 */
+  index?: number;
+  /** 전국 분포 백분위 0~100. null 이면 막대를 그리지 않는다 */
+  percentile?: number | null;
   regionCode: string;
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
 }) {
@@ -37,7 +44,10 @@ export function TrendCard({
   const up = (metric.value ?? 0) >= 0;
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4">
+    <div
+      style={{ "--i": index } as React.CSSProperties}
+      className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4"
+    >
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-xs font-medium text-fg-muted">{meta.label}</h3>
         <EvidenceBadge
@@ -58,10 +68,10 @@ export function TrendCard({
             </span>
           )}
           <span
-            className="tabular text-xl font-bold tracking-tight text-fg"
+            className="tabular text-3xl font-bold tracking-tight text-fg"
             data-numeric
           >
-            {value}
+            <CountUp value={value} />
           </span>
           {meta.suffix && (
             <span className="text-xs text-fg-muted">{meta.suffix}</span>
@@ -72,6 +82,20 @@ export function TrendCard({
         <p className="text-md font-semibold text-fg-subtle">
           {metric.status === "ok" ? "값 없음" : metric.statusLabel}
         </p>
+      )}
+
+      {value !== null && percentile !== null && (
+        <div className="flex items-center gap-2">
+          <span aria-hidden className="h-[5px] flex-1 overflow-hidden rounded-full bg-line">
+            <span
+              className="block h-full rounded-full bg-primary"
+              style={{ width: `${Math.max(0, Math.min(100, percentile))}%` }}
+            />
+          </span>
+          <span className="tabular text-xs font-medium text-fg-muted" data-numeric>
+            전국 {Math.round(percentile)}%
+          </span>
+        </div>
       )}
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

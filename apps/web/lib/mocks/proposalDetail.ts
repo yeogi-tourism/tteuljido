@@ -6,10 +6,12 @@ import type {
   CourseItem,
   DocumentResponse,
   DocumentType,
-  ParseResponse,
+  ParsedConditions,
   ProposalDetail,
   PromoResponse,
 } from "@/types/proposalDetail";
+
+type ParseResponse = { conditions: ParsedConditions; unresolvedFields: string[] };
 
 const FETCHED = "2026-08-06T09:00:00+09:00";
 const ev = (evidenceId: string, sourceApi: string, note?: string) => ({

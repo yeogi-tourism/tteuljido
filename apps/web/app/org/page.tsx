@@ -18,6 +18,7 @@ import {
 import { useAsync } from "@/lib/useAsync";
 import { useSession } from "@/lib/sessionContext";
 import type { Member, Role } from "@/types/auth";
+import { formatDate } from "@/lib/format";
 
 /**
  * S8 조직 관리 — 관리자 전용 (TTJ069).
@@ -192,10 +193,7 @@ function MemberRow({
       </Td>
       <Td>
         {member.lastLoginAt
-          ? new Date(member.lastLoginAt).toLocaleDateString("ko-KR", {
-              month: "2-digit",
-              day: "2-digit",
-            })
+          ? formatDate(member.lastLoginAt)
           : "—"}
       </Td>
       <Td>
@@ -217,7 +215,7 @@ function MemberRow({
           <span className="mt-1 block text-xs text-warning-text">첫 로그인 시 비밀번호 변경 필요</span>
         )}
       </Td>
-      <Td>
+      <Td className="sticky right-0 bg-surface">
         <span className="flex justify-end gap-1">
           <IconButton
             label="비밀번호 초기화"
@@ -468,8 +466,8 @@ function Th({ children }: { children: React.ReactNode }) {
   return <th className="px-3 py-2.5 font-medium">{children}</th>;
 }
 
-function Td({ children }: { children: React.ReactNode }) {
-  return <td className="px-3 py-3 text-fg-muted">{children}</td>;
+function Td({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <td className={`px-3 py-3 text-fg-muted ${className}`}>{children}</td>;
 }
 
 function IconButton({

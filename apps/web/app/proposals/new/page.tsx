@@ -224,7 +224,17 @@ function NewProposal() {
 
   return (
     <>
-      {creating && <GeneratingScreen progress={progress} unavailable={progressUnavailable} />}
+      {creating && (
+        <GeneratingScreen
+          progress={progress}
+          unavailable={progressUnavailable}
+          onCancel={() => {
+            activeRequest.current?.abort();
+            activeRequest.current = null;
+            setCreating(false);
+          }}
+        />
+      )}
       {/* creating일 때도 폼을 언마운트하지 않는다 — 조건부 리턴으로 트리를
           통째로 갈아치우면 실패 후 되돌아올 때 ConditionForm 이 새로 마운트되며
           로컬 state(입력한 기간·테마·대상 등)가 전부 초기화된다. */}
@@ -240,7 +250,7 @@ function NewProposal() {
         </Link>
 
         <h1 className="text-xl font-bold tracking-tight text-fg">
-          어떤 상품을 만들까요?
+          어떤 기획을 만들까요?
         </h1>
 
         <section className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-5">
@@ -307,7 +317,7 @@ function NewProposal() {
             </span>
           ) : !region ? (
             <span className="text-xs font-medium text-warning-text">
-              확인 못 했어요 — 지역을 선택해 주세요
+              확인하지 못했습니다 — 지역을 선택해 주세요
             </span>
           ) : null}
         </section>
@@ -330,7 +340,7 @@ function NewProposal() {
               카드에서 시작
             </span>
             <span className="text-fg-muted">
-              근거 {card.data.evidenceCount}건이 최종 상품까지 유지됩니다.
+              근거 {card.data.evidenceCount}건이 최종 기획까지 유지됩니다.
             </span>
             {card.data.defaultedFields.length > 0 && (
               <span className="text-fg-muted">
@@ -372,20 +382,31 @@ function NewProposal() {
 
 /** 생성 3~10초 — 진행 표시 필수 (TTJ066) */
 const STAGE_LABELS: Record<GenerationProgress["stage"], string> = {
-  queued: "요청 대기", evidence: "관광 근거 검색·검증", generation: "상품 후보 생성",
+  queued: "요청 대기", evidence: "관광 근거 검색·검증", generation: "기획 후보 생성",
   planning: "후보별 일정 구성", saving: "기획 저장", completed: "생성 완료", failed: "생성 실패",
 };
 
-function GeneratingScreen({ progress, unavailable }: { progress: GenerationProgress | null; unavailable: boolean }) {
+function GeneratingScreen({
+  progress,
+  unavailable,
+  onCancel,
+}: {
+  progress: GenerationProgress | null;
+  unavailable: boolean;
+  onCancel: () => void;
+}) {
   return (
     <div className="mx-auto flex max-w-[900px] flex-col gap-4 px-4 py-16 md:px-6">
       <h1 className="text-lg font-semibold text-fg">
-        {progress ? STAGE_LABELS[progress.stage] : "상품 생성 요청을 처리하고 있습니다"}
+        {progress ? STAGE_LABELS[progress.stage] : "기획 생성 요청을 처리하고 있습니다"}
       </h1>
       <p className="text-sm text-fg-muted" role="status" aria-live="polite">
         {progress?.error?.message ?? progress?.message ?? "서버의 진행 상황을 기다리고 있습니다."}
       </p>
       {unavailable && <p className="text-xs text-warning-text">진행 상황을 확인하지 못해 다시 조회하고 있습니다. 생성 응답을 기다려 주세요.</p>}
+      <Button variant="secondary" size="sm" className="w-fit" onClick={onCancel}>
+        취소
+      </Button>
     </div>
   );
 }

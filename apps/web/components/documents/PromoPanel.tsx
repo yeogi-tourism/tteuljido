@@ -6,6 +6,7 @@ import { getPromo } from "@/lib/api/documents";
 import { useAsync } from "@/lib/useAsync";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import type { PromoResponse } from "@/types/proposalDetail";
+import { useToast } from "@/components/ui/Toast";
 
 const PALETTES = ["lagoon", "paper", "night"] as const;
 type CardNewsItem = PromoResponse["cardNews"][number];
@@ -91,6 +92,7 @@ export function PromoPanel({ proposalId }: { proposalId: string }) {
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [cardEdits, setCardEdits] = useState<Record<number, CardNewsItem>>({});
   const [notice, setNotice] = useState("");
+  const toast = useToast();
   if (status === "loading") return <LoadingRegion slow={slow} label="홍보 콘텐츠 준비 중"><Skeleton className="h-96 w-full" /></LoadingRegion>;
   if (status === "error") return <ErrorState message={error} onRetry={retry} />;
   if (!data) return <ErrorState message="홍보 콘텐츠를 불러오지 못했습니다." onRetry={retry} />;
@@ -104,7 +106,7 @@ export function PromoPanel({ proposalId }: { proposalId: string }) {
   const cardNews = data.cardNews;
   const cardCount = data.cardNews.length;
   async function copyText(text: string) {
-    try { await navigator.clipboard.writeText(text); setNotice("본문과 해시태그를 복사했습니다."); }
+    try { await navigator.clipboard.writeText(text); setNotice("본문과 해시태그를 복사했습니다."); toast.show("복사했습니다"); }
     catch { setNotice("복사하지 못했습니다. 본문을 선택해 직접 복사해 주세요."); }
   }
   async function renderCard(cardToRender: CardNewsItem, cardIndex: number) {

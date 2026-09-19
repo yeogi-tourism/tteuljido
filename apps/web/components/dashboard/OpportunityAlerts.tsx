@@ -5,15 +5,22 @@ import Link from "next/link";
 import { BellRingingIcon } from "@phosphor-icons/react/dist/ssr";
 import { getOpportunities, markOpportunityRead } from "@/lib/api/opportunities";
 import { useAsync } from "@/lib/useAsync";
+import { useRegion } from "@/lib/regionContext";
 import { Button } from "@/components/ui/Button";
 import { EvidenceBadge } from "@/components/ui/EvidenceBadge";
+import { useToast } from "@/components/ui/Toast";
+import { EvidenceModal } from "@/components/dashboard/EvidenceModal";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import {
   cardEvidence,
   cardTitle,
   notificationLabel,
+  reasonWithoutRegion,
 } from "@/lib/opportunityCard";
+import type { Evidence } from "@/types/evidence";
 import type { OpportunityCard } from "@/types/opportunities";
+
+const ALERT_LIMIT = 5;
 
 /**
  * S1 신규 기회 알림 — 미읽음 기회 카드 (TTJ025).
@@ -25,6 +32,12 @@ export function OpportunityAlerts() {
     getOpportunities({ unreadOnly: true }),
   );
   const [readIds, setReadIds] = useState<string[]>([]);
+  const { ldongCode } = useRegion();
+  const toast = useToast();
+  const [evidence, setEvidence] = useState<{
+    evidence: Evidence;
+    subject: string;
+  } | null>(null);
 
   if (status === "loading") {
     return (
@@ -50,6 +63,15 @@ export function OpportunityAlerts() {
   const cards = data.cards.filter((c) => !readIds.includes(c.id));
   if (cards.length === 0) return null; // 빈값 = 영역 숨김
 
+  // 관할 지역 우선, 그다음 점수 순. 홈이 알림으로 길어지지 않게 상위 5건만 보인다
+  const sorted = [...cards].sort(
+    (a, b) =>
+      Number(b.regionCode === ldongCode) - Number(a.regionCode === ldongCode) ||
+      b.score - a.score,
+  );
+  const visible = sorted.slice(0, ALERT_LIMIT);
+  const hidden = sorted.length - visible.length;
+
   async function markRead(id: string) {
     setReadIds((prev) => [...prev, id]);
     await markOpportunityRead(id);
@@ -59,6 +81,7 @@ export function OpportunityAlerts() {
     const ids = cards.map((c) => c.id);
     setReadIds((prev) => [...prev, ...ids]);
     await Promise.all(ids.map(markOpportunityRead));
+    toast.show(`알림 ${ids.length}건을 읽음 처리했습니다`);
   }
 
   return (
@@ -72,10 +95,30 @@ export function OpportunityAlerts() {
       }
     >
       <ul className="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface">
-        {cards.map((card) => (
-          <AlertRow key={card.id} card={card} onRead={() => markRead(card.id)} />
+        {visible.map((card) => (
+          <AlertRow
+            key={card.id}
+            card={card}
+            onRead={() => markRead(card.id)}
+            onOpenEvidence={(e) =>
+              setEvidence({ evidence: e, subject: `${card.regionName} ${cardTitle(card)}` })
+            }
+          />
         ))}
       </ul>
+      {hidden > 0 && (
+        <Link
+          href="/dashboard"
+          className="w-fit text-sm font-medium text-primary underline underline-offset-4"
+        >
+          {hidden}건 더 보기 → 트렌드 레이더
+        </Link>
+      )}
+      <EvidenceModal
+        evidence={evidence?.evidence ?? null}
+        subject={evidence?.subject}
+        onClose={() => setEvidence(null)}
+      />
     </Section>
   );
 }
@@ -83,9 +126,11 @@ export function OpportunityAlerts() {
 function AlertRow({
   card,
   onRead,
+  onOpenEvidence,
 }: {
   card: OpportunityCard;
   onRead: () => void;
+  onOpenEvidence: (evidence: Evidence) => void;
 }) {
   const why = notificationLabel(card);
 
@@ -105,8 +150,8 @@ function AlertRow({
           {why}
         </span>
       )}
-      <span className="text-sm text-fg-muted">{card.reason}</span>
-      <EvidenceBadge evidence={cardEvidence(card)} />
+      <span className="text-sm text-fg-muted">{reasonWithoutRegion(card)}</span>
+      <EvidenceBadge evidence={cardEvidence(card)} onOpen={onOpenEvidence} />
       <span className="ml-auto flex items-center gap-1">
         <Button variant="ghost" size="sm" onClick={onRead}>
           읽음

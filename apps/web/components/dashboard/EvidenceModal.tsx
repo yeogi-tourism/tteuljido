@@ -22,6 +22,7 @@ export function EvidenceModal({
       open={evidence !== null}
       title={`${subject ?? "지표"} · 근거`}
       onClose={onClose}
+      headerClassName="border-b-2 border-evidence pb-2"
     >
       {evidence && (
         <dl className="flex flex-col gap-3 text-sm">

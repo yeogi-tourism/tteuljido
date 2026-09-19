@@ -32,6 +32,9 @@ export interface ApiErrorBody {
     themeOk?: boolean;
     conflicts?: ProposalValidation["conflicts"];
     warnings?: ProposalValidation["warnings"];
+    /** 확정 거부(VALIDATION_FAILED)에는 warnings 대신 이 이름으로 온다 */
+    blockingWarnings?: ProposalValidation["warnings"];
+    /** 확정 시 확인 표시가 필요한 경고 ID */
     unacknowledgedWarnings?: string[];
   };
 }
@@ -69,6 +72,7 @@ export class ApiError extends Error {
   readonly retryAfterSec?: number;
   readonly noMatch: boolean;
   readonly validation?: ProposalValidation;
+  readonly unacknowledgedWarnings?: string[];
 
   constructor(status: number, body?: ApiErrorBody) {
     const code = body?.error?.code ?? codeFromStatus(status);
@@ -84,12 +88,19 @@ export class ApiError extends Error {
     this.status = status;
     this.retryAfterSec = body?.error?.retryAfterSec as number | undefined;
     this.noMatch = code === "NO_MATCH" || body?.error?.noMatch === true;
+    this.unacknowledgedWarnings = body?.error?.unacknowledgedWarnings;
     const detail = body?.error;
     if (detail && typeof detail.themeOk === "boolean") {
       this.validation = {
         themeOk: detail.themeOk,
         conflicts: detail.conflicts ?? [],
         warnings: detail.warnings ?? [],
+      };
+    } else if (detail && (detail.conflicts?.length || detail.blockingWarnings?.length)) {
+      this.validation = {
+        themeOk: true,
+        conflicts: detail.conflicts ?? [],
+        warnings: detail.blockingWarnings ?? [],
       };
     }
   }

@@ -4,11 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, API_ERROR_MESSAGE } from "./fetchJson";
 
 type State<T> =
-  | { status: "loading"; data: null; error: null }
-  | { status: "ready"; data: T; error: null }
-  | { status: "error"; data: null; error: string };
+  | { status: "loading"; data: null; error: null; code: null }
+  | { status: "ready"; data: T; error: null; code: null }
+  | { status: "error"; data: null; error: string; code: string };
 
-const LOADING = { status: "loading", data: null, error: null } as const;
+const LOADING = { status: "loading", data: null, error: null, code: null } as const;
 
 /**
  * 상태 4종을 한 곳에서 만든다 (screen-design.md 2장).
@@ -33,7 +33,7 @@ export function useAsync<T>(fn: () => Promise<T>) {
     fnRef
       .current()
       .then((data) => {
-        if (alive) setState({ status: "ready", data, error: null });
+        if (alive) setState({ status: "ready", data, error: null, code: null });
       })
       .catch((e: unknown) => {
         if (!alive) return;
@@ -41,7 +41,8 @@ export function useAsync<T>(fn: () => Promise<T>) {
           e instanceof ApiError
             ? e.message
             : API_ERROR_MESSAGE.UPSTREAM_API_ERROR;
-        setState({ status: "error", data: null, error: message });
+        const code = e instanceof ApiError ? e.code : "UPSTREAM_API_ERROR";
+        setState({ status: "error", data: null, error: message, code });
       })
       .finally(() => clearTimeout(timer));
 

@@ -4,7 +4,6 @@ import type {
   Conditions,
   GenerationProgress,
   CourseItem,
-  ParseResponse,
   ProposalDetail,
 } from "@/types/proposalDetail";
 
@@ -25,21 +24,6 @@ export async function listProposals(opts: {
 }
 
 /* ── S4~S6 ─────────────────────────────────────────── */
-
-/**
- * 사용자의 자연어 요청을 실제 백엔드와 Gemini 파이프라인으로 구조화한다.
- *
- * 기획 도메인은 이슈 #18부터 전역 데이터 소스 설정과 무관하게 전부 실제 API를
- * 사용한다. 세션은 HttpOnly 쿠키로 인증하므로 로컬의 교차 출처 요청에도 쿠키가
- * 전달되도록 credentials를 명시한다.
- */
-export async function parseRequest(text: string): Promise<ParseResponse> {
-  return fetchJson<ParseResponse>("/api/proposals/parse", {
-    method: "POST",
-    credentials: "include",
-    body: JSON.stringify({ text }),
-  });
-}
 
 /** 생성은 3~10초 걸린다 → 호출부에서 진행 표시 필수 (TTJ066) */
 export async function createProposal(
@@ -129,7 +113,7 @@ export async function restoreProposalVersion(id: string, versionNo: number): Pro
 }
 
 /**
- * 상품 확정 (TTJ047). `PATCH /api/proposals/{id}` 의 status 만 보내는 형태
+ * 기획 확정 (TTJ047). `PATCH /api/proposals/{id}` 의 status 만 보내는 형태
  * (api-contract.md 3장 — 세 필드 모두 선택, 보낸 것만 반영).
  *
  * 프론트의 버튼 비활성은 실수 방지일 뿐이고, 확정 가능 여부의 최종 판단은 서버에 있다.
@@ -145,7 +129,7 @@ export async function confirmProposal(id: string, acknowledgedWarningIds: string
       acknowledgedWarningIds,
       visibility,
       saveMode: "edit",
-      summary: "상품 확정",
+      summary: "기획 확정",
     }),
   });
   return result.proposal;
