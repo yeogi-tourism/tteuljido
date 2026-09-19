@@ -341,6 +341,13 @@ class TourApiClient:
     ) -> None:
         self._quota = quota or InMemoryQuotaTracker()
         self._client = client
+        self._owned_client: httpx.AsyncClient | None = None  # 주입이 없을 때 재사용하는 keep-alive 클라이언트
+
+    async def aclose(self) -> None:
+        """내부에서 만든 HTTP 클라이언트를 닫는다(주입받은 클라이언트는 닫지 않는다)."""
+        if self._owned_client is not None:
+            await self._owned_client.aclose()
+            self._owned_client = None
 
     # -- 공개 API ---------------------------------------------------------
 
@@ -482,11 +489,12 @@ class TourApiClient:
 
     async def _request(self, url: str, query: dict[str, Any]) -> dict[str, Any]:
         timeout = settings.TOUR_API_TIMEOUT_SEC
-        if self._client is not None:
-            resp = await self._client.get(url, params=query, timeout=timeout)
-        else:
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                resp = await client.get(url, params=query)
+        client = self._client
+        if client is None:
+            if self._owned_client is None:
+                self._owned_client = httpx.AsyncClient()
+            client = self._owned_client
+        resp = await client.get(url, params=query, timeout=timeout)
         resp.raise_for_status()
         try:
             return resp.json()

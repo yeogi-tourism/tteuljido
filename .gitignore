@@ -51,3 +51,6 @@ _workspace/*.local.md
 
 # 로컬 DB 백업(pg_dump) — 개인 스크래치, deployment-spec.md 10-1 참고
 /backup/
+
+# demo 배포 빌드 산출물 — scripts/deploy-web.sh가 매번 새로 만든다 (deployment-spec.md 4-4)
+/web-build/

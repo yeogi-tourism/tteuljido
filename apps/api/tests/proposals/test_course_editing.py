@@ -84,6 +84,7 @@ def test_revalidation_recalculates_distance_and_rejects_slot_overflow():
     places = [
         SimpleNamespace(
             id=uuid.uuid4(), region_id=region_id, content_id=str(index),
+            content_type_id="12", name=f"장소 {index}",
             lat=35.0 + index * 0.01, lng=127.0,
         )
         for index in range(1, 4)
@@ -96,7 +97,12 @@ def test_revalidation_recalculates_distance_and_rejects_slot_overflow():
     updated, validation = revalidate_course(db, _conditions(), course)
 
     assert validation.themeOk is False
-    assert validation.conflicts == ["1일차 오전 슬롯은 장소를 최대 2곳까지 담을 수 있습니다."]
+    # 장소 3곳 전부 관광지(음식점 없음) — 슬롯 초과에 더해 "식사 1~2곳" 역할별
+    # 일수 검증(course_editing.py 신규)도 함께 걸린다.
+    assert validation.conflicts == [
+        "1일차 오전 슬롯은 장소를 최대 2곳까지 담을 수 있습니다.",
+        "1일차 식사 장소는 1~2곳이어야 합니다.",
+    ]
     assert updated[0].distanceFromPreviousKm is None
     assert updated[1].distanceFromPreviousKm is not None
     assert "직선거리 기준 — 실제 이동시간 확인 필요" in updated[1].unverified
@@ -128,7 +134,8 @@ def test_pinned_place_removal_requires_explicit_acknowledgement():
 def test_revalidation_reports_required_place_and_lodging_warnings():
     region_id = uuid.uuid4()
     place = SimpleNamespace(
-        id=uuid.uuid4(), region_id=region_id, content_id="1", lat=35.0, lng=127.0,
+        id=uuid.uuid4(), region_id=region_id, content_id="1",
+        content_type_id="12", name="일반 장소", lat=35.0, lng=127.0,
     )
     db = CourseSession(SimpleNamespace(id=region_id, ldong_code="12720"), [place])
     conditions = _conditions(

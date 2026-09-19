@@ -432,6 +432,7 @@ async def run(ldong_codes: list[str], base_ym: str) -> None:
                 client, db, region, base_ym, index, region_by_code
             ))
     finally:
+        await client.aclose()
         db.close()
 
 

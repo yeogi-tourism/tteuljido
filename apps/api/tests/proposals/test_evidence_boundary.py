@@ -1,6 +1,7 @@
 """RAG provider 주입·근거 패키지 검증·예외 변환 테스트."""
 
 import unittest
+from types import SimpleNamespace
 from typing import cast
 from unittest.mock import patch
 
@@ -41,7 +42,8 @@ class EvidenceBoundaryTests(unittest.TestCase):
 
         request = build_evidence_request(conditions)
 
-        self.assertEqual(request.query, "숙박 포함")
+        # conditions_fixture()의 flags는 음식=True(숙박 아님) — 실제 값에 맞춘다.
+        self.assertEqual(request.query, "음식 포함")
         self.assertEqual(request.regionCode, conditions.ldongCode)
 
     def test_extra_note_is_appended_to_evidence_query(self) -> None:
@@ -88,19 +90,50 @@ class EvidenceBoundaryTests(unittest.TestCase):
         self.assertEqual(len(received_requests), 1)
         self.assertEqual(package.evidenceIds, ["ev-gokseong-001", "ev-gokseong-002"])
 
-    def test_default_provider_is_the_real_rag_entrypoint(self) -> None:
+    def _default_call(self, rag_result=None, rag_error=None):
         expected = evidence_package_fixture()
-        with patch(
+        fake_region = SimpleNamespace(ldong_code="12720")
+        fake_db = SimpleNamespace(scalar=lambda *_: fake_region, rollback=lambda: None)
+        rag = patch(
             "app.proposals.service.build_evidence_package",
+            side_effect=rag_error,
+            return_value=rag_result,
+        )
+        catalog = patch(
+            "app.proposals.catalog_evidence.build_catalog_package",
             return_value=expected,
-        ) as real_rag:
-            package = get_evidence_package(self.db, conditions_fixture())
+        )
+        with rag as rag_mock, catalog as catalog_mock:
+            package = get_evidence_package(cast(Session, fake_db), conditions_fixture())
+        return package, expected, rag_mock, catalog_mock
 
-        real_rag.assert_called_once()
-        called_db, called_request = real_rag.call_args.args
-        self.assertIs(called_db, self.db)
-        self.assertEqual(called_request.regionCode, "12720")
-        self.assertEqual(package, expected)
+    def test_default_provider_uses_rag_first(self) -> None:
+        from tests.proposals.test_candidate_generation import _package_with_six_places
+
+        rag_package = _package_with_six_places()
+        package, _, rag_mock, catalog_mock = self._default_call(rag_result=rag_package)
+
+        rag_mock.assert_called_once()
+        catalog_mock.assert_not_called()
+        self.assertEqual(package, rag_package)
+        self.assertNotIn("evidenceSource:catalog", package.relaxedConditions)
+
+    def test_default_provider_falls_back_to_catalog_when_rag_unavailable(self) -> None:
+        unavailable = EvidenceUnavailable(
+            reason="region_not_collected", message="청크 없음", unmetConditions=["regionCode"]
+        )
+        package, expected, _, catalog_mock = self._default_call(rag_result=unavailable)
+
+        catalog_mock.assert_called_once()
+        self.assertEqual([p.contentId for p in package.places], [p.contentId for p in expected.places])
+        self.assertIn("evidenceSource:catalog", package.relaxedConditions)
+        self.assertTrue(package.fallbackMessage)
+
+    def test_default_provider_falls_back_to_catalog_when_rag_raises(self) -> None:
+        package, _, _, catalog_mock = self._default_call(rag_error=RuntimeError("embedding quota"))
+
+        catalog_mock.assert_called_once()
+        self.assertIn("evidenceSource:catalog", package.relaxedConditions)
 
     def test_no_match_stops_generation_with_validation_error(self) -> None:
         def no_match_provider(

@@ -9,11 +9,13 @@
 import uuid
 from datetime import datetime, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import DateTime, Integer, String, func, select
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
+from app.config import settings
 from app.shared.db import Base
 from app.shared.tour_api import ApiCode, TourApiResult
 
@@ -79,7 +81,9 @@ class DbQuotaTracker:
         self._db = db
 
     def used_today(self, api: ApiCode) -> int:
-        today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        # 일일 한도의 리셋 기준 시간대. 포털이 KST 자정에 리셋하는지는 미확인이라 기본은 UTC(기존 동작)다.
+        tz = ZoneInfo(settings.QUOTA_RESET_TZ)
+        today_start = datetime.now(tz).replace(hour=0, minute=0, second=0, microsecond=0)
         return (
             self._db.scalar(
                 select(func.count())

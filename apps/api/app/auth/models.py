@@ -5,7 +5,7 @@
 """
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import (
     Boolean,
@@ -101,14 +101,22 @@ class LoginAttempt(Base):
     """연속 실패 잠금 (functional-spec.md F-A1).
 
     계정이 없어도 행을 만든다. 존재하는 계정만 잠기면 잠금 여부로
-    계정 존재를 알아낼 수 있다.
+    계정 존재를 알아낼 수 있다. 카운터는 `(회사코드, 아이디, 접속 IP)` 단위라
+    다른 IP의 실패가 정상 사용자를 잠그지 못한다.
     """
 
     __tablename__ = "login_attempt"
-    __table_args__ = (UniqueConstraint("org_code", "login_id", name="uq_login_attempt"),)
+    __table_args__ = (
+        UniqueConstraint("org_code", "login_id", "client_ip", name="uq_login_attempt_ip"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
     org_code: Mapped[str] = mapped_column(String(32))
     login_id: Mapped[str] = mapped_column(String(64))
+    client_ip: Mapped[str] = mapped_column(String(45), default="", server_default="")
     failed_count: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # 마지막 실패 시각 — 오래된 행 정리와 IP 단위 상한 계산에 쓴다
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), default=lambda: datetime.now(timezone.utc)
+    )

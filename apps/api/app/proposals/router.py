@@ -55,9 +55,7 @@ def parse_proposal_request(
     payload: ParseRequest, ctx: CurrentUser, db: DbSession
 ) -> ParseResponse:
     """로그인 사용자의 자연어 요청을 실제 LLM과 REGION DB로 구조화한다."""
-    if hasattr(ctx, "org_id"):
-        return service.parse_request_conditions(db, payload.text, org_id=ctx.org_id)
-    return service.parse_request_conditions(db, payload.text)
+    return service.parse_request_conditions(db, payload.text, org_id=ctx.org_id)
 
 
 @proposals_router.get("", response_model=ProposalListResponse)
@@ -79,8 +77,8 @@ def get_proposal(proposal_id: str, ctx: CurrentUser, db: DbSession) -> ProposalD
 def get_proposal_quality(
     proposal_id: str, ctx: CurrentUser, db: DbSession
 ) -> QualityResponse:
-    row = service._owned_proposal(db, proposal_id, ctx.org_id)
-    detail = service._detail(row)
+    row = service.get_owned_proposal(db, proposal_id, ctx.org_id)
+    detail = service.to_detail(row)
     return QualityResponse.model_validate(
         evaluate_proposal(db, detail, proactive=row.source_card_id is not None)
     )
@@ -93,7 +91,7 @@ def update_proposal(
     if payload.additionalRequest is not None:
         from app.proposals.course_editing import apply_additional_request
 
-        row = service._owned_proposal(db, proposal_id, ctx.org_id)
+        row = service.get_owned_proposal(db, proposal_id, ctx.org_id)
         proposal, diff = apply_additional_request(
             db, row, ctx.user.id, payload.additionalRequest
         )
@@ -108,7 +106,7 @@ def edit_proposal_course(
 ) -> CourseEditResponse:
     from app.proposals.course_editing import apply_course_operation
 
-    row = service._owned_proposal(db, proposal_id, ctx.org_id)
+    row = service.get_owned_proposal(db, proposal_id, ctx.org_id)
     return apply_course_operation(db, row, ctx.user.id, payload)
 
 
@@ -121,7 +119,7 @@ def get_course_alternatives(
 ) -> CourseAlternativesResponse:
     from app.proposals.course_editing import alternatives_for_item
 
-    row = service._owned_proposal(db, proposal_id, ctx.org_id)
+    row = service.get_owned_proposal(db, proposal_id, ctx.org_id)
     return CourseAlternativesResponse(
         alternatives=alternatives_for_item(db, row, item_id)
     )

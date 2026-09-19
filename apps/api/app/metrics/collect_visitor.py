@@ -198,6 +198,7 @@ async def run(start: date, end: date) -> None:
         for target in _daterange(start, end):
             print(await collect_one_day(client, db, target, region_map, legacy_map))
     finally:
+        await client.aclose()
         db.close()
 
 

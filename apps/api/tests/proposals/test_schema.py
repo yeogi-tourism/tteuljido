@@ -66,3 +66,17 @@ class ProposalSchemaTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_conditions_reject_oversized_place_lists() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    from app.proposals.schema import Conditions
+
+    base = {"ldongCode": "51110", "regionLabel": "춘천", "nights": 0, "days": 1}
+    Conditions.model_validate({**base, "mustPlaces": ["a"] * 20})
+    with pytest.raises(ValidationError):
+        Conditions.model_validate({**base, "mustPlaces": ["a"] * 21})
+    with pytest.raises(ValidationError):
+        Conditions.model_validate({**base, "excludePlaces": ["x" * 101]})

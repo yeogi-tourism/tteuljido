@@ -407,3 +407,113 @@
 
 - **대상:** docs/spec/deployment-spec.md(6-1, 6-1a), backup/db-2026-09-15.sql.gz(git 미추적), .gitignore(`/backup/`)
 - **사유:** `deployment-spec.md` 6-1 기존 절차(⑬ 마이그레이션·시드 → ⑭ 수집 배치 실행)대로면 EC2가 로컬에서 이미 청킹·임베딩 끝낸 지역(춘천·곡성·강남구, 청크 1081개 전부 임베딩 완료 — 오늘 로컬 DB 실측 확인)까지 처음부터 재수집·재임베딩해 Gemini 무료 티어 할당량을 배포 시점에 한 번 더 통째로 소모하게 된다. 로컬 `pgdata`를 `pg_dump`→EC2 `psql` restore로 먼저 옮기고, 수집 배치는 로컬에 없는 신규 지역만 증분으로 돌리도록 절차를 바꿨다(`collect_embeddings.py`가 `content_hash` 기준으로 이미 된 청크는 건너뛰어 재실행해도 안전하다는 점을 근거로 확인). 아직 실제 EC2 프로비저닝 전이라 문서만 선반영 — 배포 착수 전에 반드시 이 순서(⑬→⑭ restore→⑮ 증분 수집)를 따를 것. 로컬 백업본(`backup/db-2026-09-15.sql.gz`, 17MB)은 실수 커밋 방지 위해 `.gitignore`에 `/backup/` 추가, git엔 안 올림.
+
+---
+
+## 2026-09-16
+
+### 데이터 수집 범위에 부산 해운대구(26350)·서울 종로구(11110)·대구 중구(27110) 추가 — A1 일일 쿼터 소진으로 청킹·임베딩은 중단, 다음 세션에서 이어서 돌려야 함 (사용자=팀원1)
+
+- **대상:** apps/api/app/config.py(`COLLECT_TARGET_REGIONS` 기본값, `51110,12720,11680,26350,11110,27110`), apps/api/.env(동일 키, 세션 권한상 직접 못 건드려 사용자가 값 추가 — 강남구 때와 동일)
+- **사유:** 강남구에 이어 데모 지역을 3곳→6곳으로 늘리는 요청. `collect_places`(A1/A4/A5)·`collect_themes`(A6/A16, A7·A8·A11은 전국 수집이라 재실행 불필요)·`compute_completeness`까지는 세 지역 모두 정상 완료(해운대구 A1 194건, 종로구 A4 100건·A5 1476행, 중구 A4 100건·A5 384행 — 종로구·중구는 A1이 "오늘 이미 수집됨"으로 스킵됐는데 `compute_completeness`가 "569행 동일"로 보고한 걸 보면 이 두 지역은 오늘 세션 이전에 이미 A1이 한 번 돌아 있었던 상태였다, 버그 아님). 문제는 그다음 `rag.collect_chunks --regions 26350,11110,27110`(대상 896곳) — 138건째쯤에서 `QuotaExceededError: A1 오늘 예산 소진 (800/1000, 정지선 80%)`로 중단. 강남구 확장 때는 청크 수집까지 하루 안에 끝났는데(487청크, A1 소모가 그만큼 적었음), 이번엔 신규 지역 3곳(896곳, 강남구 확장 때의 거의 2배)을 한 번에 돌려 A1 콜이 chunk당 1회(`detailCommon2`)씩 나가는 구조라 하루 한도(1000, 정지선 800)를 다 못 채웠다. **현재 상태(실측, `place_chunk` 지역별 카운트)**: 해운대구 0청크(전혀 시작 못 함, 대상 목록에서 알파벳/코드 순으로 밀려 있었던 걸로 추정), 종로구 124청크, 중구 14청크 — 세 지역 다 미완. **`rag.collect_embeddings`는 아예 시작도 못 함.** A1 쿼터는 "내일까지 복구되지 않는다"(당일 자정 리셋으로 추정, 정확한 리셋 시각은 미확인) — 오늘은 여기서 중단하고 다음 세션에서 `docker compose exec api python -m app.rag.collect_chunks --regions 26350,11110,27110`부터 이어서 돌릴 것(이미 있는 청크는 건너뛰는 구조라 재실행 안전 — `collect_embeddings.py`와 동일한 `content_hash` 스킵 패턴인지는 다음 세션에서 `collect_chunks.py` 재확인 필요). **교훈**: 신규 지역을 한 번에 여러 곳 묶어서 청킹하면 A1 하루 한도에 걸릴 수 있다 — 강남구처럼 지역 하나씩 순차로 돌리거나, 하루 예산(1000, 정지선 800)을 감안해 지역 수를 미리 나눠 돌리는 게 안전. `config.py`는 6개 지역으로 커밋 전(사용자 확인 대기), `.env`는 사용자가 이미 반영·컨테이너 재생성 완료.
+
+### 서울 종로구 등 신규 14곳 파이프라인 실행 — 수집·테마매칭·완성도까지 완료, 청킹은 A1 쿼터 재소진으로 다시 중단 (사용자=팀원1)
+
+- **대상:** apps/api/app/places/{collect_places,collect_themes,compute_completeness}.py(실행만, 코드 변경 없음), apps/api/app/rag/collect_chunks.py(실행만)
+- **사유:** 사용자가 제시한 17개 시도별 대표 지역 후보를 실측 검증하며 이어서 확장했다. **세종(36110)은 A1 0건 — 관광지 데이터 자체가 없어 후보에서 제외.** 수원·청주·천안·전주는 "시" 상위코드가 A1 0건임을 실측으로 확인(TourAPI가 구 단위로만 데이터를 가짐) — 관광지 많은 하위 구로 대체(수원→팔달구 41115, 청주→상당구 43111, 천안→동남구 44131, 전주→완산구 52111). 인천 "제물포구"(28125)는 미추홀구(28177)와 별개로 실재하는 유효 코드임을 확인(예상과 달리 무효가 아니었다). 최종 15개 신규 지역(11110·26500·27110·28125·12210·30200·31170·12130·47130·48310·50130·41115·43111·44131·52111)으로 `collect_places`→`collect_themes`→`compute_completeness`까지 전부 정상 완료(장소 4,259건 신규 반영, 테마 전부 A6/A16 정상 매칭). **`collect_chunks --regions <15곳>` 실행 중 A1 일일 예산(800/1000 정지선)에 다시 걸려 798개 overview에서 중단** — 바로 위 항목(해운대구 등 3곳 확장)이 이미 그날 예산을 일부 썼던 상태 위에서 추가로 시도한 것이라 소진이 더 빨랐다. 신규 15곳 테마 청크는 전부 0건(overview 단계에서 죽어 테마 단계 진입 자체를 못함). **다음 세션은 A1 예산 복구 후 `collect_chunks --regions 11110,26500,27110,28125,12210,30200,31170,12130,47130,48310,50130,41115,43111,44131,52111`를 그대로 재실행**(이미 만든 overview는 건너뛰는 구조라 안전) — 남은 overview 약 3,461건, 하루 800건 기준 최소 5일 더 필요. ⚠️ **작업 시작 시 `config.py`에 이미 해운대구·종로구·중구를 추가한 uncommitted diff가 있는 걸 발견했다 — 이 세션이 만든 게 아니다.** 위 15곳 목록과 그 3곳(26350 해운대구·11110 종로구·27110 대구중구 — 뒤 둘은 이번 15곳과 겹침)을 합쳐 최종 `COLLECT_TARGET_REGIONS`를 사용자와 다시 정리해야 한다.
+
+---
+
+## 2026-09-17
+
+### 두 세션이 같은 작업 디렉토리에서 동시에 지역 확장 중이었던 걸 발견 — `config.py`/`.env`를 19개 지역으로 병합·확정 + A1 쿼터 복구분(800건) 청킹 진행 (사용자=팀원1)
+
+- **대상:** apps/api/app/config.py(`COLLECT_TARGET_REGIONS`), apps/api/.env(동일 키, 사용자가 직접 반영)
+- **사유:** 09-16 세션(위 두 항목)이 각각 독립적으로 지역을 확장하다 서로의 uncommitted diff를 발견 — **같은 워크트리가 아니라 진짜 같은 작업 디렉토리를 팀원1이 세션 두 개로 동시에 쓰고 있었다.** 한쪽(이 세션)은 부산 대표로 `26350`(해운대구)을, 다른 쪽은 `26500`(수영구)을 골랐고, 다른 쪽은 이미 수원·청주·천안·전주를 구 단위 코드(41115·43111·44131·52111)로 교정하고 세종(36110, A1 0건)을 제외한 상태였다. **둘 다 이미 A1 쿼터를 써서 실제 DB에 두 부산 지역 다 place 데이터가 있어**(해운대 194건·수영구 85건) 어느 한쪽도 버리지 않고 **19개 지역 전부 유지**로 병합(사용자 확인). 최종값: `51110,12720,11680,26350,26500,11110,27110,28125,12210,30200,31170,41115,43111,44131,52111,12130,47130,48310,50130`. `.env`는 이번에도 세션 권한이 막아 사용자가 반영했는데, **첫 번째·두 번째 시도 모두 컨테이너 안 실제 값(`docker compose exec api env | grep COLLECT_TARGET_REGIONS`)으로 재확인하니 반영이 안 돼 있었다** — 세 번째 시도에서야 실제 반영 확인됨(원인 불명, 파일 저장 누락 또는 다른 세션이 그 사이 값을 되돌렸을 가능성). **교훈: `.env` 변경은 사용자가 "완료함"이라고 답해도 컨테이너 안에서 실제 값을 재확인하기 전엔 믿지 말 것.**
+- **청킹 진행 상황:** 쿼터 리셋(UTC 자정) 후 신규 16개 지역(`26350,26500,11110,27110,28125,12210,30200,31170,41115,43111,44131,52111,12130,47130,48310,50130`) 대상 `rag.collect_chunks` 실행 — 오늘도 800건째에서 다시 `QuotaExceededError`로 중단(재실행은 idempotent라 안전). 전체 19개 지역 청크 수(실측, `place_chunk` 지역별 카운트): 종로구 204·강남구 487(완료)·여수시 169·동구(광주) 32·곡성군 117(완료)·해운대구 70·수영구 29·중구(대구) 31·제물포구 51·유성구 106·동구(울산) 22·수원팔달구 58·청주상당구 36·천안동남구 57·경주시 203·거제시 148·서귀포시 267·춘천시 477(완료)·전주완산구 120. **`place` 총 5,296건 대비 아직 다수 지역 미완** — 하루 800건 페이스로 최소 3~4일 더 필요(전날 추정과 동일 수준). **다음 세션은 A1 쿼터 복구 후 위와 같은 `collect_chunks --regions <16곳>` 명령 그대로 재실행**, 19개 지역 전부 청크 완료되면 `rag.collect_embeddings`로 넘어갈 것(임베딩은 분당 쿼터라 청킹과 별개 제약 — 강남구 확장 때처럼 재시도 루프 필요할 수 있음).
+
+### EC2 배포 착수 — 인스턴스 생성 + demo 배포용 실물 파일 3개 신규 작성 (사용자=팀원1)
+
+- **대상:** docker-compose.demo.yml(신규), Caddyfile(신규), scripts/deploy-web.sh(신규), .gitignore(`/web-build/` 추가)
+- **사유:** 제출 마감(9/21)이 4일 앞인데 `deployment-spec.md`는 계획 문서일 뿐 EC2 프로비저닝 자체를 아직 시작 안 한 상태였다(09-15 로그에 이미 기록돼 있던 사실을 09-17에 재확인). 배포 착수를 미루면 나머지 기능이 다 돼도 제출물이 접속 가능한 URL로 안 나온다 — 최우선으로 판단해 바로 시작. AWS 콘솔은 Claude Code가 계정 생성·결제 정보를 다룰 수 없어 사용자가 직접 클릭, Claude in Chrome으로 화면을 보며 실시간 안내 + 일부 폼 입력(이름·보안그룹 규칙·스토리지 크기)은 대행. **IAM 사용자(`tteuljido`, `AmazonEC2FullAccess` 직접 정책 연결) → EC2 인스턴스(`i-0bd500a34e5d9cdce`, 서울 리전, `t3.micro`, Ubuntu 26.04, gp3 20GiB, 키페어 `tteuljido.pem`) 순서로 생성 완료.** AMI는 스펙 문서가 22.04로 적어놨지만 콘솔 Quick Start 기본값이 이미 26.04(2026년 시점 최신 LTS)라 그대로 진행 — 프리티어 자격은 동일하게 유지됨(실측 확인). 보안그룹은 SSH만 생성 시점 접속 IP로 제한, HTTP·HTTPS는 전체 허용, 3000·8000·5432는 열지 않음(스펙 4-2 그대로). 로컬에는 `deployment-spec.md` 4-3·4-4가 코드 블록으로만 갖고 있던 demo 배포용 규격을 실제 파일로 처음 옮겼다 — `docker-compose.demo.yml`(caddy+web+api+db 4서비스, 로컬 개발용 `docker-compose.yml`은 그대로 둠), `Caddyfile`(`/api/*` → FastAPI, strip_prefix 안 함), `scripts/deploy-web.sh`(로컬 빌드 → rsync 전송, `NEXT_PUBLIC_API_BASE_URL` unset·`NEXT_PUBLIC_DATA_SOURCE=api` export 고정). **아직 안 끝난 것**: Elastic IP 미할당(현재 퍼블릭 IP `54.180.99.89`는 재부팅 시 바뀌는 임시값), DuckDNS 서브도메인 미생성, SSH 접속 이후 단계(스왑·docker 설치·repo clone·`.env` 작성·pg_dump 이관·마이그레이션) 전부 다음 세션 몫. `apps/api/.env`·`.env.example`은 이번에도 세션 권한이 막아 직접 못 건드림 — 5-1절 표 기준으로 사용자가 직접 채워야 한다.
+
+## 2026-09-18
+
+### 상품생성 실패 버그 수정 — Conditions.flags.lodging 강제 덮어쓰기 제거 + 죽은 코드(_make_schedulable) 삭제 (사용자=팀원1)
+
+- **대상:** apps/api/app/proposals/schema.py, apps/api/app/proposals/candidate_generation.py, apps/api/app/proposals/candidate_planning.py, apps/api/tests/proposals/test_candidate_generation.py
+- **사유:** 사용자가 거제시 캠핑 기회카드에서 "이 아이디어로 상품" 클릭 시 상품 생성이 실패한다고 스크린샷으로 제보(에러: "필수 조건은 만족하지만 검색 질의에 맞는 관광정보를 찾지 못했습니다"). `Conditions.validate_period()`가 `self.flags.lodging = self.nights > 0`로 **사용자가 체크했는지와 무관하게** 1박 이상이면 숙박 플래그를 강제로 켜고 있었고, 이 플래그가 그대로 `service.py::build_evidence_request()`의 RAG 검색 `categories`/검색어에 들어가 "숙박" 쪽으로 편향시켰다. 필수 장소(mustPlaces)가 음식점 등 다른 카테고리면 검색 결과가 0건이 되는 구조였다. 이 로직은 `develop` 병합으로 들어온 팀원 코드라 임의로 고치지 않고 원인을 설명한 뒤 사용자 승인을 받아 수정했다. **강제 덮어쓰기 줄을 삭제**하고, `flags.lodging`은 사용자가 실제로 체크한 값 그대로 두도록 바꿨다. 대신 "다박 여행인데 숙박 장소가 후보에 없으면 실패시켜야 한다"는 원래 의도는 `candidate_generation.py`의 검증 두 곳에 `conditions.nights > 0`을 OR 조건으로 추가해 유지했다(`course_editing.py`가 이미 이 패턴이라 그걸 기준으로 맞췄다). **실측**: 거제시(48310)·2박3일·무장애·필수장소="바릇"(음식점)·제외장소="앵산" 조건으로 실제 로컬 DB against `get_evidence_package()`를 직접 호출 — 수정 전엔 `categories=['숙박']`·쿼리에 "숙박 포함"이 강제로 들어갔던 것이, 수정 후엔 `categories=[]`·해당 문구 없음으로 바뀌었고 160개 장소(필수장소 "바릇" 포함)가 정상 반환됨을 확인.
+- 같은 작업 중 `candidate_planning.py::_make_schedulable()`(하루 음식점 상한 초과 시 다른 카테고리 장소로 "대체"하려던 함수)가 `plan_candidate()` 어디서도 호출되지 않는 죽은 코드임을 발견 — `candidate_rules.py::select_places_for_candidate()`의 역할별 상한(`limits`)이 선택 단계에서 이미 상한 초과분을 걸러내고 있어 같은 문제를 다른 방식(치환이 아니라 배제)으로 대체하고 있었다(직접 계산·실행으로 확인). 함수를 삭제하고, 이를 전제로 짜여 있던 테스트(대체 발생을 기대하던 `test_planning_replaces_food_over_daily_limit_without_another_llm_call`)를 실제 동작(배제, 대체 없음)에 맞춰 `test_planning_excludes_food_over_daily_limit_without_another_llm_call`로 재작성했다.
+- pytest 전체 실행 결과 108 passed·6 skipped, 관련 항목 전부 통과. **무관한 사전 존재 실패 1건**(`test_storage_service.py::test_confirm_rejects_theme_failure_and_unacknowledged_warnings`)을 발견했으나 오늘 수정 전 develop 병합본에서도 이미 실패함을 `git stash`로 대조 확인 — 오늘 스코프 밖이라 손대지 않고 팀원 확인이 필요한 별도 이슈로 남긴다.
+- 로컬 admin 로그인 비번도 이번에 재확인·재설정했다: EC2 덤프를 로컬로 복원한 이후 GOKSEONG·CHUNCHEON 두 admin 계정의 해시가 이 문서 2026-09-12 기록(`admin123`)과 달라져 있어 401이 났다(실측). `hash_password('admin123')`로 재해시해 DB 직접 UPDATE, curl 로그인 200으로 재확인했다 — 로컬 전용, 코드/정본 문서에는 값 자체를 남기지 않는다(기존 원칙 유지).
+- 이 변경은 로컬에만 적용했고 아직 커밋·배포 전이다(브랜치 `feat/region-expansion-and-deploy-start`, `develop` 병합 커밋 `9821566` 위 uncommitted). 커밋 여부는 다음 세션에서 사용자 확인 후 진행한다.
+
+### GitHub Dependabot 취약점 대응 — next.js 16.3.0→16.3.5, js-yaml override 4.3.2 (사용자=팀원1)
+
+- **대상:** apps/web/package.json, apps/web/package-lock.json, apps/api/requirements-dev.txt
+- **사유:** 직전 커밋(9a74c7d) 푸시 직후 GitHub이 default 브랜치에 dependabot 경고 7건(critical 2·high 4·moderate 1)을 띄웠다. `gh api repos/.../dependabot/alerts`로 전수 확인한 결과: **critical 2건(#4·#6)이 전부 `next` 16.3.0의 알려진 RCE**(AVIF 이미지 최적화 시 libheif 경유 RCE, Windows 호스팅 시 경로순회 RCE — 후자는 EC2가 Linux라 직접 위험도는 낮지만 GitHub 심각도 판정과 무관하게 최신 패치가 있어 같이 해결)였고, high 1건(#2, `sharp`)도 next가 내부적으로 물고 있는 버전이라 next만 올리면 같이 해결됨. 패치 버전(`16.3.3`) 이상이 이미 나와 있어 **최신 안정판 `16.3.5`로 업그레이드**(`eslint-config-next`도 버전 맞춰 동반 업그레이드). js-yaml(high, #7)은 eslint 개발 의존성(`eslint→@eslint/eslintrc→js-yaml`)이라 런타임에는 안 실리지만, `package.json`에 `overrides: {"js-yaml": "^4.3.2"}`를 추가해 패치 버전으로 강제 고정했다. pytest(medium, #1)는 `requirements-dev.txt`에서 `8.3.5`→`9.0.3`으로 올렸다 — 로컬 `.venv`에 설치해 전체 테스트(114개) 재실행, 결과 동일(108 passed·6 skipped·기존에도 있던 무관 실패 1건 그대로)해서 호환성 문제 없음을 확인했다. **image-size(high, #8·#9)는 `pptxgenjs@4.0.1`이 내부에서 물고 있는 버전인데, 두 CVE 다 `first_patched_version: null`(2026-09-18 기준 업스트림에 패치 자체가 없음) — 지금은 고칠 방법이 없어 그대로 남긴다.** 프론트 검증: `npx tsc --noEmit`·`npm run lint`·`npm run build` 셋 다 통과(라우트 12개 정상 생성, Turbopack 빌드 이상 없음).
+- **남은 것:** image-size 취약점은 업스트림 패치 나올 때까지 대기 — 주기적으로 `npm audit` 재확인 필요. 그 외 6건은 이번에 전부 해결.
+
+## 2026-09-19
+
+### 지역 선택 버그 8개 수정 — 근본 원인은 곡성군이 지역 필터에서 빠져 있던 것 (사용자=팀원1)
+
+- **대상:** apps/web/lib/api/regions.ts, apps/web/lib/regionContext.tsx, apps/web/components/dashboard/KoreaMap.tsx, apps/web/components/ui/AppShell.tsx, apps/web/components/ui/RegionSelector.tsx(삭제), apps/web/app/dashboard/page.tsx, apps/web/app/proposals/new/page.tsx, apps/web/app/login/page.tsx
+- **사유:** 사용자가 조직(춘천/곡성)을 바꿔가며 로그인해도 화면 지역이 안 바뀌고, 지도·기회알림 클릭이 엉뚱한 지역으로 가고, 로그인 화면에서 런타임 에러가 뜬다고 제보 — 콘솔 디버그 로그(`orgValid: false`)로 추적한 결과 `getActualRegions()`의 통합 특별시 예외 필터가 곡성군(`12720`)을 빠뜨려 **전 지역 선택기 목록에서 곡성군 자체가 사라져 있었다**(곡성은 춘천과 함께 이 프로젝트의 원래 데모 대상 지역, `mockRegions`에도 항목이 없었다). 이게 유효성 검사 기준 목록이라 곡성 조직 로그인 시 관할 지역이 "목록에 없는 값"으로 판정돼 기본값(춘천)으로 밀려났다 — 지역 셀렉터 부재와 로그인 시 기본지역 오류가 같은 원인이었다. 필터에 `12720` 추가, `mockRegions`에도 곡성군 항목 추가.
+- 같은 세션에서 함께 고친 것들: ① 지도/기회알림 클릭이 시도의 "첫 지역"이 아니라 그 시도 안에서 기회 카드가 가장 많은 시군구로 이동하도록(`KoreaMap.tsx`) — 부산 수영구가 기회지역인데 부산 중구로 가던 문제. ② 헤더의 `<RegionSelector />`를 전 화면에서 제거하고 `RegionSelector.tsx` 파일 자체를 삭제 — 대시보드·기획만들기가 각자 자체 선택기를 갖고 있어 헤더 것과 중복돼 이질감이 있었다(사용자 지적). ③ 트렌드 레이더·기획만들기의 지역 선택 UI를 검색 콤보박스에서 **광역/기초 2단 `<select>`로 통일** — 사용자가 "서울로 이전에는 서울 선택만 하면 됬었잖아 그렇게 하고 싶다고"로 명시적으로 정정, 두 화면 다 같은 패턴으로 맞췄다. ④ `regionContext.tsx`의 sessionStorage 키를 조직별로 분리(`tj:region:{orgCode}`)하고, 조직 전환 가드에서 `current !== DEFAULT_LDONG` 조건을 제거 — 이 조건이 "새로고침 없이 로그아웃 후 다른 조직으로 로그인"한 경우 이전 조직이 남긴 값을 "이미 정해진 값"으로 오판해 새 조직 기본값 적용을 막고 있었다(곡성 로그인 후 새로고침 없이 춘천으로 바꿔도 화면이 곡성으로 남던 원인). ⑤ `getRegions()`를 `orgCode`가 있을 때만 호출하고 `ApiError`의 `UNAUTHENTICATED`를 방어적으로 catch — 로그인 전 페이지에서도 무조건 호출되면서 401이 안 잡힌 예외로 Next.js 에러 오버레이가 뜨던 버그였다.
+- 총 8개 커밋(`ba42262 → 27b3e46`). `regions.ts` 필터 버그 자체는 두 번째 시도에서야 잡혔다 — 첫 커밋(`8be5732`)은 sessionStorage 복원 타이밍만 고쳤는데 여전히 재현돼서, 콘솔 로그로 `orgValid: false`를 직접 찍어 확인하고서야 진짜 원인(필터 누락)을 발견했다(`6dd7c86`).
+
+### EC2 배포 상태 실측 재확인 — Elastic IP·DuckDNS·컨테이너 이미 정상 가동 중 (사용자=팀원1)
+
+- **대상:** docs/checklist-team1.md(0장 배포 행)
+- **사유:** 문서(09-17 기록)는 "Elastic IP 할당이 다음 필수 단계"로 남아 있었는데, 오늘 SSH로 직접 접속(`43.202.243.90`)해 확인하니 Elastic IP·DuckDNS(`tteuljido.duckdns.org`) 연결과 `docker compose ps` 기준 api/caddy/web/db 4개 컨테이너 20시간+ 가동이 이미 끝나 있었다. 언제 누가 마쳤는지는 기록에 없다 — 실측이 문서보다 앞서 있던 사례라 문서만 실제 상태로 정정. EC2에는 아직 오늘 지역버그 수정 8개 커밋과 develop 병합(PR #60)이 반영 안 된 구버전이 올라가 있어 재배포가 남았다.
+
+### Gemini 임베딩 일일 쿼터(1,000건) 첫 실측 — 정본 문서 정정 (사용자=팀원1)
+
+- **대상:** docs/spec/functional-spec.md(F-R2)
+- **사유:** 청킹은 19개 수집 대상 지역 전부 100% 완료(DB 카운트로 확인)됐고 임베딩을 이어 돌리다 3,056/6,274건(약 49%)에서 멈췄다. 원인은 분당 100건 쿼터가 아니라 **일일 1,000건 쿼터**(`EmbedContentRequestsPerDayPerProjectPerModel-FreeTier`)로, 오늘 처음 실제로 걸려봤다 — 기존 F-R2엔 "일일 한도 없음"으로 잘못 적혀 있었다. 이 상태로 방치하면 다음 세션이 "임베딩은 분당 쿼터만 있으니 그냥 돌리면 된다"고 잘못 판단해 계속 실패를 반복할 것 — 청킹(A1)과 같은 "다음날까지 복구 불가" 제약임을 정본에 남겼다. 오늘은 루프(`embed_loop.sh`) 정지, 남은 3,218개 청크는 내일 쿼터 리셋 후 재개.
+
+### 관광데이터 공모전 운영계정(A1·A3 트래픽 증설) 신청 착수 — 심사 필수 아님을 확인 (사용자=팀원1)
+
+- **대상:** (레포 외부, data.go.kr 신청 폼)
+- **사유:** 주최측이 "운영계정 신청 시 승인이 간헐적으로 보류되는 포털 오류가 있다"는 공지 메일을 보내와, 사용자가 운영계정이 API 호출량을 늘려주는지 문의했다. 확인 결과 **운영계정 전환은 심사와 무관한 선택 사항이며, 전환 안 하고 개발계정으로 심사 자료를 제출해도 불이익이 없다**(주최측 공지 원문 그대로) — 그래도 남은 수집·재현 작업이 트래픽 여유가 있으면 편해지므로 신청은 계속 진행. 서비스명·설명·기능설명·썸네일까지 입력했으나 최종 제출 여부는 이번 세션에서 확인 못 함 — 다음 세션에서 사용자에게 확인 필요.
+
+### 백엔드 점검 수정 ① — 확정 시 미확인 경고 차단(BUG-01) + 로그인 잠금 IP 단위화(SEC-01) (사용자=팀원1)
+
+- **대상:** `proposals/service.py::update_proposal`, `auth/{models,service,router}.py`, 마이그레이션 `20260919_1000`, `seeds.py`, `docker-compose.demo.yml`, `api-contract.md` 4장·PATCH 절, `functional-spec.md` F-A1
+- **사유:** ① 명세(F-E3·api-contract)는 "모든 경고를 확인해야 확정"인데 코드는 `acknowledgedWarningIds`를 버려 `unverified-*` 경고가 확인 없이 확정됐고, 테스트 1건이 빨간 채 남아 있었다 — 명세가 정답이라 코드를 고쳤다(하드 경고는 확인 무관 계속 차단). ② 잠금 키가 `(회사코드, 아이디)`뿐이라 회사코드와 `admin`만 알면 누구든 10회 실패로 시연 계정을 10분간 잠글 수 있었고 해제 수단이 없었다 → 키에 접속 IP를 추가(`client_ip`, 유니크 재정의)하고, 관리자 `POST /api/org/members/{id}/unlock`을 추가, 시연 시드 아이디를 `gs_ops`/`cc_ops`로 변경(기존 DB의 `admin`은 그대로 남고 시드 재실행 시 새 계정이 추가됨), demo uvicorn에 `--proxy-headers --forwarded-allow-ips=*`(api 포트가 외부에 안 열려 있고 Caddy가 클라이언트 XFF를 덮어써 위조 불가). 검증: pytest 전부 통과, IP A 11회 실패 후 IP B 로그인 200·A는 401, unlock(204) 후 A 로그인 200을 실제 uvicorn+curl로 확인.
+
+### 요청형 근거 경로 RAG 우선 + 카탈로그 폴백으로 복구(DOC-01, A안) (사용자=팀원1)
+
+- **대상:** `proposals/service.py::get_evidence_package`(+`_operational_package`, `_verify_generated_places`), `functional-spec.md` F-R6, `api-contract.md` 2장 머리말
+- **사유:** 2026-09-17 커밋 `3f0ca50`이 임베딩 무료 티어 쿼터(일 1,000건 — 6,274청크 중 49% 완료) 때문에 운영 경로를 `catalog_evidence`(지역 PLACE 전량 규칙 선별)로 우회했는데 문서·docstring은 계속 "RAG"라고 적혀 있어 코드 대조 시 불일치였다. RAG 단독 전환은 임베딩 미완이라 위험하므로 **RAG 우선 → 청크 없음/예외/일정 구성 불가면 카탈로그 폴백**(응답 `relaxedConditions=["evidenceSource:catalog"]`+`fallbackMessage`)으로 절충했다. **발견한 함정:** `build_evidence_request`가 식사·숙박 플래그를 `categories` 하드 필터로 바꿔 RAG 결과가 음식점뿐이 돼 항상 폴백됐다 — RAG 시도에서는 categories를 비운다(플래그는 선호). 생성 후 F-R7 검증도 실제 호출로 연결. 검증(복제 DB, mock LLM): 춘천 생성 시 `LLM_RUN_LOG.evidence_ids`에 `ev-chunk-*` 포함·`RERANK_LOG` +1, 청크를 지운 곡성은 폴백 메시지 반환. **실키 Gemini 임베딩 경로는 쿼터 소진으로 미검증.**
+
+### 추천 이유 규칙 기반 전환·근거 표시 정리(DOC-05+UX-01, TTJ058 1차) (사용자=팀원1)
+
+- **대상:** `proposals/candidate_planning.py`, `observability/quality.py`, `shared/llm/preamble.py`, `proposals/{schema,candidate_generation,course_editing}.py`, `documents/service.py`, `functional-spec.md` F-Q1
+- **사유:** 추천 이유가 Gemini 자유 문장이라 영어가 섞이고 근거 대조가 없었으며 기획서에 `place:…:fetch:<uuid>` 같은 내부 ID가 그대로 찍혔다. 이미 있던 `attribution.build_reasons()`를 연결해 이유를 검증 테마·중심/연관·순위·충족도로 조립한 한국어 문장으로 채웠고(카탈로그 폴백 패키지에는 순위 문장 생략 — 리랭킹을 안 거쳤으므로), 후보 title·concept의 근거 밖 수치는 "(수치 확인 필요)"로 치환, SP-CORE 8번(한국어)·라틴 문자 40% 초과 시 폴백 추가. `CourseEvidence.reason` 상한은 리포트의 300이 아니라 500 — 서버 조립 문장이 300자를 넘을 수 있어서다. `update_proposal`은 제목·콘셉트를 바꾸지 못하므로 치환은 create·repair에만 적용. 프론트(`CourseStory.tsx:22`, `EvidenceModal`)는 이 세션 범위 밖이라 미수정.
+
+### 문서·홍보물은 LLM 미사용으로 최종 확정 + 명세 최소 충족(DOC-02) (사용자=팀원1)
+
+- **대상:** `documents/{service,promo,schema}.py`, `config.py`(`PROMO_CHANNELS`·`SUMMARY_MAX_CHARS`), `api-contract.md` 3장 재작성, `prompt-spec.md` 1장(PRM-04~07 미사용 표기), `functional-spec.md` F-G1·F-G2
+- **사유:** 명세는 PRM-04~07 LLM 생성이었으나 구현은 규칙 기반이라 문서·코드가 어긋났다. 남은 기간에 프롬프트 품질·무료 티어 쿼터를 검증할 수 없고 규칙 기반이 재현 가능·환각 0이라 **LLM 미사용을 최종 결정**하고 문서를 맞췄다. 코드는 채널을 `PROMO_CHANNELS` 설정(기본 150/800/1000/45)으로 옮기고 정보량이 다른 변형 중 상한 안에 드는 가장 풍부한 것을 고르도록 했다(기존 2200/10000/3000/90 + `charLimit=max(limit,len)`은 초과가 절대 보고되지 않는 구조였다) — **그 결과 채널 카피가 이전보다 훨씬 짧아졌다**(예: 인스타 67자). 카드뉴스 제목 20·본문 80자, `photos`(A9·A12, 미검증은 자동 선택 안 함)·`languages`(A10) 연결, `document` 응답 `validation` 추가, 코스 밖 장소명이 든 채널은 고정 문구로 대체. 채널 키는 리포트의 `sms` 대신 기존 프론트 호환을 위해 `message` 유지.
+
+### 입력 상한(SEC-03)·demo API 문서 비공개(SEC-04)·기회 카드 재계산 배치(OPS-01) (사용자=팀원1)
+
+- **대상:** `proposals/schema.py`, `main.py`, `Caddyfile`, `jobs/opportunity.py`(신규), `deployment-spec.md` 7-2
+- **사유:** ① 필수/제외 장소·경고·코스 배열에 상한이 없어 프롬프트 토큰 폭증·JSONB 비대화가 가능했다(장소 20개·항목 100자, 코스 120 — 15일 일정의 정상 상한이 100을 넘어 리포트의 60 대신 120, 경고 100, 근거 이유 500) + Caddy `/api/*` 본문 1MB(양식 업로드 경로만 11MB 예외). ② demo에서 `/api/docs`·`/api/openapi.json`이 인증 없이 열려 있었다 → `APP_ENV != local`이면 404. ③ 기회 카드 재계산 호출부가 스모크 스크립트뿐이라 `review_by`가 지나도 갱신·재알림이 안 됐다 → `python -m app.jobs.opportunity`(JOB_RUN 기록, 03:30 cron). 검증: 복제 DB에서 실행해 `job_run` 성공 행·`opportunity_card.computed_at` 갱신 확인, demo 모드 uvicorn에서 docs 404·local 200, 상한 초과 요청 400.
+
+### Gemini 임베딩 재개 시도 — 일일 쿼터 소진으로 0건 진행 (사용자=팀원1)
+
+- **대상:** (코드 변경 없음) 로컬 DB `place_chunk`
+- **사유:** 사용자가 "이어서 하던 임베딩 작업 마저 해"라고 해 `docker exec tteuljido-api-1 python -m app.rag.collect_embeddings`를 실행했으나 `EmbedContentRequestsPerDayPerProject` 일일 1,000건이 이미 소진돼 41개 배치 전부 429, 신규 임베딩 0건(DB는 3,056/6,274 그대로, 남은 3,218). 한도는 UTC 자정(KST 09:00)에 리셋되므로 그 뒤 같은 명령을 재실행하면 남은 청크만 처리된다(해시 기준 idempotent). 실키는 컨테이너 환경(`LLM_API_KEY`)에 설정돼 있음을 확인했다(값은 열람하지 않음).
+
+### 백엔드 점검 수정 ② — 남은 Medium 8건 (SEC-02·SEC-05·OPS-02~05·DOC-03·DOC-04) (사용자=팀원1)
+
+- **대상:** `proposals/{service,candidate_generation,candidate_planning,course_editing}.py`, `auth/cleanup.py`(신규)·`jobs/collect.py`, `shared/fetch_log.py`·`config.py`, `README.md`, `api-contract.md`·`backend-structure.md`·`deployment-spec.md`·`functional-spec.md`
+- **사유:** ① SEC-02 — `PATCH`의 `course[]`가 `evidence`·`placeName`·`unverified`를 클라이언트 값 그대로 저장·인쇄해 "공식 출처" 위조가 가능했다 → 저장 전에 이미 저장된 후보·코스에서 같은 `contentId`의 값을 찾아 덮고, 처음 보는 장소는 실제 PLACE·청크로 재조립(없으면 400). 위조 `sourceApi`로 PATCH 후 GET·문서에 위조 문구 0건 실측. ② OPS-03 — 3안 중 하나만 일정 배치·재검증에 실패해도 전체 400이던 것을 후보별로 처리해 실패 유형만 빼고 1~3안 반환(사유는 `conditionSummary.relaxed`, 전부 실패면 기존처럼 400). 단 근거 부족(관광지·식사 최소 수)은 3안 공통이라 여전히 전체 실패다. ③ OPS-02 — AI 생성 실패 시 조용히 규칙 기반으로 바꾸던 것에 `fallbackMessage`를 붙이고 폴백 제목·콘셉트를 `audience`·테마로 조립("가족" 하드코딩 제거; 무장애 결정적 경로는 설계상 그대로라 메시지 없음). mock LLM 출력이 스키마를 못 맞춰 실제로 폴백 메시지가 뜨는 것을 확인. ④ OPS-04 — 코스 편집 후보 조회 쿼리 200회 안팎 → 4회(최신 청크 `DISTINCT ON` + 테마 일괄), 이력은 `selectinload`. ⑤ SEC-05 — 만료 세션과 실패 카운터 0·잠금 끝난 시도 행을 지우는 `cleanup_auth` 일일 job을 `app.jobs.collect`에 등록. **한계:** `login_attempt`에 시각 컬럼이 없어 "30일 지난 행" 삭제와 IP 전체 시도 상한은 못 넣었다(필요하면 컬럼 추가 마이그레이션). ⑥ OPS-05 — 포털이 KST 자정에 리셋하는지 **확인하지 못했다**(리포트도 추정) → 기본 동작은 그대로 두고 `QUOTA_RESET_TZ`(기본 UTC)만 설정으로 뺐다. 확인되면 `Asia/Seoul`로 바꾼다. ⑦ DOC-03 — api-contract 2장 `/parse`·`POST /proposals`·`/to-proposal` 응답을 실제 shape으로 재작성(flags 키는 한글 alias), backend-structure 구현 상태, `LLM_RETRY_MAX`를 코드값 0으로 통일(F-Q2에 현재 정책 병기). ⑧ DOC-04 — README에 데이터 적재 절(덤프 복원 A안은 빈 DB에 실제로 복원해 place 843·region 269·chunk 1081 확인, B안은 명령 순서).
+
+### 백엔드 점검 수정 ③ — 남은 Low 전부 + SEC-05 잔여 + /api/health 확장 + 의존성 상향 (사용자=팀원1)
+
+- **대상:** `auth/*`(cleanup·service·router·models), `opportunities/*`(회사별 읽음), `observability/service.py`, `shared/tour_api.py`·collect 8종, `proposals/*`, `documents/router.py`, `main.py`, `config.py`, `Dockerfile`·`.dockerignore`·`docker-compose.demo.yml`, `requirements.txt`, 마이그레이션 `20260919_1100`·`20260919_1200`, 관련 명세
+- **사유:** 사용자가 "7장 제외 남은 건 Low 포함 전부 마무리"라고 지시. ① SEC-05 잔여 — `login_attempt.updated_at`을 추가해 30일 넘은 행 정리와 "한 IP가 10분 안에 서로 다른 계정 20개로 실패하면 그 IP 차단"을 구현(계정 대입 방지). ② SEC-06 — 카드 읽음이 전 회사 공용이라 곡성군청이 읽으면 춘천투어 알림도 사라지던 것을 `opportunity_card_read(card_id, org_id)`로 회사별 분리(기존 읽음은 모든 회사가 읽은 것으로 이전, 재알림은 모든 회사 읽음 해제). `scripts/notification_smoke.py`는 옛 `card.read_at` 기준이라 낡음. ③ BUG-02/03 — 비밀번호 변경 후 재로그인 대신 세션 직접 발급, 첫 시도 유니크 충돌은 `ON CONFLICT DO NOTHING`. ④ QUAL-04 — LLM 로그를 호출자 세션이 아니라 독립 세션에 커밋. ⑤ OPS-07 — 주입 없는 `TourApiClient`가 HTTP 클라이언트를 재사용하고 수집기가 `aclose()`. ⑥ OPS-06·SEC-07 — demo api가 기동 시 `alembic upgrade head` 실행(uvicorn 워커 1개 전제 주석), Dockerfile non-root(uid 10001)+`.dockerignore`에 tests/scripts/evals(빌드·id·import 확인). ⑦ DEP-01 — `pip-audit` 결과 직접 의존성은 이상 없으나 fastapi 0.115가 고정하던 starlette 0.41.3에 취약점 7건(수정 1.3.1) → fastapi 0.141.1·starlette 1.6.0으로 상향, 스크래치 venv에서 pytest 전체와 실서버 로그인·생성·읽음 흐름 통과 후 반영. ⑧ QUAL-01/02/03 — 죽은 `COLLECT_TARGET_REGIONS` 첫 정의·`__import__("uuid")`·무의미 `hasattr` 분기·`python-docx`·미사용 후보 생성 함수 2개 삭제, 라우터의 private 함수 호출은 `get_owned_proposal`/`to_detail`/`proposal_detail`로 공개화, 문서 라우터 `HTTPException`→`AppError`(에러 계약 통일), 검색어 `%`·`_` 이스케이프. ⑨ `/api/health`에 적재 건수·외부 키 설정 여부 추가(DB 실패 시 degraded). **미확인:** OPS-05 포털 KST 리셋 여부, `rag/attribution·coverage` 런타임 연결(7-5).

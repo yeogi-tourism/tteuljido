@@ -5,7 +5,7 @@
 > 담당 구분의 근거는 `requirements.md` 1장 각 항목의 "담당" 표기다.
 >
 > 짝 문서: `checklist-team2.md` · 문서 전체 안내: `README.md`
-> 최종 갱신: 2026-09-12
+> 최종 갱신: 2026-09-19
 
 ---
 
@@ -60,7 +60,8 @@
 
 | 영역 | 상태 |
 |---|---|
-| 프론트 (`apps/web`) | 전 화면이 가짜 데이터(mock)로 동작 중. 상세는 `frontend-progress.md` |
+| 프론트 (`apps/web`) | **이 줄은 낡은 정보였다 — 2026-09-17 확인 시 이미 실 API 연동 완료 상태.** `grep -rln "mocks/" apps/web/app apps/web/components`가 빈 결과(실측). `frontend-progress.md`에 이미 "팀원1 도메인은 실 API에 붙었다"(09-07) 기록돼 있었는데 이 표만 안 고쳐져 있었다 — 상세는 `frontend-progress.md` |
+| 배포 | **가동 중 — 2026-09-19 실측 재확인.** 이 줄의 "Elastic IP 할당이 다음 필수 단계" 문구는 낡은 정보였다 — SSH 접속(`ssh -i ~/Downloads/tteuljido.pem ubuntu@43.202.243.90`)해 직접 확인한 결과 Elastic IP `43.202.243.90` 이미 연결돼 있고, DuckDNS `tteuljido.duckdns.org`도 이미 그 IP로 연결돼 있으며, `docker compose ps`로 `api`·`caddy`·`web`·`db` 4개 컨테이너 전부 20시간+ 정상 가동 확인(`curl`로 200/`/health`/`/docs` 응답도 재확인). 다만 **EC2에는 아직 오늘(2026-09-18~19) 지역 선택 버그 수정 8개 커밋과 이번 develop 머지(PR #60)가 반영 안 된 구버전이 올라가 있다** — 다음 재배포 때 반영해야 함. EC2 안에서 오늘 develop 머지 이전 커밋(`93034df`)과 동일한 내용의 uncommitted 로컬 수정이 발견됐는데, 로컬 쪽이 이미 더 나은 버전(`9a74c7d`)으로 대체돼 있어 안전하게 버려도 되는 것으로 판단(재배포 시 자연히 덮어씀) |
 | 백엔드 (`apps/api`) | **P1·P1-A·P2·P3·P4 완료, P5는 팀원1 몫 전부 완료(TTJ017~025 전부, TTJ024는 팀원1 몫만), 🎉 P6 전체 완료(TTJ026~**TTJ033** 전부, 2026-09-03) — **🎉 P7(TTJ055·TTJ056·TTJ061) 전체 완료(2026-09-04)**: TTJ055(관광사진 후보 매칭, 브랜치 `feat/p7-ttj055-photo-matching`)·TTJ056(공식 다국어 정보 매칭, 브랜치 `feat/p7-ttj056-lang-matching`, TTJ055 위 스택)·TTJ061(RAG 검색 품질 평가, 브랜치 `feat/p7-ttj061-rag-eval`) — `app/rag/evaluation.py`+`scripts/rag_eval.py`+`apps/api/evals/rag_eval_baseline.json`, 새 테이블 없음·런타임 경로 아님. **PR #31(TTJ055)·#33(TTJ056) 머지 완료. PR #34(TTJ061)는 rebase로 conflict 해소, 머지는 사용자 몫.** `config`·`db`·`exceptions`·`main`·`auth`·`tour_api`·**`rag/evidence`**(F-R6 근거 패키지 조립 — TTJ031로 실구현 완료, mock 아님)·**`rag/verification`**(F-R7 생성 장소 존재 검증 — TTJ032, 생성 **후** 호출이라 `evidence.py`와 파일을 나눴다)·**`rag/attribution`**(TTJ033 장소별 출처 표시 — 검증 **후** 호출, DB를 모르는 순수 함수. 화면 M1 근거 상세 모달의 여섯 줄과 1:1)·`rag/chunking`·`rag/embedding`·**`rag/search`**(F-R3 필터+F-R4 하이브리드검색+F-R5 리랭킹 진입점)·**`rag/rerank`**(F-R5 4항목 가중합, 순수함수)·`regions`·`metrics`·`places`·`jobs`·`trends`·**`opportunities`** 동작. `shared/llm/`도 완료(생성+임베딩 둘 다, 아래 LLM 행) — TTJ020이 생성 첫 실사용(`generate()` 호출 실측 확인), TTJ021은 LLM 미사용(순수 규칙 기반), TTJ022는 `reason`에 LLM 텍스트를 아예 인용하지 않음(카드 생성 자체는 LLM 실패와 무관하게 동작, 실측 확인), TTJ027이 임베딩 첫 실사용. 도메인 라우터는 `auth`·`org`·`regions`·`trends`·**`opportunities`**(`GET /api/opportunities`+`POST /{id}/read`(TTJ025)+`POST /{id}/to-proposal`(TTJ024), 엔드포인트 3개 전부 등록 완료) 등록됨 — `proposals`·`documents`는 아직 빈 파일(TTJ024도 `POST /api/proposals`가 `sourceCardId`를 받는 쪽은 팀원2 몫으로 남아 있음). `OPPORTUNITY_CARD`/`OPPORTUNITY_PLACE`(TTJ022)·`NOTIFICATION`(TTJ025)·**`PLACE_CHUNK`**(TTJ026, 이번 브랜치 rebase로 develop에 합류·TTJ027이 `embedding` 컬럼 확정)·**`RERANK_LOG`**(TTJ030) 테이블 — DB 테이블 총 21개(아래 DB 행). **`PLACE.data_completeness`가 그동안 전량 NULL이었던 것을 TTJ030이 발견·적재**(`places/{completeness,compute_completeness}.py` 신설). **TTJ031로 팀원1↔팀원2 RAG 경계가 실데이터로 이어졌다** — `app/proposals/service.py::get_evidence_package`가 mock 대신 실구현을 부르며 **호출부 수정 0줄**(실측 확인). **TTJ055로 `PLACE_MEDIA.relevance_verified`가 처음 채워졌다**(`places/{media_relevance,media_matching,verify_media}.py` 신설 — 판정 기준을 이번에 정의, 새 컬럼·마이그레이션 없음). **TTJ056이 그 판정을 다국어(A10)에 재사용했다**(`places/lang_content.py` 신설 — 새 판정 로직 없음, 배치 집계보다 쿼리 시점 재매칭이 실측 3건 더 찾음). TTJ031·TTJ032·TTJ033·TTJ055·TTJ056·TTJ061 여섯 다 새 테이블 없음 — **`LLM_RUN_LOG`는 TTJ064 소유라 만들지 않았고**, 결과를 그 테이블 jsonb에 바로 넣을 모양(`log_payload()`)으로 돌려주는 데서 그쳤다(`RERANK_LOG`까지 셋이 같은 방식이라 TTJ064가 한 번에 이어 붙이면 된다). 🚨 **TTJ032가 TTJ013 회귀를 발견했다 — 재수집(`collect_places`)이 병합을 되돌려 흡수됐던 `PLACE` 행 2개가 되살아나 있다**(`data-model.md` PLACE절, `places/` 소유라 미수정). **TTJ033이 그 회귀를 «같은 이름·다른 `contentId`»로 실제 재현**했고, 임의로 합치지 않고 `duplicateNames`로 드러내는 쪽을 택했다(합치면 동일성 판정 규칙이 `verification.py`와 두 벌이 된다) |
 | 하네스 | **2026-09-04 재구성.** `CLAUDE.md` 763줄(130KB)→**108줄** — 변경 이력 41+행을 **`docs/change-log.md`**로 이관(세션 시작 시 필수 읽기 아님, `/catchup`이 최근 날짜 2개만 뽑아 읽음). Agent 위임 원칙 신설(기본 Main 직접 처리, subagent는 예외 기준 충족 시만, 모델 기본 sonnet·opus는 Main이 판단 못 좁힌 경우만). **PR #30(누락된 후속 커밋 3개) 아직 미머지** — `/catchup` 관련 다음 세션은 이것부터 머지 확인 |
 | DB | **구축 완료.** PostgreSQL + pgvector, Alembic 마이그레이션 **16개** 적용됨(이 브랜치, P5 머지분 13개+P6분 3개 합산). 테이블 21개(TTJ027은 새 테이블 없이 `place_chunk`에 컬럼만 추가) — `organization`·`app_user`·`app_session`·`login_attempt`·`region`·`region_alias`·`region_legacy_code`·`api_fetch_log`·`metric_snapshot`·`place`·`place_hub`·`place_relation`·`place_theme`·`place_media`·`place_match_log`·`job_run`·`opportunity_card`·`opportunity_place`·`notification`·`place_chunk`·**`rerank_log`**. [2026-08-28 TTJ022가 12번째(`opportunity_card`/`opportunity_place`). 2026-08-29 TTJ025가 13번째(`notification`). **2026-09-01 TTJ026이 14번째**(`place_chunk`, `CREATE EXTENSION vector` 이번에 처음 활성화). **2026-09-01 TTJ027이 15번째**(`place_chunk.embedding`을 `vector(768)`로 확정 + `embedded_content_hash`·`deleted_at` 컬럼 + HNSW 부분 인덱스) — 이 브랜치(`feat/p6-ttj026-chunking`)를 P5 머지 후 `develop`(PR #23) 위로 rebase하면서 마이그레이션 체인을 job_run→opportunity_card→notification→place_chunk→embedding_dim 순으로 다시 이어붙였다. **2026-09-02 TTJ030이 16번째**(`rerank_log`) — autogenerate가 함께 제안한 `ix_place_merged_from_ids` DROP은 삭제했다(모델에 선언 안 된 손수 만든 GIN 인덱스일 뿐 실제로 쓰인다)] |
@@ -84,7 +85,68 @@ Gemini 모델 `gemini-3.7-flash`→`gemini-3.5-flash-lite` 전환 + 429 `retryAf
 안 됨)" 두 가지 새로 발견한 함정은 `change-log.md` 2026-09-15 항목 참고. 상세 근거는
 `change-log.md` 2026-09-14·15 항목 전부.
 
-**다음 세션이 바로 이어갈 것**: 🎉 **P5~P7 전부 완료·머지됨**(PR #31·#33·#34).
+**2026-09-16~17 세션 — 데이터 수집 지역 3곳→19곳 확장, 청킹 진행 중(A1 쿼터로 며칠에
+나눠 진행).** 팀원1이 같은 작업 디렉토리에서 세션 두 개를 동시에 돌려 지역 확장을
+각자 진행하다 서로의 uncommitted diff를 발견 — 한쪽은 부산 대표로 해운대구(26350),
+다른 쪽은 수영구(26500)를 골랐고, 두 세션 다 이미 A1 쿼터를 써서 두 지역 다 DB에
+place 데이터가 있어 **둘 다 유지, 19개 지역 전부로 병합 확정**. 수원·청주·천안·전주는
+"시" 상위코드가 A1 0건이라 하위 구 코드로 교정(수원→팔달구 41115, 청주→상당구 43111,
+천안→동남구 44131, 전주→완산구 52111), 세종(36110)은 A1 0건이라 제외.
+
+**확정 19개**: 51110 춘천·12720 곡성·11680 강남구·26350 해운대구·26500 수영구·
+11110 종로구·27110 대구중구·28125 제물포구·12210 광주동구·30200 유성구·31170 울산동구·
+41115 수원팔달구·43111 청주상당구·44131 천안동남구·52111 전주완산구·12130 여수시·
+47130 경주시·48310 거제시·50130 서귀포시. `config.py`·`.env` 둘 다 이 값으로 반영·
+컨테이너 재생성 완료(실측 확인, `docker compose exec api env`로 대조).
+
+**진행 상태 — `collect_places`·`collect_themes`·`compute_completeness`는 19곳
+전부 완료**(`place` 총 5,296건). `collect_chunks`(청킹)는 소개문 청크마다 A1
+`detailCommon2` 1콜을 쓰는 구조라 **하루 800건 정지선에 매일 걸린다** — 09-16·17
+이틀 다 800건 근처에서 `QuotaExceededError`로 중단(재실행은 idempotent, 이미 만든
+청크는 건너뜀). 09-17 기준 지역별 청크 수(실측): 종로구 204·강남구 487(완료)·
+여수시 169·광주동구 32·곡성군 117(완료)·해운대구 70·수영구 29·대구중구 31·
+제물포구 51·유성구 106·울산동구 22·수원팔달구 58·청주상당구 36·천안동남구 57·
+경주시 203·거제시 148·서귀포시 267·춘천시 477(완료)·전주완산구 120 — 5,296건
+대비 아직 다수 미완, **하루 800건 페이스로 최소 3~4일 더 필요**.
+
+**다음 세션이 바로 이어갈 것**: A1 쿼터 복구 후 `docker compose exec api python -m
+app.rag.collect_chunks --regions 26350,26500,11110,27110,28125,12210,30200,31170,
+41115,43111,44131,52111,12130,47130,48310,50130` 그대로 재실행(끝난 지역은 자동
+스킵) → 19곳 전부 완료되면 `rag.collect_embeddings`로 넘어갈 것(임베딩은 분당
+쿼터라 청킹과 별개 제약, 강남구 확장 때처럼 재시도 루프 필요할 수 있음). **`.env`
+반영은 사용자가 "완료함"이라고 답해도 `docker compose exec api env | grep
+COLLECT_TARGET_REGIONS`로 컨테이너 안 실제 값을 재확인하기 전엔 믿지 말 것** —
+이번에 두 번이나 반영 안 된 채로 "완료함" 응답을 받은 적이 있었다. 상세 근거는
+`change-log.md` 2026-09-16·17 항목 전부.
+
+**2026-09-19 세션 — 백엔드 점검 리포트(`../리포트/backend-report.md`) 수정 (작업 1·2·3·4·5 + SEC-03·SEC-04·OPS-01).**
+BUG-01(확정 시 미확인 경고 차단)·SEC-01(로그인 잠금 IP 단위 + 관리자 unlock + 시연 계정 `gs_ops`/`cc_ops`)·
+DOC-01(요청형 근거 RAG 우선 + 카탈로그 폴백 + F-R7 검증 연결)·DOC-02(홍보물 채널 설정화·사진·다국어·`validation`,
+문서·홍보물은 **LLM 미사용 최종 결정**)·DOC-05+UX-01(추천 이유 규칙 기반 한국어·근거 표시 정리)·SEC-03(입력 상한)·
+SEC-04(demo 문서 비공개)·OPS-01(`app.jobs.opportunity`). 마이그레이션 head `20260919_1000`(`login_attempt.client_ip`).
+로컬 DB 복제본(`tteuljido_verify`)으로 검증, 프론트(`apps/web`) 변경 필요분(`CourseStory.tsx:22`·`EvidenceModal`
+기술 정보 행)은 다른 세션 몫 — 상세는 `change-log.md` 2026-09-19 항목들. **미완: 임베딩 3,218청크(일일 1,000건 쿼터
+소진 — UTC 자정(KST 09:00) 이후 `docker exec tteuljido-api-1 python -m app.rag.collect_embeddings` 재실행)**,
+**Gemini 실키 생성 경로 미검증**(mock 으로만 확인), **로컬 개발 DB 는 마이그레이션 `20260915_1600`~`20260919_1000` 미적용**
+(검증 복제본에만 적용 — `alembic upgrade head` 필요).
+#### 백엔드 점검 리포트(`../리포트/backend-report.md`, 2026-09-19) 처리 현황 — 이 표가 정본
+
+리포트 파일 자체는 읽기 전용 산출물이라 고치지 않는다. 처리 근거는 `change-log.md` 2026-09-19 항목들, 변경은 PR #61(High·Medium)과 후속 PR(나머지 Medium·Low).
+
+| 구분 | 이슈 | 상태 | 비고 |
+|---|---|---|---|
+| High | BUG-01 · SEC-01 · DOC-01 · DOC-02 | ✅ 완료 | |
+| Medium | SEC-02 · SEC-03 · SEC-04 · SEC-05 · OPS-01 · OPS-02 · OPS-03 · OPS-04 · DOC-03 · DOC-04 · DOC-05 | ✅ 완료 | SEC-05: `login_attempt.updated_at`(20260919_1100)로 30일 정리·IP 단위 상한까지 구현 |
+| Medium | OPS-05 | ⚠️ 설정만 | `QUOTA_RESET_TZ`(기본 UTC). 포털이 KST 자정에 리셋하는지 **확인 필요** — 확인되면 `Asia/Seoul`로 |
+| Medium | UX-01 | ⚠️ 백엔드만 | `CourseStory.tsx:22`·`EvidenceModal` 기술 정보 행은 프론트 세션 몫 |
+| Low | QUAL-01 · QUAL-02 · QUAL-03 · QUAL-04 · BUG-02 · BUG-03 · SEC-06 · SEC-07 · OPS-06 · OPS-07 · DEP-01 | ✅ 완료 | QUAL-02 중 `rag/attribution·coverage` 런타임 연결은 7장(7-5) 몫으로 남김. DEP-01: starlette 0.41.3 취약점 7건 → fastapi 0.141.1/starlette 1.6.0 상향(테스트·실서버 확인) |
+| 4장 개선 포인트 | #2 `/api/health` 확장 | ✅ 완료 | `data`·`keys` 필드 |
+| 7장 | 추가 기능 제안 7-1~7-6 | ⏸ 보류 | 사용자 지시로 이번 범위에서 제외 |
+| 리포트 밖 | 임베딩 3,218청크 | ⏳ 진행 중 | Gemini 일일 1,000건 쿼터 — UTC 자정(KST 09:00) 이후 `docker exec tteuljido-api-1 python -m app.rag.collect_embeddings` 재실행 |
+
+**배포 전 필수:** `alembic upgrade head`(마이그레이션 `20260915_1600`~`20260919_1200`), `pip install -r requirements.txt`(fastapi/starlette 상향 반영 — 로컬 `.venv` 재설치).
+
+🎉 **P5~P7 전부 완료·머지됨**(PR #31·#33·#34).
 **P9 "근거 완전성 % 서버 이관" 완료·머지됨**(PR #38) — `app/rag/coverage.py` 신규,
 상세는 P9 절 체크박스·`functional-spec.md` F-R10. **남은 건 팀원2가 그 함수를
 `proposals/`·`documents/`에 연결하는 것과 프론트 `evidenceCoverage.ts` 제거**(이슈
@@ -359,6 +421,117 @@ change-log에만 기록.
 별개로 `docs/frontend-progress.md`(다른 세션이 2026-08-18 커밋 `d6c5629`에서 기록)에 따르면
 **프론트 지도·mock이 광주·전남 통합(코드 `12`)을 반영 못 해** 곡성 등 27개 시군구 카드가
 지도에 안 뜨는 문제가 있다. 수정은 아직 안 됐다 — TTJ009와 안 겹치려고 기록만 해둔 상태.
+
+**2026-09-18 세션 — 상품생성 실패 버그 수정(거제시 캠핑 카드 재현) + 죽은 코드 제거,
+로컬에만 적용·미배포·미커밋(브랜치 `feat/region-expansion-and-deploy-start`, 현재
+`develop` merge 커밋 `9821566` 위에 uncommitted).**
+
+- **버그**: 기회카드에서 "이 아이디어로 상품" 클릭 시 상품 생성 실패
+  ("검색 질의에 맞는 관광정보를 찾지 못했습니다"). 근본 원인은
+  `apps/api/app/proposals/schema.py::Conditions.validate_period()`가
+  `self.flags.lodging = self.nights > 0`로 **사용자 체크 여부와 무관하게** 1박
+  이상이면 무조건 숙박 플래그를 강제로 켰던 것 — 이 플래그가 그대로
+  `service.py::build_evidence_request()`의 RAG 검색 `categories`/검색어에
+  들어가 "숙박" 쪽으로 편향되고, 필수 장소(mustPlaces)가 다른 카테고리(예:
+  음식점)면 검색이 0건이 되는 구조였다. develop 머지로 들어온 팀원 코드라
+  임의로 고치지 않고 사용자에게 원인 설명 후 승인받아 수정.
+  **수정**: 강제 덮어쓰기 줄 삭제, `flags.lodging`은 사용자가 체크한 값
+  그대로 둔다. 대신 "숙박 장소가 실제로 필요한가"를 판단하던 두 곳
+  (`candidate_generation.py`의 후보 검증 두 군데)은 `conditions.nights > 0`을
+  OR 조건으로 추가해 다박 여행 시 숙박 미포함 검증이 계속 걸리도록 유지
+  (`course_editing.py`는 이미 이 패턴이었다 — 그걸 기준으로 맞춤).
+  **실측 검증**: 실제 로컬 DB로 거제시(48310)·2박3일·무장애·필수장소="바릇"
+  (음식점)·제외장소="앵산" 조건 재현 — 수정 전 categories가 `['숙박']`으로
+  강제됐던 것이 수정 후 `[]`로, 검색어에서 "숙박 포함"이 사라짐 →
+  `get_evidence_package()` 실호출 결과 160개 장소 반환 + 필수장소 "바릇" 포함
+  확인(수정 전엔 이 흐름이 0건으로 막혔을 것으로 추정됨).
+- **죽은 코드**: `candidate_planning.py::_make_schedulable()`(하루 음식점 상한
+  초과 시 다른 카테고리로 "대체"하려던 함수)가 정의만 되고 `plan_candidate()`
+  어디서도 호출되지 않는 죽은 코드였다 — 실제로는
+  `candidate_rules.py::select_places_for_candidate()`의 역할별 상한
+  (`limits`)이 이미 선택 단계에서 상한 초과분을 걸러내고 있어 같은 문제를
+  대체 없이 해결하고 있었다(실험으로 확인). 함수 삭제, 이 함수를 전제로 짜여
+  있던 테스트
+  `test_candidate_generation.py::test_planning_replaces_food_over_daily_limit_without_another_llm_call`을
+  `test_planning_excludes_food_over_daily_limit_without_another_llm_call`로
+  이름과 단언을 실제 동작(치환이 아니라 배제)에 맞게 재작성.
+- **테스트**: `apps/api` 전체 114개 중 관련 항목 전부 통과(108 passed, 6
+  skipped). **무관한 사전 존재 실패 1건 발견**:
+  `test_storage_service.py::test_confirm_rejects_theme_failure_and_unacknowledged_warnings`
+  — 오늘 수정 전 develop 머지본에도 이미 실패하던 것(`git stash`로 대조
+  확인). 오늘 스코프 밖이라 손 안 댐, 팀원 확인 필요.
+- **로컬 admin 비번 재확인**: EC2 덤프를 로컬로 복원한 이후 로컬 DB의 admin
+  해시가 이 문서 위쪽(2026-09-12 기록, `admin123`)과 달라져 있었다(로그인
+  401 실측 확인). `hash_password('admin123')`로 재해시해 GOKSEONG·CHUNCHEON
+  두 admin 계정 모두 DB 직접 UPDATE, curl로 200 재확인 완료. **현재 로컬
+  로그인은 다시 GOKSEONG/CHUNCHEON 둘 다 `admin`/`admin123`.**
+- **다음 세션이 이어갈 것**: ① 청킹 재개(A1 쿼터, 아래 2026-09-16~17 항목
+  참고, 남은 지역 16곳·약 562건) → 완료되면 `rag.collect_embeddings` ②
+  develop 머지 + 오늘 수정분을 EC2에 재배포(EC2엔 아직 병합 전 상태만
+  배포돼 있음) ③ 위 사전 존재 pytest 실패 1건(`test_storage_service.py`)
+  팀원과 확인 ④ image-size 취약점(아래 dependabot 항목) 업스트림 패치 나왔는지
+  주기적으로 `npm audit` 재확인.
+
+**2026-09-18 (같은 세션, 이어서) — GitHub dependabot 취약점 대응**: 위 커밋
+푸시 직후 GitHub이 default 브랜치에 취약점 7건(critical 2·high 4·moderate 1)을
+알려와 바로 처리. `next` 16.3.0→16.3.5(critical 2건+high 1건(sharp) 해결),
+`js-yaml`은 eslint 개발 의존성이라 `package.json`에 `overrides`로 4.3.2
+강제 고정(high 1건 해결), `pytest` 8.3.5→9.0.3(medium 1건 해결, 전체
+테스트 재실행해 호환성 확인). **image-size 관련 high 2건은 업스트림에
+패치 자체가 없어(`first_patched_version: null`) 못 고쳤다** — `pptxgenjs`가
+내부에 물고 있는 버전이라 우리 쪽에서 직접 손댈 수 없음, 다음에 나올 때까지
+대기. 상세 근거는 `change-log.md` 2026-09-18 두 번째 항목.
+
+**2026-09-18~19 세션 — 지역 선택 버그 8개 커밋 + EC2 배포 상태 실측 재확인
++ 운영계정 신청 착수 + 임베딩 재개.**
+
+- **지역 선택 버그 다수, 근본 원인은 하나**: 지도·기회알림 클릭이 틀린
+  지역으로 이동, 헤더·대시보드에 지역 셀렉터가 중복, 조직(춘천/곡성) 로그인
+  시 관할 지역이 자동 선택 안 됨, 새로고침 없이 조직 전환 시 지역이 안
+  바뀜, 로그인 화면에서 미인증 API 호출로 런타임 에러 — 콘솔 디버그 로그로
+  추적한 결과 **`apps/web/lib/api/regions.ts::getActualRegions()`의 통합
+  특별시 필터가 곡성군(`12720`)을 빠뜨려 전 지역 선택기에서 곡성군 자체가
+  사라져 있던 게 여러 증상의 공통 원인**이었다(곡성은 춘천과 함께 이
+  프로젝트의 원래 데모 대상 지역). 필터에 `12720` 추가, `mockRegions`에도
+  곡성군 항목 추가. 그 외 개별 수정: 지도 클릭은 시도의 "첫 지역"이 아니라
+  그 시도 안에서 기회 카드가 가장 많은 시군구로 이동하도록
+  (`KoreaMap.tsx`), 헤더의 `<RegionSelector />` 완전 제거 및
+  `RegionSelector.tsx` 파일 삭제(대시보드·기획만들기 각자 자체 선택기 보유),
+  트렌드 레이더·기획만들기 지역 선택 UI를 검색 콤보 대신 광역/기초 2단
+  `<select>`로 통일(사용자 명시 요구 — "서울로 이전에는 서울 선택만 하면
+  됬었잖아 그렇게 하고 싶다고"), `regionContext.tsx`에 조직별 sessionStorage
+  키 분리(`tj:region:{orgCode}`) 및 조직 전환 가드 버그 수정(`current !==
+  DEFAULT_LDONG` 조건이 이전 조직 값을 "이미 정해진 값"으로 오판해 새 조직
+  기본값 적용을 막던 것 — 제거), `getRegions()`를 `orgCode` 존재 시에만
+  호출하고 `UNAUTHENTICATED` 방어 catch 추가(로그인 화면 크래시 수정). 총
+  8개 커밋(`ba42262`~`27b3e46`). TTJ 번호 없는 버그 수정이라 체크리스트
+  항목은 안 만들고 이 기록과 `change-log.md`에만 남긴다.
+- **EC2 배포 상태 재확인**: 문서(위 배포 행)는 "Elastic IP 할당 필요"로
+  낡아 있었으나 SSH 실접속으로 확인한 결과 Elastic IP·DuckDNS·컨테이너 4개
+  전부 이미 정상 가동 중이었다(위 배포 행에 반영). EC2에는 오늘 커밋들이
+  아직 안 올라가 있어 재배포 필요.
+- **운영계정(A1 국문관광정보·A3 집중률예측) 신청 착수**: data.go.kr에서
+  개발계정→운영계정(트래픽 증설) 신청 폼 작성 진행 — 서비스명·설명·기능
+  설명·썸네일까지 채움. **주최측 공지 메일 확인 결과 운영계정 전환은
+  심사와 무관한 선택 사항이고, 전환 안 해도 개발계정으로 심사 제출해도
+  불이익 없음** — 다만 트래픽 늘려두면 이후 남은 수집·재현이 편해 계속
+  진행 중. **실제 제출("활용 신청하기" 클릭) 완료 여부는 미확인** — 이후
+  대화가 다른 작업으로 넘어가 사용자가 직접 마무리했는지 다음 세션에서
+  확인 필요.
+- **임베딩 재개 및 일일 쿼터 첫 실측**: 청킹은 19개 수집 대상 지역
+  100% 완료(DB `place_chunk` 대 `place` 카운트 비교로 확인). 임베딩은
+  3056/6274(약 49%) 진행 중 멈춤 — 원인은 **Gemini 임베딩 무료 티어에
+  일일 쿼터 1000건이 있다는 것을 오늘 처음 실측**
+  (`EmbedContentRequestsPerDayPerProjectPerModel-FreeTier`, 분당 100건
+  쿼터와는 별개). 기존 `external-api-spec.md`엔 "일일 한도 없음"으로
+  잘못 기록돼 있었다 — 정본 문서 정정 필요(다음 세션 P0). 오늘 쿼터
+  소진으로 백그라운드 루프(`embed_loop.sh`) 정지, **내일 쿼터 리셋 후
+  남은 3218개 청크 재개**.
+- **발견, 미처리 — 다음 세션이 판단할 것**: `.claude/worktrees/`에 이전
+  세션이 남긴 worktree 2개(`agent-a075ab6bd270dcdf1`,
+  `agent-ab6ba9374da4d7832`)가 uncommitted 변경(TTJ024/카드→3안생성 관련
+  구버전, base `9446e9f`)을 그대로 물고 있다 — 지우거나 살릴지 아직 결정
+  안 됨, 건드리지 않았다.
 
 ---
 
@@ -1618,7 +1791,8 @@ P5의 13번째(`notification`)를 순서대로 이어붙여야 함 — 어느 �
       `POST /api/proposals`가 `sourceCardId`를 어떻게 받을지)는 여전히 미착수, 체크는 팀원1 범위 완료 기준으로
       처리했다. 상세는 `functional-spec.md` F-O4 "TTJ024 구현" 절 · `api-contract.md` 해당 절.
 - [ ] **TTJ047 · 테마 조건 재검증** — 검증 로직은 내 `PLACE_THEME`, 호출 시점은 팀원2의 코스 편집 화면
-- [ ] **TTJ058 · 근거 없는 문장 탐지** — 근거 ID 대조는 내 쪽, 문장 생성은 팀원2
+- [x] **TTJ058 · 근거 없는 문장 탐지** — 근거 ID 대조는 내 쪽, 문장 생성은 팀원2
+      **1차 규칙 기반 구현 완료 2026-09-19** — 추천 이유를 `attribution.build_reasons()`로 채우고 핵심 3필드 수치 검사(`quality.mask_unsupported_numbers`)를 적용. 문장 단위 3분류·고유명사 대조는 미구현(`functional-spec.md` F-Q1 참고)
 - [ ] **TTJ064 · AI 실행 로그** — `LLM_RUN_LOG`. **API 키·개인정보 마스킹 필수**
 - [x] **TTJ066 · 응답시간 기준** — 목표 응답시간을 정하고, 오래 걸리는 작업은 진행 상태를 보여줄 것
       **팀원1 몫 완료 2026-09-10** (브랜치 `feat/p8-ttj066-response-time`) — 대시보드

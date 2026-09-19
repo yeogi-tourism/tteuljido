@@ -91,7 +91,8 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import settings
@@ -99,7 +100,12 @@ from app.metrics.derive import MT_CONCENTRATION_RISK, theme_fit_metric_type
 from app.metrics.models import MetricSnapshot
 from app.metrics.service import is_place_collected, latest_snapshot, national_values
 from app.opportunities import cards, distribution, notifications, scoring, themes
-from app.opportunities.models import Notification, OpportunityCard, OpportunityPlace
+from app.opportunities.models import (
+    Notification,
+    OpportunityCard,
+    OpportunityCardRead,
+    OpportunityPlace,
+)
 from app.places.models import PlaceHub, PlaceRelation, PlaceTheme
 from app.regions.models import Region
 from app.shared.exceptions import NotFound, ValidationFailed
@@ -821,15 +827,17 @@ def _persist_notifications(
                 dedup_key=draft.dedup_key,
             )
         )
-        if card.read_at is not None:
-            card.read_at = None
+        # 재알림 — 모든 회사의 읽음 표시를 걷어 다시 미읽음으로 만든다(SEC-06)
+        if card.id is not None and db.execute(
+            delete(OpportunityCardRead).where(OpportunityCardRead.card_id == card.id)
+        ).rowcount:
             marked_unread += 1
         created += 1
 
     return _NotifyOutcome(created, deduped, marked_unread)
 
 
-def mark_card_read(db: Session, card_id: uuid.UUID) -> None:
+def mark_card_read(db: Session, card_id: uuid.UUID, org_id: uuid.UUID) -> None:
     """`POST /api/opportunities/{id}/read` — 카드와 그 카드의 미읽음 알림을 함께 읽음 처리.
 
     **경로 파라미터는 알림 id 가 아니라 카드 id 다.** `screen-design.md` S1 이 알림
@@ -854,8 +862,12 @@ def mark_card_read(db: Session, card_id: uuid.UUID) -> None:
         raise NotFound("기회 카드를 찾을 수 없습니다.")
 
     now = datetime.now(timezone.utc)
-    if card.read_at is None:
-        card.read_at = now
+    # 읽음은 회사별이다(SEC-06). 이미 읽은 회사는 최초 시각을 유지한다(멱등).
+    db.execute(
+        pg_insert(OpportunityCardRead)
+        .values(card_id=card.id, org_id=org_id, read_at=now)
+        .on_conflict_do_nothing()
+    )
     for n in card.notifications:
         if n.read_at is None:
             n.read_at = now
@@ -904,7 +916,7 @@ def _latest_notification(card: OpportunityCard) -> dict | None:
     }
 
 
-def _to_card_out(card: OpportunityCard, region: Region) -> dict:
+def _to_card_out(card: OpportunityCard, region: Region, read_ids: set) -> dict:
     places = sorted(card.places, key=_place_sort_key)
     return {
         "id": str(card.id),
@@ -925,7 +937,7 @@ def _to_card_out(card: OpportunityCard, region: Region) -> dict:
             for p in places
         ],
         "reviewBy": card.review_by.isoformat(),
-        "read": card.read_at is not None,
+        "read": card.id in read_ids,
         "computedAt": card.computed_at.isoformat(),
         "pitch": card.pitch if card.pitch_status == "ok" else None,
         "pitchStatus": card.pitch_status,
@@ -942,6 +954,7 @@ def list_cards(
     min_score: float | None = None,
     unread_only: bool = False,
     sort_by: str = SORT_SCORE,
+    org_id: uuid.UUID | None = None,
 ) -> dict:
     """`GET /api/opportunities` 응답 조립. **읽기 전용** — 재계산 없음(TTJ022가 이미 채워
 
@@ -981,8 +994,15 @@ def list_cards(
         stmt = stmt.where(OpportunityCard.product_format == product_format)
     if min_score is not None:
         stmt = stmt.where(OpportunityCard.score >= min_score)
-    if unread_only:
-        stmt = stmt.where(OpportunityCard.read_at.is_(None))
+    if unread_only and org_id is not None:
+        stmt = stmt.where(
+            ~select(OpportunityCardRead.card_id)
+            .where(
+                OpportunityCardRead.card_id == OpportunityCard.id,
+                OpportunityCardRead.org_id == org_id,
+            )
+            .exists()
+        )
 
     if sort_by == SORT_REVIEW_BY:
         stmt = stmt.order_by(OpportunityCard.review_by.asc(), OpportunityCard.score.desc())
@@ -990,10 +1010,19 @@ def list_cards(
         stmt = stmt.order_by(OpportunityCard.score.desc(), OpportunityCard.computed_at.desc())
 
     rows = db.execute(stmt).all()
-    return {"cards": [_to_card_out(card, region) for card, region in rows]}
+    read_ids = (
+        set(db.scalars(select(OpportunityCardRead.card_id).where(OpportunityCardRead.org_id == org_id)))
+        if org_id is not None
+        else set()
+    )
+    return {"cards": [_to_card_out(card, region, read_ids) for card, region in rows]}
 
 
 # ================================================================== TTJ024 (아이디어로 상품 만들기)
+
+# 카드에는 체류 일수 정보가 없다 — 1박 2일을 가장 흔한 여행상품 기간으로 보고 기본값으로 쓴다.
+DEFAULT_NIGHTS = 1
+DEFAULT_DAYS = 2
 
 
 def build_proposal_conditions(db: Session, card_id: uuid.UUID) -> dict:
@@ -1012,39 +1041,44 @@ def build_proposal_conditions(db: Session, card_id: uuid.UUID) -> dict:
     "필터는 404 아님"과는 반대 방향 — 여기 `{id}`는 카드 목록의 `regionCode` 필터가
     아니라 `read`의 `{id}`와 같은 종류다).
 
-    ## conditions 필드 매핑 판단 (문서에 명시 답이 없어 이번 세션이 직접 결정)
+    ## conditions 필드 매핑 판단
 
-    - `regionCode`: `card.region.ldongCode` 그대로 — 카드가 이미 지역 1곳에 묶여 있어
-      모호함이 없다.
-    - `theme`: F-O2(테마) 카드는 `[card.theme]`. F-O3(분산) 카드는 `card.theme`가
+    응답의 `conditions`는 `app.proposals.schema.Conditions`(=`POST /api/proposals`가
+    그대로 받는 요청 스키마)와 완전히 같은 shape이다 — 프론트가 조건 폼을 거치지 않고
+    이 값을 곧장 생성 호출에 실어 보낼 수 있어야 한다는 요구(이슈 "조건 폼 생략하고
+    바로 3안 생성")를 만족하려면 필수 필드 전부가 채워진 채로 나가야 한다.
+
+    - `ldongCode`/`regionLabel`: `card.region`에서 그대로 — 카드가 이미 지역 1곳에
+      묶여 있어 모호함이 없다.
+    - `themes`: F-O2(테마) 카드는 `[card.theme]`. F-O3(분산) 카드는 `card.theme`가
       `NULL`(`data-model.md` OPPORTUNITY_CARD.theme 주석 — "분산형은 테마 개념이 없다")
-      이라 `[]`. **이 경우를 `unresolvedFields`에 넣지 않는다** — 그 필드는 "몰라서
-      비웠다"(TTJ035 원칙)를 뜻하는데, 분산형 카드는 애초에 테마라는 개념이 없어서
-      비운 것이지 확인이 필요한 게 아니다. 넣으면 프론트가 "확인 못 했어요" 경고를
-      보여줄 텐데(`screen-design.md` S4), 사용자가 확인할 대상 자체가 없다.
-    - `period`/`target`: 카드에 대응 정보가 전혀 없다 — `null` + `unresolvedFields`에
-      포함(TTJ035와 동일 관례, `functional-spec.md` 853줄 "불명확 필드는 null +
-      unresolvedFields, 추론으로 채우기 금지").
-    - `mustInclude`/`mustExclude`: **항상 `[]`.** 카드의 `evidencePlaces`를 옮기지
-      않기로 했다 — 근거 둘: (1) 근거 장소가 최대 `THEME_EVIDENCE_LIMIT`(15)곳까지
-      있는데 그걸 전부 "필수 포함"으로 강제하면 실제 코스 길이(5~8곳, `screen-design.md`
-      S5 비교 표 "장소 수")를 훨씬 넘어선다. (2) 근거 장소의 최대 75%가 `place_id`
-      미매칭(TTJ009·013 실측)이라, TTJ028의 완료 기준("필수 조건을 어긴 장소가 결과에
-      없음 — **SQL 조인 제약으로 보장**")을 만족시킬 방법이 없다 — 매칭 안 된 이름을
-      강제 조건에 넣으면 지킬 수도 어긴 걸 검출할 수도 없다. **근거 유지는 `mustInclude`
-      복사가 아니라 `sourceCardId`(FK)로 한다** — 아래 참고.
+      이라 `[]`.
+    - `nights`/`days`: **카드에 대응 정보가 전혀 없다.** `Conditions`는 이 둘이 필수
+      (옵셔널 아님)라 `null`을 돌려주면 프론트가 폼 검증 없이 바로 생성 호출할 때
+      그 자리에서 검증 실패한다 — 그래서 `DEFAULT_NIGHTS`/`DEFAULT_DAYS`(1박 2일,
+      가장 흔한 여행상품 기간)로 채운다. 카드 근거가 아니라 기본값으로 채웠다는 사실은
+      잃지 않도록 `defaultedFields`(응답 최상위, `conditions`와 분리된 필드)에 남긴다.
+    - `audience`/`mustPlaces`/`excludePlaces`/`flags`/`extraNote`: `Conditions`가
+      이미 기본값을 가진 필드라 빈 값 그대로 둔다. `mustPlaces`에 카드의
+      `evidencePlaces`를 옮기지 않는 이유: (1) 근거 장소가 최대
+      `THEME_EVIDENCE_LIMIT`(15)곳까지 있는데 전부 "필수 포함"으로 강제하면 실제 코스
+      길이(5~8곳, `screen-design.md` S5 비교 표 "장소 수")를 훨씬 넘어선다. (2) 근거
+      장소의 최대 75%가 `place_id` 미매칭(TTJ009·013 실측)이라, TTJ028의 완료 기준
+      ("필수 조건을 어긴 장소가 결과에 없음 — **SQL 조인 제약으로 보장**")을 만족시킬
+      방법이 없다 — 매칭 안 된 이름을 강제 조건에 넣으면 지킬 수도 어긴 걸 검출할 수도
+      없다. **근거 유지는 `mustPlaces` 복사가 아니라 `sourceCardId`(FK)로 한다** —
+      아래 참고.
 
     ## 완료 기준("선제형 근거가 최종 상품에도 유지된다")을 이 엔드포인트가 충족시키는 법
 
     `data-model.md`에 `PROPOSAL.source_card_id`(FK null)가 이미 있다 — "기회카드 경유
     진입 시 선제형 근거를 최종까지 유지"라고 그 절이 직접 설명한다. 이 응답이
-    `sourceCardId`를 `conditions`와 **별도 필드**로 노출해야 프론트가 이후
-    `POST /api/proposals` 호출 시 그 값을 실어 보낼 수 있다(`ToProposalResponse`
-    독스트링 참고). **`POST /api/proposals`가 그 값을 요청 바디 어느 자리로 받을지는
-    팀원2 몫 — 임의로 `app/proposals/`에 손대지 않았다.** 화면이 당장 보여줄 배너
-    ("춘천시 웰니스 기회 카드에서 시작 — 근거 3건 유지됨", `screen-design.md` S4)는
-    `sourceCard` 블록(카드의 `reason`·`evidencePlaces` 그대로)으로 이미 채워지므로,
-    `POST /api/proposals` 쪽 결정이 나기 전에도 화면은 동작할 수 있다.
+    `sourceCardId`를 `conditions`와 **별도 필드**로 노출하고, `ProposalCreateRequest`가
+    같은 이름의 최상위 필드(`sourceCardId`)를 이미 받는다(`app/proposals/schema.py`) —
+    프론트는 이 응답을 그대로 `POST /api/proposals` 요청 바디로 넘기면 된다. 화면이
+    당장 보여줄 배너("춘천시 웰니스 기회 카드에서 시작 — 근거 3건 유지됨",
+    `screen-design.md` S4)는 `sourceCard` 블록(카드의 `reason`·`evidencePlaces` 그대로)
+    으로 채운다.
     """
     row = db.execute(
         select(OpportunityCard, Region)
@@ -1069,18 +1103,22 @@ def build_proposal_conditions(db: Session, card_id: uuid.UUID) -> dict:
     ]
 
     conditions = {
-        "regionCode": region.ldong_code,
-        "period": None,
-        "theme": [card.theme] if card.theme is not None else [],
-        "target": None,
-        "mustInclude": [],
-        "mustExclude": [],
-        "unresolvedFields": ["period", "target"],
+        "ldongCode": region.ldong_code,
+        "regionLabel": f"{region.area_name} {region.sigungu_name}",
+        "nights": DEFAULT_NIGHTS,
+        "days": DEFAULT_DAYS,
+        "themes": [card.theme] if card.theme is not None else [],
+        "audience": "",
+        "mustPlaces": [],
+        "excludePlaces": [],
+        "flags": {},
+        "extraNote": None,
     }
 
     return {
         "sourceCardId": str(card.id),
         "conditions": conditions,
+        "defaultedFields": ["nights", "days"],
         "sourceCard": {
             "regionName": region.sigungu_name,
             "theme": card.theme,

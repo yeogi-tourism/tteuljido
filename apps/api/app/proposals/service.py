@@ -1,10 +1,13 @@
-"""요청형 기획 서비스와 실제 RAG 근거 공급 경계.
+"""요청형 기획 서비스와 근거 공급 경계.
 
-운영 경로는 항상 ``build_evidence_package``를 사용한다. 공급자 주입은 외부 API와
-LLM 호출을 금지해야 하는 단위 테스트에서만 허용한다.
+운영 경로는 ``build_evidence_package``(RAG)를 먼저 시도하고, 청크 미적재·검색 실패·
+일정 구성 불가일 때만 ``catalog_evidence``(지역 PLACE 목록)로 폴백한다. 폴백은
+``EvidencePackage.relaxedConditions``에 표시한다. 공급자 주입은 외부 API와 LLM 호출을
+금지해야 하는 단위 테스트에서만 허용한다. 판단 근거는 docs/spec/functional-spec.md F-R6절.
 """
 
 from collections.abc import Callable
+import logging
 from datetime import date
 from html import escape
 import json
@@ -58,6 +61,8 @@ from app.shared.exceptions import (
 )
 from app.shared.exceptions import LlmGenerationFailed
 from app.shared.llm.base import LLMClient
+
+logger = logging.getLogger(__name__)
 from app.shared.llm.factory import get_llm_client
 from app.shared.llm.preamble import SP_CORE
 from app.shared.llm.security import contains_unsafe_output
@@ -451,6 +456,54 @@ def _validate_evidence_package(
 
     return package
 
+CATALOG_SOURCE_MARK = "evidenceSource:catalog"
+CATALOG_FALLBACK_MESSAGE = (
+    "정밀 검색 근거를 만들 수 없어 지역 관광정보 목록을 기준으로 구성했습니다."
+)
+
+
+def _operational_package(
+    db: Session,
+    conditions: Conditions,
+    evidence_request: EvidenceRequest,
+    region: Region,
+) -> EvidencePackage:
+    """RAG 우선 + 카탈로그 폴백 (functional-spec F-R6).
+
+    RAG 결과가 일정을 구성할 수 있는 패키지(3안 선별 규칙 통과)일 때만 쓴다.
+    """
+    from app.proposals.candidate_rules import select_places_for_candidate
+    from app.proposals.catalog_evidence import build_catalog_package
+
+    # 식사·숙박·체험 플래그는 선호일 뿐이다. category 하드 필터로 넘기면 일정에 필요한
+    # 관광지가 패키지에서 빠지므로 RAG 시도에서는 카테고리를 제한하지 않는다.
+    rag_request = evidence_request.model_copy(update={"categories": []})
+    try:
+        result = build_evidence_package(db, rag_request)
+    except Exception:
+        # 임베딩·DB 오류 등 RAG 실패는 폴백 사유일 뿐 생성 실패가 아니다
+        logger.warning("RAG 근거 조립 실패 — 카탈로그 폴백", exc_info=True)
+        db.rollback()
+        result = None
+
+    if isinstance(result, EvidencePackage) and len(result.places) >= 3 * conditions.days + 1:
+        try:
+            package = _validate_evidence_package(result)
+            select_places_for_candidate(package, conditions, "대표 관광지형")
+            return package
+        except (ValidationFailed, UpstreamApiError) as exc:
+            logger.info("RAG 패키지로 일정 구성 불가(%s) — 카탈로그 폴백", exc.message)
+    elif isinstance(result, EvidenceUnavailable):
+        logger.info("RAG 근거 없음(%s) — 카탈로그 폴백", result.reason)
+
+    package = _validate_evidence_package(build_catalog_package(db, conditions, region))
+    return package.model_copy(
+        update={
+            "relaxedConditions": [*package.relaxedConditions, CATALOG_SOURCE_MARK],
+            "fallbackMessage": package.fallbackMessage or CATALOG_FALLBACK_MESSAGE,
+        }
+    )
+
 # 5. 서비스의 단일 진입점
 def get_evidence_package(
         db: Session,
@@ -460,19 +513,16 @@ def get_evidence_package(
 ) -> EvidencePackage:
     """상품 생성에 사용할 검증된 근거 패키지를 반환한다.
 
-    provider를 생략하면 실제 RAG 진입점인
-    build_evidence_package()를 사용한다
-
-    provider 인자는 결정적인 장애·경계 테스트에서만 사용한다. 운영 호출부는 이
-    인자를 노출하지 않으며 항상 실제 RAG 진입점을 사용한다.
+    provider를 생략하면(운영 경로) RAG 진입점 build_evidence_package()를 먼저
+    시도하고, 실패하거나 일정을 구성할 수 없으면 카탈로그 근거로 폴백한다.
+    provider 인자는 결정적인 장애·경계 테스트에서만 사용한다.
     """
     evidence_request = build_evidence_request(conditions)
     if provider is None:
-        from app.proposals.catalog_evidence import build_catalog_package
         region = db.scalar(select(Region).where(Region.ldong_code == conditions.ldongCode))
         if region is None:
             raise ValidationFailed("존재하지 않는 지역입니다.", field="ldongCode")
-        return _validate_evidence_package(build_catalog_package(db, conditions, region))
+        return _operational_package(db, conditions, evidence_request, region)
     selected_provider = provider
 
     result = selected_provider(
@@ -486,7 +536,9 @@ def get_evidence_package(
     return _validate_evidence_package(result)
 
 
-def condition_summary(db: Session, conditions: Conditions, region: Region) -> dict:
+def condition_summary(
+    db: Session, conditions: Conditions, region: Region, *, dropped: list[str] | None = None
+) -> dict:
     """생성 결과 화면에 표시할 확정·완화 조건 요약을 만든다."""
     del db
     applied = [
@@ -514,9 +566,75 @@ def condition_summary(db: Session, conditions: Conditions, region: Region) -> di
 
     return {
         "applied": applied,
-        "relaxed": [],
+        "relaxed": dropped or [],
         "excludedPlaceCount": len(conditions.excludePlaces),
     }
+
+
+def _mask_unsupported_core_text(candidates, package: EvidencePackage, conditions: Conditions) -> None:
+    """후보 제목·콘셉트의 근거 패키지 밖 수치를 «(수치 확인 필요)»로 치환한다 (F-Q1)."""
+    from app.observability.quality import conditions_text, mask_unsupported_numbers
+
+    grounded = " ".join(
+        [conditions_text(conditions)]
+        + [
+            " ".join([place.name, place.summary, *place.constraints, *(e.note or "" for e in place.evidences)])
+            for place in package.places
+        ]
+    )
+    for candidate in candidates:
+        candidate.label = mask_unsupported_numbers(candidate.label, grounded, whole_sentence=False)
+        candidate.concept = mask_unsupported_numbers(candidate.concept, grounded)
+
+def _verify_generated_places(db: Session, drafts, package: EvidencePackage, request: EvidenceRequest):
+    """F-R7: 생성 결과의 장소가 근거 패키지·PLACE에 실재하는지 확인하고 밖의 장소를 뺀다."""
+    from app.rag.schema import GeneratedPlaceRef
+    from app.rag.verification import verify_generated_places
+
+    verified = []
+    for draft in drafts:
+        result = verify_generated_places(
+            db,
+            [GeneratedPlaceRef(contentId=place.contentId, slotKey=place.contentId) for place in draft.places],
+            request=request,
+            package=package,
+            replace=False,
+        )
+        kept_ids = {verdict.contentId for verdict in result.kept}
+        verified.append(
+            draft.model_copy(update={"places": [p for p in draft.places if p.contentId in kept_ids]})
+        )
+    return verified
+
+
+def _plan_valid_candidates(db: Session, drafts, package: EvidencePackage, conditions: Conditions, request: EvidenceRequest):
+    """후보를 하나씩 일정 배치·재검증하고, 실패한 후보만 뺀다(부분 성공, OPS-03).
+
+    전부 실패하면 첫 실패를 그대로 던진다. 뺀 후보는 `conditionSummary.relaxed`에 사유와 함께 남긴다.
+    """
+    from app.proposals.candidate_planning import mark_recommended, plan_candidate
+    from app.proposals.course_editing import revalidate_course
+
+    candidates, dropped, first_error = [], [], None
+    for draft in drafts:
+        try:
+            candidate = plan_candidate(draft, package, conditions, request)
+            _mask_unsupported_core_text([candidate], package, conditions)
+            candidate.preview, checked = revalidate_course(db, conditions, candidate.preview)
+            if checked.conflicts or not checked.themeOk:
+                raise ValidationFailed(
+                    "일정 조건을 충족할 수 없습니다: " + "; ".join(checked.conflicts),
+                    field="conditions",
+                    details={"noMatch": True, "validation": checked.model_dump(mode="json")},
+                )
+        except ValidationFailed as exc:
+            first_error = first_error or exc
+            dropped.append(f"{draft.type} 제외: {exc.message}")
+            continue
+        candidates.append(candidate)
+    if not candidates:
+        raise first_error
+    return mark_recommended(candidates), dropped
 
 
 def create_proposal(
@@ -551,13 +669,9 @@ def create_proposal(
         db, conditions, package=package, org_id=org_id
     )
     report("planning")
-    candidates = plan_candidate_set(generated.candidates, package, conditions)
-    from app.proposals.course_editing import revalidate_course
-    for candidate in candidates:
-        candidate.preview, checked = revalidate_course(db, conditions, candidate.preview)
-        if checked.conflicts or not checked.themeOk:
-            raise ValidationFailed("일정 조건을 충족할 수 없습니다: " + "; ".join(checked.conflicts),
-                field="conditions", details={"noMatch": True, "validation": checked.model_dump(mode="json")})
+    evidence_request = build_evidence_request(conditions)
+    drafts = _verify_generated_places(db, generated.candidates, package, evidence_request)
+    candidates, dropped = _plan_valid_candidates(db, drafts, package, conditions, evidence_request)
     recommended = next((candidate for candidate in candidates if candidate.recommended), candidates[0])
 
     proposal_id = uuid.uuid4()
@@ -573,8 +687,8 @@ def create_proposal(
         course=[],
         validation={"themeOk": True, "warnings": []},
         relaxedConditions=package.relaxedConditions,
-        fallbackMessage=package.fallbackMessage,
-        conditionSummary=condition_summary(db, conditions, region),
+        fallbackMessage=" ".join(filter(None, [package.fallbackMessage, getattr(generated, "fallbackReason", None)])) or None,
+        conditionSummary=condition_summary(db, conditions, region, dropped=dropped),
     )
     stored_detail = detail.model_dump(
         mode="json", exclude={"id", "docNo", "title", "status"}
@@ -599,12 +713,12 @@ def create_proposal(
     _append_version(db, row, user_id, summary="상품 후보 3안 생성", diff={"created": True})
     db.commit()
     db.refresh(row)
-    return _detail(row)
+    return to_detail(row)
 
 
-def _owned_proposal(db: Session, proposal_id: str, org_id, *, for_update: bool = False) -> Proposal:
+def get_owned_proposal(db: Session, proposal_id: str, org_id, *, for_update: bool = False) -> Proposal:
     try:
-        proposal_uuid = __import__("uuid").UUID(proposal_id)
+        proposal_uuid = uuid.UUID(proposal_id)
     except (ValueError, TypeError):
         raise NotFound("찾을 수 없는 기획입니다.") from None
     stmt = select(Proposal).where(Proposal.id == proposal_uuid, Proposal.org_id == org_id)
@@ -616,7 +730,7 @@ def _owned_proposal(db: Session, proposal_id: str, org_id, *, for_update: bool =
     return row
 
 
-def _detail(row: Proposal) -> ProposalDetail:
+def to_detail(row: Proposal) -> ProposalDetail:
     payload = dict(row.detail)
     payload.update(id=str(row.id), docNo=row.doc_no, title=row.title, status=row.status)
     return ProposalDetail.model_validate(payload)
@@ -628,7 +742,7 @@ def repair_proposal(db: Session, proposal_id: str, org_id, user_id) -> ProposalD
     from app.proposals.candidate_rules import CANDIDATE_TYPES, select_places_for_candidate
     from app.proposals.course_editing import revalidate_course
 
-    row = _owned_proposal(db, proposal_id, org_id, for_update=True)
+    row = get_owned_proposal(db, proposal_id, org_id, for_update=True)
     before = _snapshot(row)
     conditions = Conditions.model_validate(row.detail["conditions"])
     package = get_evidence_package(db, conditions)
@@ -637,7 +751,10 @@ def repair_proposal(db: Session, proposal_id: str, org_id, user_id) -> ProposalD
         for candidate_type in CANDIDATE_TYPES
     }
     drafts = _grounded_fallback_candidate_set(conditions, places_by_type).candidates
-    candidates = plan_candidate_set(drafts, package, conditions)
+    candidates = plan_candidate_set(
+        drafts, package, conditions, request=build_evidence_request(conditions)
+    )
+    _mask_unsupported_core_text(candidates, package, conditions)
 
     previous_selected = next(
         (
@@ -660,7 +777,7 @@ def repair_proposal(db: Session, proposal_id: str, org_id, user_id) -> ProposalD
             details={"validation": validation.model_dump(mode="json")},
         )
 
-    detail = _detail(row).model_copy(
+    detail = to_detail(row).model_copy(
         update={
             "candidates": candidates,
             "selectedCandidateId": selected.id,
@@ -684,7 +801,7 @@ def repair_proposal(db: Session, proposal_id: str, org_id, user_id) -> ProposalD
     )
     db.commit()
     db.refresh(row)
-    return _detail(row)
+    return to_detail(row)
 
 
 def list_proposals(db: Session, org_id, *, status: str | None, limit: int, offset: int):
@@ -710,11 +827,11 @@ def list_proposals(db: Session, org_id, *, status: str | None, limit: int, offse
 
 
 def get_proposal(db: Session, proposal_id: str, org_id) -> ProposalDetail:
-    return _detail(_owned_proposal(db, proposal_id, org_id))
+    return to_detail(get_owned_proposal(db, proposal_id, org_id))
 
 
 def _snapshot(row: Proposal) -> dict:
-    return _detail(row).model_dump(mode="json")
+    return to_detail(row).model_dump(mode="json")
 
 
 def _append_version(db: Session, row: Proposal, user_id, *, summary: str, diff: dict, restored_from: int | None = None):
@@ -966,8 +1083,47 @@ def _sync_normalized_storage(db: Session, row: Proposal, detail: ProposalDetail)
         )
 
 
+def _trusted_course(db: Session, detail: dict, conditions: Conditions, items: list[dict]) -> list[dict]:
+    """클라이언트가 보낸 코스에서 출처·근거·미확인 표시를 서버 값으로 바꾼다(SEC-02).
+
+    장소명·분류·근거(`evidence`/`evidenceIds`)·`unverified`는 이미 저장된 후보·코스에서 같은
+    `contentId`를 찾아 그 값을 쓰고, 처음 보는 장소는 실제 PLACE·청크로 다시 조립한다.
+    일자·시간대·순서·고정 여부만 클라이언트 값을 신뢰한다.
+    """
+    from app.proposals.course_editing import _option
+    from app.regions.models import Region
+
+    known: dict[str, dict] = {}
+    for candidate in detail.get("candidates", []):
+        for item in candidate.get("preview", []):
+            known[item["contentId"]] = item
+    for item in detail.get("course", []):
+        known[item["contentId"]] = item
+
+    region = db.scalar(select(Region).where(Region.ldong_code == conditions.ldongCode))
+    trusted = []
+    for item in items:
+        source = known.get(item["contentId"])
+        if source is None:
+            place = db.scalar(
+                select(Place).where(Place.content_id == item["contentId"], Place.region_id == (region.id if region else None))
+            )
+            option = _option(db, place, conditions) if place else None
+            if option is None:
+                raise ValidationFailed("근거를 확인할 수 없는 장소입니다.", field="course")
+            source = {
+                "placeName": option.name,
+                "category": option.category,
+                "evidence": option.evidence.model_dump(mode="json"),
+                "evidenceIds": [option.evidence.evidenceId],
+                "unverified": option.unverified,
+            }
+        trusted.append({**item, **{key: source[key] for key in ("placeName", "category", "evidence", "evidenceIds", "unverified")}})
+    return trusted
+
+
 def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: ProposalUpdateRequest):
-    row = _owned_proposal(db, proposal_id, org_id, for_update=True)
+    row = get_owned_proposal(db, proposal_id, org_id, for_update=True)
     before = _snapshot(row)
     detail = dict(row.detail)
     changes = payload.model_dump(
@@ -979,6 +1135,10 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
     if selected_id is not None and selected_id not in {item.get("id") for item in detail.get("candidates", [])}:
         raise ValidationFailed("존재하지 않는 후보입니다.", field="selectedCandidateId")
     _validate_status_transition(row, changes)
+    if "course" in changes:
+        changes["course"] = _trusted_course(
+            db, detail, Conditions.model_validate(changes.get("conditions", detail.get("conditions", {}))), changes["course"]
+        )
     if selected_id is not None and "course" not in changes:
         selected_candidate = next(
             item for item in detail.get("candidates", []) if item.get("id") == selected_id
@@ -1025,6 +1185,18 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
                     "warnings": validation.get("warnings", []),
                 },
             )
+        acknowledged = set(payload.acknowledgedWarningIds)
+        unacknowledged = [
+            warning.get("id") or warning.get("message", "")
+            for warning in validation.get("warnings", [])
+            if (warning.get("id") or warning.get("message", "")) not in acknowledged
+        ]
+        if unacknowledged:
+            raise ValidationFailed(
+                "확인하지 않은 경고가 있습니다.",
+                field="status",
+                details={"unacknowledgedWarnings": unacknowledged},
+            )
     detail.update(changes)
     if "conditions" in changes:
         row.conditions = changes["conditions"]
@@ -1049,9 +1221,9 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
             )
             db.commit()
             db.refresh(row)
-            return _detail(row), diff
+            return to_detail(row), diff
         db.rollback()
-        return _detail(row), {"added": [], "removed": [], "changed": []}
+        return to_detail(row), {"added": [], "removed": [], "changed": []}
     diff = _build_diff(before, after, set(changed))
     # 자동저장은 마지막 저장본만 갱신한다. 사용자 편집 연산과 수동저장만
     # 감사 가능한 체크포인트로 남긴다 (functional-spec F-E4).
@@ -1066,11 +1238,11 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
         )
     db.commit()
     db.refresh(row)
-    return _detail(row), diff
+    return to_detail(row), diff
 
 
 def get_history(db: Session, proposal_id: str, org_id):
-    row = _owned_proposal(db, proposal_id, org_id)
+    row = get_owned_proposal(db, proposal_id, org_id)
     versions = db.scalars(
         select(ProposalVersion).where(ProposalVersion.proposal_id == row.id).order_by(ProposalVersion.version_no.desc())
     ).all()
@@ -1081,7 +1253,7 @@ def get_history(db: Session, proposal_id: str, org_id):
 
 
 def restore_version(db: Session, proposal_id: str, version_no: int, org_id, user_id):
-    row = _owned_proposal(db, proposal_id, org_id, for_update=True)
+    row = get_owned_proposal(db, proposal_id, org_id, for_update=True)
     before = _snapshot(row)
     version = db.scalar(select(ProposalVersion).where(
         ProposalVersion.proposal_id == row.id, ProposalVersion.version_no == version_no
@@ -1109,4 +1281,4 @@ def restore_version(db: Session, proposal_id: str, version_no: int, org_id, user
     )
     db.commit()
     db.refresh(row)
-    return _detail(row)
+    return to_detail(row)

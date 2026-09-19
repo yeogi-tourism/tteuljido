@@ -76,6 +76,7 @@ JOBS: list[tuple[str, str]] = [
     ("collect_themes", "weekly"),
     ("collect_media", "weekly"),
     ("derive_metrics", "daily"),
+    ("cleanup_auth", "daily"),
 ]
 
 # 테마·미디어는 데이터가 정적이라 매일 돌 이유가 없다(위 모듈 docstring 1번) — 다만
@@ -211,6 +212,10 @@ async def _run_target(job_name: str, today: date, db: Session) -> None:
         await collect_media.run(regions, set(MEDIA_TYPE_BY_API), with_overview=False)
     elif job_name == "derive_metrics":
         derive_metrics.run(dry_run=False, as_of=today)
+    elif job_name == "cleanup_auth":
+        from app.auth.cleanup import purge
+
+        print(f"cleanup_auth — {purge(db)}")
     else:
         raise ValueError(f"알 수 없는 job: {job_name}")
 

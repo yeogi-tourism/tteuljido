@@ -10,7 +10,6 @@ import {
   SealCheckIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import { Button } from "@/components/ui/Button";
-import { useRegion } from "@/lib/regionContext";
 import { useSession } from "@/lib/sessionContext";
 import { ApiError } from "@/lib/fetchJson";
 import type { LoginRequest, Session } from "@/types/auth";
@@ -42,7 +41,6 @@ function LoginView() {
   const router = useRouter();
   const params = useSearchParams();
   const { signIn } = useSession();
-  const { setRegion } = useRegion();
 
   // 오픈 리다이렉트 방지 — 내부 경로만 허용한다
   const raw = params.get("next") ?? "/home";
@@ -87,8 +85,9 @@ function LoginView() {
     } else {
       localStorage.removeItem(ORG_CODE_KEY);
     }
-    // 로그인 직후 화면이 바로 그 회사 관할 지역을 가리키게 한다 (TTJ002)
-    setRegion(session.org.ldongCode);
+    // 로그인 직후 화면이 그 회사 관할 지역을 가리키는 건 RegionProvider가
+    // session.org를 보고 스스로 맞춘다(TTJ002) — 새로고침 후에도 같은 로직이
+    // 적용돼야 해서 로그인 액션에만 있던 처리를 거기로 옮겼다.
     router.replace(session.user.mustChangePassword ? "/password" : next);
   }
 
