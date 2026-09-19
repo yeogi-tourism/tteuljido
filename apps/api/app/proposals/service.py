@@ -497,29 +497,6 @@ def _operational_package(
         logger.info("RAG 근거 없음(%s) — 카탈로그 폴백", result.reason)
 
     package = _validate_evidence_package(build_catalog_package(db, conditions, region))
-    required_places = 3 * conditions.days + 1
-    if len(package.places) < required_places:
-        strict_conditions = []
-        if conditions.flags.pet:
-            strict_conditions.append("반려동물 동반")
-        if conditions.flags.barrierFree:
-            strict_conditions.append("장애인·이동약자")
-        relax_hint = (
-            "완화해 볼 조건: " + ", ".join(strict_conditions) + "."
-            if strict_conditions
-            else "지역이나 테마 조건을 완화해 주세요."
-        )
-        raise ValidationFailed(
-            f"선택한 조건을 만족하는 장소가 {len(package.places)}곳뿐이라 "
-            f"{conditions.days}일 일정에 필요한 장소 {required_places}곳을 채울 수 없습니다. "
-            + relax_hint,
-            field="conditions",
-            details={
-                "noMatch": True,
-                "availablePlaces": len(package.places),
-                "requiredPlaces": required_places,
-            },
-        )
     return package.model_copy(
         update={
             "relaxedConditions": [*package.relaxedConditions, CATALOG_SOURCE_MARK],
@@ -644,9 +621,17 @@ def _plan_valid_candidates(db: Session, drafts, package: EvidencePackage, condit
             candidate = plan_candidate(draft, package, conditions, request)
             _mask_unsupported_core_text([candidate], package, conditions)
             candidate.preview, checked = revalidate_course(db, conditions, candidate.preview)
-            if checked.conflicts or not checked.themeOk:
+            # 장소가 부족해 식사·관광 슬롯을 모두 채우지 못한 경우에도
+            # 반려동물/무장애 등 필수 조건을 만족하는 장소가 하나라도 있으면
+            # 후보를 보여준다. 부족한 슬롯은 결과의 검증 안내에서 사용자에게 알린다.
+            soft_conflicts = [
+                conflict for conflict in checked.conflicts
+                if "식사 장소는" in conflict or "관광 장소는" in conflict
+            ]
+            hard_conflicts = [conflict for conflict in checked.conflicts if conflict not in soft_conflicts]
+            if hard_conflicts or not checked.themeOk:
                 raise ValidationFailed(
-                    "일정 조건을 충족할 수 없습니다: " + "; ".join(checked.conflicts),
+                    "일정 조건을 충족할 수 없습니다: " + "; ".join(hard_conflicts),
                     field="conditions",
                     details={"noMatch": True, "validation": checked.model_dump(mode="json")},
                 )

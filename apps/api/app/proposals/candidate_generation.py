@@ -39,7 +39,7 @@ def _place_count_range(
 ) -> tuple[int, int]:
     # These are unique evidence IDs, not scheduled visits: one hotel can serve
     # several nights. The planner supplies the actual day-by-day composition.
-    minimum = 3 * conditions.days + int(conditions.nights > 0)
+    minimum = min(available, 3 * conditions.days + int(conditions.nights > 0))
     maximum = min(available, 6 * conditions.days + conditions.nights)
     return minimum, maximum
 
