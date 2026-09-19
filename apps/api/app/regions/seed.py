@@ -199,6 +199,7 @@ async def run() -> None:
         _seed_province_aliases(db)
         db.commit()
     finally:
+        await client.aclose()
         db.close()
 
 

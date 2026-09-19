@@ -129,7 +129,22 @@ SEC-04(demo 문서 비공개)·OPS-01(`app.jobs.opportunity`). 마이그레이�
 소진 — UTC 자정(KST 09:00) 이후 `docker exec tteuljido-api-1 python -m app.rag.collect_embeddings` 재실행)**,
 **Gemini 실키 생성 경로 미검증**(mock 으로만 확인), **로컬 개발 DB 는 마이그레이션 `20260915_1600`~`20260919_1000` 미적용**
 (검증 복제본에만 적용 — `alembic upgrade head` 필요).
-같은 날 이어서 남은 Medium 8건(SEC-02·SEC-05·OPS-02~05·DOC-03·DOC-04)도 처리 — `change-log.md` "백엔드 점검 수정 ②" 참고. 남은 것: Low 전부, `login_attempt` 시각 컬럼(오래된 행 삭제·IP 전체 상한), `QUOTA_RESET_TZ` 실측 확인, `_generate_one_candidate`·`_build_user_prompt` 미사용 함수 정리(테스트가 쓰고 있어 보류).
+#### 백엔드 점검 리포트(`../리포트/backend-report.md`, 2026-09-19) 처리 현황 — 이 표가 정본
+
+리포트 파일 자체는 읽기 전용 산출물이라 고치지 않는다. 처리 근거는 `change-log.md` 2026-09-19 항목들, 변경은 PR #61(High·Medium)과 후속 PR(나머지 Medium·Low).
+
+| 구분 | 이슈 | 상태 | 비고 |
+|---|---|---|---|
+| High | BUG-01 · SEC-01 · DOC-01 · DOC-02 | ✅ 완료 | |
+| Medium | SEC-02 · SEC-03 · SEC-04 · SEC-05 · OPS-01 · OPS-02 · OPS-03 · OPS-04 · DOC-03 · DOC-04 · DOC-05 | ✅ 완료 | SEC-05: `login_attempt.updated_at`(20260919_1100)로 30일 정리·IP 단위 상한까지 구현 |
+| Medium | OPS-05 | ⚠️ 설정만 | `QUOTA_RESET_TZ`(기본 UTC). 포털이 KST 자정에 리셋하는지 **확인 필요** — 확인되면 `Asia/Seoul`로 |
+| Medium | UX-01 | ⚠️ 백엔드만 | `CourseStory.tsx:22`·`EvidenceModal` 기술 정보 행은 프론트 세션 몫 |
+| Low | QUAL-01 · QUAL-02 · QUAL-03 · QUAL-04 · BUG-02 · BUG-03 · SEC-06 · SEC-07 · OPS-06 · OPS-07 · DEP-01 | ✅ 완료 | QUAL-02 중 `rag/attribution·coverage` 런타임 연결은 7장(7-5) 몫으로 남김. DEP-01: starlette 0.41.3 취약점 7건 → fastapi 0.141.1/starlette 1.6.0 상향(테스트·실서버 확인) |
+| 4장 개선 포인트 | #2 `/api/health` 확장 | ✅ 완료 | `data`·`keys` 필드 |
+| 7장 | 추가 기능 제안 7-1~7-6 | ⏸ 보류 | 사용자 지시로 이번 범위에서 제외 |
+| 리포트 밖 | 임베딩 3,218청크 | ⏳ 진행 중 | Gemini 일일 1,000건 쿼터 — UTC 자정(KST 09:00) 이후 `docker exec tteuljido-api-1 python -m app.rag.collect_embeddings` 재실행 |
+
+**배포 전 필수:** `alembic upgrade head`(마이그레이션 `20260915_1600`~`20260919_1200`), `pip install -r requirements.txt`(fastapi/starlette 상향 반영 — 로컬 `.venv` 재설치).
 
 🎉 **P5~P7 전부 완료·머지됨**(PR #31·#33·#34).
 **P9 "근거 완전성 % 서버 이관" 완료·머지됨**(PR #38) — `app/rag/coverage.py` 신규,

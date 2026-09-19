@@ -108,10 +108,15 @@
 > "수집된 지역만 노출" 필터는 아직 없다 — `REGION` 269행 전량이 나간다 (`checklist-team1.md` P2 미해결 항목).
 
 ### GET `/api/health` ✅ 구현됨
-서버 생존 확인. 응답: `{ "status": "ok", "env": "local" }`
-
-> 프론트 `lib/api/health.ts`가 쓴다. **공공API 연결 상태까지 담는 것이 최종 형태**이지만(P9),
-> 지금은 서버가 살아 있는지만 알려준다 (`app/main.py`). 인증을 요구하지 않는 유일한 엔드포인트다.
+서버 생존 + 데이터 적재 상태 + 외부 키 설정 여부 [2026-09-19 확장].
+```json
+{ "status": "ok", "env": "local",
+  "data": { "regions": 269, "places": 5296, "chunks": 6274, "chunksEmbedded": 3056,
+            "opportunityCards": 14, "lastSuccessfulJobAt": "2026-09-19T03:12:00Z" },
+  "keys": { "tourApi": true, "llm": true } }
+```
+- `status`: DB 조회가 실패하면 `"degraded"`(HTTP 는 200 유지, `data`는 `null`). `keys`는 설정 여부(boolean)만 — 값은 노출하지 않는다.
+- 프론트 `lib/api/health.ts`가 `status`·`env`를 쓴다(추가 필드는 무시). 인증을 요구하지 않는 유일한 엔드포인트다.
 
 ### GET `/api/trends?regionCode={ldongCode}` ✅ 구현됨 (2026-08-24)
 지역 현황 대시보드 — 방문자 변화, 수요강도, 다양성, 30일 집중률. TTJ017.
@@ -303,6 +308,7 @@
 - id가 UUID 형식이 아님 → `400 VALIDATION_FAILED`
 - 미로그인 → `401 UNAUTHENTICATED`
 - 이미 읽은 카드도 `204`(멱등) — 재호출해도 최초 읽은 시각을 덮어쓰지 않는다
+- **읽음은 회사별이다** [2026-09-19] — 카드는 전 회사 공용이지만 `opportunity_card_read(card_id, org_id)`가 회사마다 따로 기록한다. 곡성군청이 읽어도 춘천투어의 `unreadOnly` 목록·`read` 값은 그대로다. 재알림(F-O4)이 나면 모든 회사의 읽음이 풀린다.
 
 실측 검증(2026-08-29, 로컬 DB, `FastAPI TestClient` + `scripts/notification_smoke.py`):
 204/404/400/401 전부 기대대로, 같은 조건 중복 알림 방지(`dedup_key` UNIQUE), F-O4 ±10

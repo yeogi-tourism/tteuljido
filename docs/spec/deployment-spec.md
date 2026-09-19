@@ -480,7 +480,7 @@ export async function fetchJson<T>(path: string, init?: RequestInit): Promise<T>
 ⑩ 로컬에서 scripts/deploy-web.sh 실행 → web-build 전송 (4-4)
 ⑪ docker compose up -d
 ⑫ https://<도메인>/       → 프론트 화면 확인
-   https://<도메인>/api/health → 200 확인 (demo 는 `/api/docs`·`/api/openapi.json`을 끈다 — 404 가 정상)
+   https://<도메인>/api/health → 200 확인, 응답 `data`로 적재 건수 확인 (demo 는 `/api/docs`·`/api/openapi.json`을 끈다 — 404 가 정상)
 ⑬ DB 마이그레이션 + 프롬프트 시드 (prompt-spec 9-2)
    + 회사·관리자 계정 시드 (TTJ067) — 심사 시연 계정 2개 포함
 ⑭ **로컬 pg_dump 백업을 EC2 DB로 restore** — 아래 6-1a. 로컬에서 이미

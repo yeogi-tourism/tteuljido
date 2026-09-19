@@ -12,7 +12,10 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+# root 로 실행하지 않는다 — 코드는 읽기만 하면 된다 (SEC-07)
+RUN useradd --system --no-create-home --uid 10001 app
+COPY --chown=app:app . .
+USER app
 
 EXPOSE 8000
 

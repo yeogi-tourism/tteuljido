@@ -60,8 +60,42 @@ app.include_router(observability_router, prefix="/api/llm", tags=["llm-observabi
 
 @app.get("/api/health", tags=["health"])
 def health() -> dict:
-    """공공API 연결 상태까지 담는 것이 최종 형태다 (P9).
+    """서버 생존 + 데이터 적재 상태(집계 수치만)와 외부 키 설정 여부.
 
-    지금은 서버가 살아 있는지만 알려준다.
+    DB 조회가 실패해도 200 을 유지하고 `status` 를 `degraded` 로 낮춘다(모니터링용).
     """
-    return {"status": "ok", "env": settings.APP_ENV}
+    from sqlalchemy import func, select
+
+    from app.jobs.models import JobRun
+    from app.opportunities.models import OpportunityCard
+    from app.places.models import Place
+    from app.rag.models import PlaceChunk
+    from app.regions.models import Region
+    from app.shared.db import SessionLocal
+
+    status_value, data = "ok", None
+    try:
+        with SessionLocal() as db:
+            count = lambda col, *where: db.scalar(select(func.count(col)).where(*where)) or 0  # noqa: E731
+            live = PlaceChunk.deleted_at.is_(None)
+            data = {
+                "regions": count(Region.id),
+                "places": count(Place.id),
+                "chunks": count(PlaceChunk.id, live),
+                "chunksEmbedded": count(PlaceChunk.embedding, live),
+                "opportunityCards": count(OpportunityCard.id),
+                "lastSuccessfulJobAt": db.scalar(
+                    select(func.max(JobRun.finished_at)).where(JobRun.status == "success")
+                ),
+            }
+    except Exception:  # noqa: BLE001 — 상태 조회 실패가 헬스체크 자체를 죽이면 안 된다
+        status_value = "degraded"
+    return {
+        "status": status_value,
+        "env": settings.APP_ENV,
+        "data": data,
+        "keys": {
+            "tourApi": bool(settings.TOUR_API_SERVICE_KEY),
+            "llm": settings.LLM_PROVIDER == "mock" or bool(settings.LLM_API_KEY),
+        },
+    }

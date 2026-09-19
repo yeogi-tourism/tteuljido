@@ -385,7 +385,7 @@ def test_restore_appends_new_version_instead_of_overwriting_history() -> None:
     org_id = uuid.uuid4()
     user_id = uuid.uuid4()
     row = _proposal(org_id, status="confirmed")
-    old_snapshot = service._detail(_proposal(org_id, status="draft")).model_dump(mode="json")
+    old_snapshot = service.to_detail(_proposal(org_id, status="draft")).model_dump(mode="json")
     # 스냅샷의 식별자는 현재 기획과 달라도 복원 시 서버 정본 id/docNo를 유지한다.
     old_version = ProposalVersion(
         id=uuid.uuid4(),

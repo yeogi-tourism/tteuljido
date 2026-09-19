@@ -566,6 +566,7 @@ async def run(ldong_codes: list[str], only: set[str], with_overview: bool) -> No
 
         _report(db, targets)
     finally:
+        await client.aclose()
         db.close()
 
 

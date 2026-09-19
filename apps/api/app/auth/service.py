@@ -6,7 +6,8 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.auth import security
@@ -58,20 +59,39 @@ def to_session_out(user: AppUser, org: Organization) -> SessionOut:
 # ---------------------------------------------------------------- 로그인
 
 def _attempt_row(db: Session, org_code: str, login_id: str, client_ip: str) -> LoginAttempt:
-    row = db.scalar(
-        select(LoginAttempt).where(
-            LoginAttempt.org_code == org_code,
-            LoginAttempt.login_id == login_id,
+    where = (
+        LoginAttempt.org_code == org_code,
+        LoginAttempt.login_id == login_id,
+        LoginAttempt.client_ip == client_ip,
+    )
+    row = db.scalar(select(LoginAttempt).where(*where))
+    if row is None:
+        # 동시에 같은 첫 시도가 오면 유니크 충돌이 나므로 ON CONFLICT DO NOTHING 후 다시 읽는다 (BUG-03)
+        db.execute(
+            pg_insert(LoginAttempt)
+            .values(org_code=org_code, login_id=login_id, client_ip=client_ip, failed_count=0)
+            .on_conflict_do_nothing(constraint="uq_login_attempt_ip")
+        )
+        row = db.scalar(select(LoginAttempt).where(*where))
+    return row
+
+
+def _ip_flooded(db: Session, client_ip: str) -> bool:
+    """한 IP 가 윈도 안에 서로 다른 계정으로 실패·잠금을 이만큼 쌓았는지 (SEC-05)."""
+    if not client_ip:
+        return False
+    now = _now()
+    since = now - timedelta(minutes=settings.LOGIN_IP_WINDOW_MINUTES)
+    count = db.scalar(
+        select(func.count())
+        .select_from(LoginAttempt)
+        .where(
             LoginAttempt.client_ip == client_ip,
+            LoginAttempt.updated_at >= since,
+            or_(LoginAttempt.failed_count > 0, LoginAttempt.locked_until > now),
         )
     )
-    if row is None:
-        row = LoginAttempt(
-            org_code=org_code, login_id=login_id, client_ip=client_ip, failed_count=0
-        )
-        db.add(row)
-        db.flush()
-    return row
+    return (count or 0) >= settings.LOGIN_IP_MAX_ACCOUNTS
 
 
 def login(
@@ -92,7 +112,13 @@ def login(
     org_code = security.normalize_org_code(org_code_raw)
     login_id = login_id_raw.strip()
 
-    attempt = _attempt_row(db, org_code, login_id, client_ip[:45])
+    client_ip = client_ip[:45]
+    if _ip_flooded(db, client_ip):
+        raise Unauthenticated(
+            f"로그인 시도가 너무 많습니다. {settings.LOGIN_IP_WINDOW_MINUTES}분 후 다시 시도해 주세요."
+        )
+
+    attempt = _attempt_row(db, org_code, login_id, client_ip)
     if attempt.locked_until and attempt.locked_until > _now():
         db.commit()
         raise Unauthenticated(
@@ -130,10 +156,19 @@ def login(
 
 def _record_failure(db: Session, attempt: LoginAttempt) -> None:
     attempt.failed_count += 1
+    attempt.updated_at = _now()
     if attempt.failed_count >= settings.LOGIN_LOCK_THRESHOLD:
         attempt.locked_until = _now() + timedelta(minutes=settings.LOGIN_LOCK_MINUTES)
         attempt.failed_count = 0
     db.commit()
+
+
+def start_session(db: Session, user: AppUser) -> str:
+    """검증을 이미 마친 사용자에게 새 세션을 발급한다(잠금 카운터를 거치지 않는다, BUG-02)."""
+    user.last_login_at = _now()
+    token = _create_session(db, user)
+    db.commit()
+    return token
 
 
 def _create_session(db: Session, user: AppUser) -> str:

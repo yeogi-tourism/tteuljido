@@ -61,7 +61,7 @@ def test_parse_requires_active_user(dependency, status_code: int, code: str) -> 
 def test_parse_input_uses_common_validation_shape(text: str) -> None:
     """빈 값·공백·길이 초과 입력은 공통 400 형태로 반환한다."""
     app = _test_app()
-    app.dependency_overrides[get_active_user] = lambda: SimpleNamespace()
+    app.dependency_overrides[get_active_user] = lambda: SimpleNamespace(org_id="org")
 
     response = TestClient(app).post("/api/proposals/parse", json={"text": text})
 
@@ -78,14 +78,14 @@ def test_parse_input_uses_common_validation_shape(text: str) -> None:
 def test_parse_route_returns_service_contract(monkeypatch) -> None:
     """인증된 요청은 서비스 결과를 변경하지 않고 API 응답으로 전달한다."""
     app = _test_app()
-    app.dependency_overrides[get_active_user] = lambda: SimpleNamespace()
+    app.dependency_overrides[get_active_user] = lambda: SimpleNamespace(org_id="org")
     expected = ParseResponse(
         conditions=ParseConditionsResponse(
             ldongCode="51110", regionLabel="강원특별자치도 춘천시",
             nights=0, days=1,
         )
     )
-    monkeypatch.setattr(service, "parse_request_conditions", lambda db, text: expected)
+    monkeypatch.setattr(service, "parse_request_conditions", lambda db, text, org_id=None: expected)
 
     response = TestClient(app).post("/api/proposals/parse", json={"text": "춘천 당일"})
 

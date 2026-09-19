@@ -185,3 +185,21 @@ class Notification(Base):
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     card: Mapped["OpportunityCard"] = relationship(back_populates="notifications")
+
+
+class OpportunityCardRead(Base):
+    """회사별 카드 읽음 상태 (SEC-06). 카드는 전 회사 공용이지만 읽음은 회사마다 따로다.
+
+    행이 있으면 그 회사는 그 카드를 읽은 것이다. 재알림이 나면 그 카드의 행을 전부 지운다.
+    `opportunity_card.read_at`은 옛 컬럼이라 더 이상 쓰지 않는다.
+    """
+
+    __tablename__ = "opportunity_card_read"
+
+    card_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("opportunity_card.id", ondelete="CASCADE"), primary_key=True
+    )
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organization.id", ondelete="CASCADE"), primary_key=True
+    )
+    read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

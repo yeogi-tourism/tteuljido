@@ -41,6 +41,7 @@ TTJ067~071. 설계 배경은 `requirements.md` 5장.
 - **실패해도 응답 시간이 비슷해야 한다.** 아이디가 없을 때 해시 검증을 건너뛰면 응답이 빨라져서, 시간 차이만으로 계정 존재 여부가 드러난다. 없는 계정도 더미 해시로 검증을 한 번 돌린다
 - 연속 실패 제한: 같은 `(org, login_id, 접속 IP)` 10회 실패 시 **그 IP만 10분 잠금**. 값은 설정값(`LOGIN_LOCK_*`).
   IP 단위로 나눈 이유: 회사코드·아이디만 알면 누구든 남의 계정을 잠글 수 있었다(심사 시연 중 복구 불가). 잠금 해제는 관리자 `POST /api/org/members/{id}/unlock`(`api-contract.md` 4장).
+  한 IP가 10분 안에 서로 다른 계정 20개(`LOGIN_IP_MAX_ACCOUNTS`)로 실패·잠금을 쌓으면 그 IP는 잠시 로그인이 막힌다(계정 대입 방지). 배치 `cleanup_auth`가 만료 세션·유휴 시도 행을 정리한다.
   접속 IP는 demo(Caddy 뒤)에서 uvicorn `--proxy-headers`가 `X-Forwarded-For`로 채운다 — Caddy가 클라이언트 값을 덮어쓰므로 임의 위조는 안 된다
 
 ### F-A2. 세션 (TTJ068)
@@ -946,6 +947,8 @@ confirmed 전이 허용 조건:
 | `SEED_ADMIN_PASSWORD` | (환경변수, **기본값 없음** — 비면 시드 거부) | F-A3 |
 | `SESSION_TTL_HOURS` | `12` | F-A2 |
 | `LOGIN_LOCK_THRESHOLD` / `LOGIN_LOCK_MINUTES` | `10` / `10` | F-A1 |
+| `LOGIN_IP_MAX_ACCOUNTS` / `LOGIN_IP_WINDOW_MINUTES` | `20` / `10` | F-A1 — IP 단위 계정 대입 상한 |
+| `QUOTA_RESET_TZ` | `UTC` | 일일 호출 카운터 자정 기준 시간대. 포털이 KST 자정에 리셋하는지 확인되면 `Asia/Seoul` |
 | `PASSWORD_MIN_LENGTH` | `8` | F-A3 |
 
 ---

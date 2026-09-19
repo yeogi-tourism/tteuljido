@@ -9,6 +9,9 @@ logger = logging.getLogger(__name__)
 def _detail(db, proposal_id, org_id):
     return proposals.get_proposal(db, proposal_id, org_id)
 
+def proposal_detail(db, proposal_id, org_id):
+    return _detail(db, proposal_id, org_id)
+
 def _places(detail):
     return [item.placeName for item in detail.course]
 

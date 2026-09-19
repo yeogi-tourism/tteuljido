@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.observability.quality import evaluate_proposal
 from app.proposals.models import LlmRunLog, Proposal
-from app.proposals.service import _detail
+from app.proposals.service import to_detail
 from app.shared.db import SessionLocal
 
 
@@ -19,7 +19,7 @@ def main() -> None:
     args = parser.parse_args()
     with SessionLocal() as db:
         proposals = db.scalars(select(Proposal)).all()
-        results = [evaluate_proposal(db, _detail(row), proactive=row.source_card_id is not None) for row in proposals]
+        results = [evaluate_proposal(db, to_detail(row), proactive=row.source_card_id is not None) for row in proposals]
         grouped = defaultdict(list)
         for result in results:
             grouped[result["scenario"]].append(result)

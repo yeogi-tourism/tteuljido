@@ -142,6 +142,7 @@ F-A1.
 |---|---|---|
 | `id` | PK | |
 | `org_code` / `login_id` | varchar | 유니크 `(org_code, login_id, client_ip)` — 잠금은 IP 단위 [2026-09-19] |
+| `updated_at` | timestamptz | 마지막 실패 시각. 30일 넘은 행 정리·IP 단위 상한(`LOGIN_IP_MAX_ACCOUNTS`)에 쓴다. 마이그레이션 `20260919_1100` |
 | `client_ip` | varchar(45) | 접속 IP(기본 빈 문자열). 마이그레이션 `20260919_1000` |
 | `failed_count` | int | `LOGIN_LOCK_THRESHOLD`(10) 도달 시 잠금 |
 | `locked_until` | timestamptz null | `LOGIN_LOCK_MINUTES`(10) 뒤 해제 |
@@ -737,6 +738,8 @@ TTJ025. **1행 = "카드가 아니라 알림이 발생한 사건"** — 같은 �
 | `dedup_key` | string(64) UNIQUE | **중복 방지를 DB 제약으로.** `sha256(카드 dedup_key : reason : score(2자리 고정))`. 점수를 키에 넣는 이유: 카드 `dedup_key`만 쓰면 그 조건의 카드는 평생 알림이 한 번만 가능해져 재알림 규칙이 죽고, 시각까지 넣으면 같은 사건을 중복 기록하는 걸 못 막는다 |
 | `created_at` / `read_at` | timestamptz | 읽음 처리 |
 
+> **[2026-09-19] 카드 읽음은 `OPPORTUNITY_CARD_READ(card_id, org_id, read_at)`로 회사별로 옮겼다**(마이그레이션 `20260919_1200`, 기존 읽음은 모든 회사가 읽은 것으로 이전). 아래 `card.read_at`은 옛 컬럼이라 더 이상 쓰지 않으며, 재알림 시 이 테이블의 해당 카드 행을 전부 지운다.
+>
 > **`card.read_at`과 `notification.read_at`은 서로 다른 질문에 답한다** — 전자는 "지금
 > 이 카드가 미읽음인가"(`unreadOnly=true`가 보는 현재 상태), 후자는 "그 알림 사건이
 > 소비됐는가"(이력). `mark_card_read()`가 둘 다 같은 시각으로 채우되, **재알림이 나면

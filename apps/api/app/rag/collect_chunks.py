@@ -315,6 +315,7 @@ async def run(ldong_codes: list[str], *, include_details: bool = False) -> None:
         )
         print(f"[집계] 대상 지역 전체 활성 PLACE_CHUNK — 소개문 {overview_total}건, 테마 {theme_total}건")
     finally:
+        await client.aclose()
         db.close()
 
 

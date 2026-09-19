@@ -10,6 +10,7 @@ from datetime import date, datetime, time, timezone
 from decimal import Decimal
 import re
 from time import perf_counter
+import logging
 import uuid
 
 from sqlalchemy import func, select
@@ -17,9 +18,11 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.proposals.models import LlmRunLog, PromptTemplate
+from app.shared.db import SessionLocal
 from app.shared.llm.base import LLMClient, LLMResult, Profile
 from app.shared.exceptions import LlmBudgetExceeded
 
+logger = logging.getLogger(__name__)
 _MASK = "[MASKED]"
 _PATTERNS = (
     re.compile(r"(?i)authorization\s*:\s*(?:bearer\s+)?[^\s,;<]+"),
@@ -47,6 +50,22 @@ def mask_sensitive(value: str | None) -> str | None:
 
 def _error_text(result: LLMResult) -> str | None:
     return None if result.stop_reason == "complete" else result.stop_reason
+
+
+def _persist_log(row: LlmRunLog) -> None:
+    """감사 로그 1행을 독립 세션에서 커밋한다 — 호출자 트랜잭션을 건드리지 않는다(QUAL-04).
+
+    로그 기록 실패가 생성 흐름을 막지 않는다.
+    """
+    log_db = SessionLocal()
+    try:
+        log_db.add(row)
+        log_db.commit()
+    except Exception:  # noqa: BLE001
+        log_db.rollback()
+        logger.warning("LLM_RUN_LOG 기록 실패", exc_info=True)
+    finally:
+        log_db.close()
 
 
 class LoggedLLMClient:
@@ -105,20 +124,19 @@ class LoggedLLMClient:
                 max_output_tokens=max_output_tokens,
             )
         except Exception as exc:
-            self._db.add(LlmRunLog(
+            _persist_log(LlmRunLog(
                 **self._metadata,
                 model="unknown",
                 latency_ms=round((perf_counter() - started) * 1000),
                 stop_reason="error",
                 error=(mask_sensitive(str(exc)) or "")[:500],
             ))
-            self._db.commit()
             raise
         cost = (
             Decimal(result.input_tokens) * Decimal(str(settings.LLM_INPUT_COST_PER_MILLION_USD))
             + Decimal(result.output_tokens) * Decimal(str(settings.LLM_OUTPUT_COST_PER_MILLION_USD))
         ) / Decimal(1_000_000)
-        self._db.add(LlmRunLog(
+        _persist_log(LlmRunLog(
             **self._metadata,
             model=result.model,
             input_tokens=result.input_tokens,
@@ -128,8 +146,6 @@ class LoggedLLMClient:
             stop_reason=result.stop_reason,
             error=_error_text(result),
         ))
-        # 감사 로그는 바깥 생성 요청이 실패해도 남아야 한다.
-        self._db.commit()
         return result
 
 

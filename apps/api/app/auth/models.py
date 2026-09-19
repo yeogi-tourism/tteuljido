@@ -5,7 +5,7 @@
 """
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import (
     Boolean,
@@ -116,3 +116,7 @@ class LoginAttempt(Base):
     client_ip: Mapped[str] = mapped_column(String(45), default="", server_default="")
     failed_count: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # 마지막 실패 시각 — 오래된 행 정리와 IP 단위 상한 계산에 쓴다
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), default=lambda: datetime.now(timezone.utc)
+    )
