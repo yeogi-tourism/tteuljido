@@ -265,7 +265,7 @@
       "regionCode": "51110",
       "regionName": "춘천시",
       "theme": "웰니스",
-      "reason": "춘천시 — 지역 기회 점수 62.43점, 웰니스 관광지 15곳 연관 …",
+      "reason": "춘천시 — 웰니스 테마로 확인된 근거 장소가 15곳 있어 기획 후보로 적합합니다.",
       "reviewBy": "2026-09-27",
       "productFormat": "체류시간 연장형",
       "score": 62.43,
@@ -333,7 +333,7 @@
   "defaultedFields": ["nights", "audience"],
   "sourceCard": {
     "regionName": "춘천시", "theme": "반려동물", "productFormat": "체류시간 연장형",
-    "reason": "춘천시 — 지역 기회 점수 62.43점(임계치 60 이상). ...",
+    "reason": "춘천시 — 웰니스 테마로 확인된 근거 장소가 15곳 있어 기획 후보로 적합합니다.",
     "evidencePlaceCount": 15,
     "evidencePlaces": [{ "placeId": "096ddf2e-...", "name": "강아지숲", "role": "중심 관광지", "sourceApi": "A16", "rank": null }]
   }
