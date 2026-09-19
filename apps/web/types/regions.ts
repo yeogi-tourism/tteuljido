@@ -25,3 +25,23 @@ export interface SelectedRegion {
 export function areaCodeOf(ldongCode: string): string {
   return ldongCode.slice(0, 2);
 }
+
+export const DEFAULT_SIGUNGU_BY_AREA: Record<string, string> = {
+  "서울특별시": "종로구",
+  "부산광역시": "수영구",
+  "대구광역시": "중구",
+  "인천광역시": "제물포구",
+  "광주광역시": "동구",
+  "대전광역시": "유성구",
+  "울산광역시": "동구",
+  "세종특별자치시": "세종동 일대",
+  "경기도": "수원시",
+  "강원특별자치도": "춘천시",
+  "충청북도": "청주시",
+  "충청남도": "천안시",
+  "전북특별자치도": "전주시",
+  "전라남도": "여수시",
+  "경상북도": "경주시",
+  "경상남도": "거제시",
+  "제주특별자치도": "서귀포시",
+};

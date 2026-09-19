@@ -14,7 +14,7 @@ import { RegionCompare } from "@/components/dashboard/RegionCompare";
 import { TrendCard } from "@/components/dashboard/TrendCard";
 import { latestAsOf, TREND_METRIC_KEYS } from "@/lib/trendMetrics";
 import type { Evidence } from "@/types/evidence";
-import { areaCodeOf } from "@/types/regions";
+import { areaCodeOf, DEFAULT_SIGUNGU_BY_AREA } from "@/types/regions";
 
 /**
  * S2. 트렌드 레이더 — 지역 관광 흐름 파악 → 기회 카드에서 상품 생성으로 연결.
@@ -71,9 +71,11 @@ function DashboardRegionPicker() {
           value={currentArea}
           disabled={query.status === "loading"}
           onChange={(e) => {
-            const first = options.find(
-              (r) => areaCodeOf(r.ldongCode) === e.target.value,
-            );
+            const areaRegions = options.filter((r) => areaCodeOf(r.ldongCode) === e.target.value);
+            const preferredName = areaRegions[0]?.areaName
+              ? DEFAULT_SIGUNGU_BY_AREA[areaRegions[0].areaName]
+              : undefined;
+            const first = areaRegions.find((r) => r.sigunguName === preferredName) ?? areaRegions[0];
             if (first) setRegion(first.ldongCode);
           }}
           className="h-11 min-w-36 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg focus-visible:outline-ring disabled:opacity-50"

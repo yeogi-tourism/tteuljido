@@ -21,7 +21,7 @@ import type {
   ParsedConditions,
   GenerationProgress,
 } from "@/types/proposalDetail";
-import { areaCodeOf } from "@/types/regions";
+import { areaCodeOf, DEFAULT_SIGUNGU_BY_AREA } from "@/types/regions";
 
 /**
  * S4. 조건 입력 — 지역·기간·테마·장소·체크박스 전부 선택형으로 즉시 채운다
@@ -251,9 +251,10 @@ function NewProposal() {
               value={region ? areaCodeOf(region.ldongCode) : ""}
               disabled={regionQuery.status === "loading"}
               onChange={(e) => {
-                const first = e.target.value === "26"
-                  ? regions.find((r) => r.sigunguName === "수영구")
-                  : regions.find((r) => areaCodeOf(r.ldongCode) === e.target.value);
+                const areaRegions = regions.filter((r) => areaCodeOf(r.ldongCode) === e.target.value);
+                const areaName = areaRegions[0]?.areaName;
+                const preferredName = areaName ? DEFAULT_SIGUNGU_BY_AREA[areaName] : undefined;
+                const first = areaRegions.find((r) => r.sigunguName === preferredName) ?? areaRegions[0];
                 if (first) selectRegion(first.ldongCode);
               }}
               className="h-11 min-w-36 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg outline-none focus:border-primary disabled:opacity-60"
