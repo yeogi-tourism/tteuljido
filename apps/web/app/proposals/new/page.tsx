@@ -251,9 +251,9 @@ function NewProposal() {
               value={region ? areaCodeOf(region.ldongCode) : ""}
               disabled={regionQuery.status === "loading"}
               onChange={(e) => {
-                const first = regions.find(
-                  (r) => areaCodeOf(r.ldongCode) === e.target.value,
-                );
+                const first = e.target.value === "26"
+                  ? regions.find((r) => r.ldongCode === "26500")
+                  : regions.find((r) => areaCodeOf(r.ldongCode) === e.target.value);
                 if (first) selectRegion(first.ldongCode);
               }}
               className="h-11 min-w-36 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg outline-none focus:border-primary disabled:opacity-60"

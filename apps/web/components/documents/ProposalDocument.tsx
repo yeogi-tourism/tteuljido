@@ -39,7 +39,7 @@ export function ProposalDocument({
     <article className="flex flex-col gap-6 rounded-xl border border-line bg-surface p-6 md:p-8">
       <div className="flex items-center justify-between border-b border-line pb-4 print:hidden">
         <p className="text-xs text-fg-subtle">행정 검토용 초안 · 확정 상품 및 공식 데이터 기준</p>
-        <Button size="sm" variant="secondary" onClick={() => window.print()}>사이트 화면 그대로 PDF 저장</Button>
+        <Button size="sm" variant="secondary" onClick={() => window.print()}>PDF 저장</Button>
       </div>
       <header className="border-b-2 border-primary pb-6"><span className="studio-eyebrow">TOURISM PRODUCT PROPOSAL</span><h2 className="mt-3 text-3xl font-extrabold leading-tight tracking-tight text-fg">{data.sections.find(s => s.heading === "상품 개요")?.bullets[0]?.text ?? "관광상품 운영 기획서"}</h2><p className="mt-3 text-sm text-fg-muted">코스 구성 · 장소별 선정 근거 · 운영 검토</p></header>
       {data.sections.map((section, index) => (
@@ -70,4 +70,3 @@ export function ProposalDocument({
     </article>
   );
 }
-

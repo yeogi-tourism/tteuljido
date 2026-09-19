@@ -79,7 +79,7 @@ function PromoView({ proposalId }: { proposalId: string }) {
           </Link>
           <Button size="sm" onClick={() => window.print()}>
             <PrinterIcon size={16} aria-hidden />
-            인쇄 · PDF 저장
+            PDF 저장
           </Button>
         </span>
       </div>
@@ -202,5 +202,4 @@ function Row({
     </div>
   );
 }
-
 
