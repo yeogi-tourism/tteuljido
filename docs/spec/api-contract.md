@@ -318,32 +318,23 @@
 `OPPORTUNITY_CARD`가 이미 전 회사 공용 데이터로 확인돼 있다, TTJ023). DB를 바꾸지 않는
 읽기 전용 변환(카드를 조회해 `conditions` 객체로 옮길 뿐).
 
-응답 (실제 구현 그대로):
+응답 (실제 shape — `app/opportunities/schema.py::ToProposalResponse`):
 ```json
 {
   "sourceCardId": "651dfd81-8993-421e-b0e9-8c57c21dfbbb",
-  "conditions": {
-    "regionCode": "51110",
-    "period": null,
-    "theme": ["반려동물"],
-    "target": null,
-    "mustInclude": [],
-    "mustExclude": [],
-    "unresolvedFields": ["period", "target"]
-  },
+  "conditions": { "ldongCode": "51110", "regionLabel": "강원 춘천시", "nights": 0, "days": 1,
+                  "themes": ["반려동물"], "audience": "", "mustPlaces": [], "excludePlaces": [], "flags": { "반려동물": true } },
+  "defaultedFields": ["nights", "audience"],
   "sourceCard": {
-    "regionName": "춘천시",
-    "theme": "반려동물",
-    "productFormat": "체류시간 연장형",
-    "reason": "춘천시 — 지역 기회 점수 62.43점(임계치 60 이상). 반려동물 테마 근거 장소 75곳 확인(theme_fit=0.1918).",
+    "regionName": "춘천시", "theme": "반려동물", "productFormat": "체류시간 연장형",
+    "reason": "춘천시 — 지역 기회 점수 62.43점(임계치 60 이상). ...",
     "evidencePlaceCount": 15,
-    "evidencePlaces": [
-      { "placeId": "096ddf2e-8fd3-48ca-912e-0bee3a2a6ffe", "name": "강아지숲",
-        "role": "중심 관광지", "sourceApi": "A16", "rank": null }
-    ]
+    "evidencePlaces": [{ "placeId": "096ddf2e-...", "name": "강아지숲", "role": "중심 관광지", "sourceApi": "A16", "rank": null }]
   }
 }
 ```
+`defaultedFields`는 카드에 대응 정보가 없어 기본값을 넣은 필드다(옛 `unresolvedFields`).
+> 아래 규칙 설명 중 `period`/`target`/`mustInclude`/`mustExclude`/`unresolvedFields` 표현은 옛 필드명이다 — 의미는 각각 `nights·days`/`audience`/`mustPlaces`/`excludePlaces`/`defaultedFields`로 읽는다.
 
 **`conditions`는 2장 `conditions` 스키마와 동일 shape이지만, 카드에 대응 정보가 없는
 필드는 다음 규칙으로 채운다** (문서에 명시된 답이 없어 이번 세션이 직접 판단·근거를
@@ -403,62 +394,44 @@
 > 인증과 회사별 `org_id` 격리를 적용한다.
 
 ### POST `/api/proposals/parse`
-자연어 요청 → 구조화 조건 JSON. TTJ034, TTJ035.
+자연어 요청 → 구조화 조건. TTJ034, TTJ035. (화면의 "조건 분석" 기능은 2026-09-14 제거됐지만 엔드포인트는 남아 있다.)
 
 요청: `{ "text": "강원도에서 2박3일 반려동물 동반 웰니스 여행" }`
 
-응답:
+응답 (실제 shape — `app/proposals/schema.py::ParseResponse`):
 ```json
 {
   "conditions": {
-    "regionCode": "51110",
-    "period": { "nights": 2, "days": 3 },
-    "theme": ["웰니스", "반려동물"],
-    "target": null,
-    "mustInclude": [],
-    "mustExclude": [],
-    "unresolvedFields": ["target"]
-  }
+    "ldongCode": "51110", "regionLabel": "강원 춘천시",
+    "nights": 2, "days": 3,
+    "themes": ["웰니스"], "audience": "",
+    "mustPlaces": [], "excludePlaces": [],
+    "flags": { "반려동물": true, "무장애": false, "숙박포함": false, "음식": false, "체험": false, "실내대체": false }
+  },
+  "unresolvedFields": ["audience"]
 }
 ```
-- 불명확 필드는 `null` + `unresolvedFields`에 나열 (확정값처럼 꾸며내지 않음, TTJ035)
+- 불명확 필드는 비워 두고 `unresolvedFields`에 나열 (확정값처럼 꾸며내지 않음, TTJ035)
 
 ### POST `/api/proposals`
-확정된 조건 → 상품 후보 3안 생성. TTJ036~040.
+확정된 조건 → 상품 후보 생성·저장. TTJ036~040. 요청 검증 상한: `mustPlaces`·`excludePlaces` 각 20개·항목 100자.
 
-요청: `{ "conditions": { "...위 conditions 구조 그대로..." } }`
+요청: `{ "conditions": { ...위 conditions 구조... }, "requestId": "<uuid, 선택 — 진행률 조회용>", "sourceCardId": "<기회 카드 id, 선택>" }`
 
-> `conditions.extraNote`(선택, string, 최대 500자) — 구조화 필드로 못 담는 추가 요청사항.
-> 강제 반영 조건 아님, 상품 생성 시 참고 정도로만 쓰인다(`app/proposals/schema.py::Conditions`).
+> `conditions.extraNote`(선택, 500자) — 구조화 필드로 못 담는 추가 요청사항. 강제 반영 조건이 아니다.
+> **동기 응답이지만 수 초~수십 초 걸린다.** `requestId`를 주면 `GET /api/proposals/generation-progress/{requestId}`로 단계(근거→생성→배치→저장)를 조회할 수 있다.
 
-> 응답 지연 안내: LLM 생성 포함, **동기 응답이지만 3~10초 소요**. 프론트는 로딩 상태 필수 표시.
-
-응답:
+응답 `201` — 본문은 **id 하나뿐**이다. 후보·코스는 `GET /api/proposals/{id}`로 읽는다.
 ```json
-{
-  "proposalId": "prop-001",
-  "candidates": [
-    {
-      "id": "c1",
-      "type": "대표 관광지형",
-      "title": "춘천 대표 명소 2박3일",
-      "concept": "...",
-      "course": [
-        {
-          "day": 1,
-          "slot": "오전",
-          "contentId": "12345",
-          "name": "남이섬",
-          "category": "관광지",
-          "evidence": { "sourceApi": "국문 관광정보", "fetchedAt": "..." },
-          "operationNote": "운영시간·요금 확인 필요"
-        }
-      ],
-      "evidenceCompleteness": 0.9
-    }
-  ]
-}
+{ "id": "2bd06889-335d-4664-b71d-57a0f7265f67" }
 ```
+`GET /api/proposals/{id}`(`ProposalDetail`)의 주요 필드: `docNo`, `title`, `status`(`draft|editing|confirmed`), `conditions`,
+`candidates[]`(`id`·`type`·`label`·`concept`·`placeCount`·`staysIncluded`·`dispersion`·`dataCoverage`·`recommended`·`preview[]` = 코스 항목),
+`selectedCandidateId`, `course[]`, `validation{themeOk, conflicts, warnings}`, `relaxedConditions`, `fallbackMessage`, `conditionSummary{applied, relaxed, excludedPlaceCount}`.
+- 코스 항목 `preview[]`/`course[]`: `id`, `day`, `slot`, `contentId`, `placeName`, `category`, `evidence{evidenceId, sourceApi, reason, role, themeFit, fetchedAt, note}`, `evidenceIds`, `unverified`, `isPinned`.
+- **후보는 1~3안이다.** 일정 배치·재검증에 실패한 유형만 빠지고 사유는 `conditionSummary.relaxed`에 남는다(OPS-03). 모두 실패하면 `400`.
+- AI 생성이 실패해 규칙 기반으로 대체하면 `fallbackMessage`에 그 사실이 실린다(OPS-02). 근거를 지역 목록으로 폴백했을 때도 마찬가지(`relaxedConditions`에 `evidenceSource:catalog`).
+- 저장 시 `course[]`의 출처·근거·미확인 표시는 서버가 조립한 값으로 바뀐다 — 클라이언트가 보낸 `evidence`/`evidenceIds`/`unverified`/`placeName`은 신뢰하지 않는다(SEC-02).
 
 ### GET `/api/proposals?status=&limit=20&offset=0`
 최근 기획 목록 — 홈(S1) "최근 기획" 표. TTJ003.

@@ -536,7 +536,9 @@ def get_evidence_package(
     return _validate_evidence_package(result)
 
 
-def condition_summary(db: Session, conditions: Conditions, region: Region) -> dict:
+def condition_summary(
+    db: Session, conditions: Conditions, region: Region, *, dropped: list[str] | None = None
+) -> dict:
     """생성 결과 화면에 표시할 확정·완화 조건 요약을 만든다."""
     del db
     applied = [
@@ -564,7 +566,7 @@ def condition_summary(db: Session, conditions: Conditions, region: Region) -> di
 
     return {
         "applied": applied,
-        "relaxed": [],
+        "relaxed": dropped or [],
         "excludedPlaceCount": len(conditions.excludePlaces),
     }
 
@@ -605,6 +607,36 @@ def _verify_generated_places(db: Session, drafts, package: EvidencePackage, requ
     return verified
 
 
+def _plan_valid_candidates(db: Session, drafts, package: EvidencePackage, conditions: Conditions, request: EvidenceRequest):
+    """후보를 하나씩 일정 배치·재검증하고, 실패한 후보만 뺀다(부분 성공, OPS-03).
+
+    전부 실패하면 첫 실패를 그대로 던진다. 뺀 후보는 `conditionSummary.relaxed`에 사유와 함께 남긴다.
+    """
+    from app.proposals.candidate_planning import mark_recommended, plan_candidate
+    from app.proposals.course_editing import revalidate_course
+
+    candidates, dropped, first_error = [], [], None
+    for draft in drafts:
+        try:
+            candidate = plan_candidate(draft, package, conditions, request)
+            _mask_unsupported_core_text([candidate], package, conditions)
+            candidate.preview, checked = revalidate_course(db, conditions, candidate.preview)
+            if checked.conflicts or not checked.themeOk:
+                raise ValidationFailed(
+                    "일정 조건을 충족할 수 없습니다: " + "; ".join(checked.conflicts),
+                    field="conditions",
+                    details={"noMatch": True, "validation": checked.model_dump(mode="json")},
+                )
+        except ValidationFailed as exc:
+            first_error = first_error or exc
+            dropped.append(f"{draft.type} 제외: {exc.message}")
+            continue
+        candidates.append(candidate)
+    if not candidates:
+        raise first_error
+    return mark_recommended(candidates), dropped
+
+
 def create_proposal(
     db: Session,
     payload: ProposalCreateRequest,
@@ -639,14 +671,7 @@ def create_proposal(
     report("planning")
     evidence_request = build_evidence_request(conditions)
     drafts = _verify_generated_places(db, generated.candidates, package, evidence_request)
-    candidates = plan_candidate_set(drafts, package, conditions, request=evidence_request)
-    _mask_unsupported_core_text(candidates, package, conditions)
-    from app.proposals.course_editing import revalidate_course
-    for candidate in candidates:
-        candidate.preview, checked = revalidate_course(db, conditions, candidate.preview)
-        if checked.conflicts or not checked.themeOk:
-            raise ValidationFailed("일정 조건을 충족할 수 없습니다: " + "; ".join(checked.conflicts),
-                field="conditions", details={"noMatch": True, "validation": checked.model_dump(mode="json")})
+    candidates, dropped = _plan_valid_candidates(db, drafts, package, conditions, evidence_request)
     recommended = next((candidate for candidate in candidates if candidate.recommended), candidates[0])
 
     proposal_id = uuid.uuid4()
@@ -662,8 +687,8 @@ def create_proposal(
         course=[],
         validation={"themeOk": True, "warnings": []},
         relaxedConditions=package.relaxedConditions,
-        fallbackMessage=package.fallbackMessage,
-        conditionSummary=condition_summary(db, conditions, region),
+        fallbackMessage=" ".join(filter(None, [package.fallbackMessage, getattr(generated, "fallbackReason", None)])) or None,
+        conditionSummary=condition_summary(db, conditions, region, dropped=dropped),
     )
     stored_detail = detail.model_dump(
         mode="json", exclude={"id", "docNo", "title", "status"}
@@ -1058,6 +1083,45 @@ def _sync_normalized_storage(db: Session, row: Proposal, detail: ProposalDetail)
         )
 
 
+def _trusted_course(db: Session, detail: dict, conditions: Conditions, items: list[dict]) -> list[dict]:
+    """클라이언트가 보낸 코스에서 출처·근거·미확인 표시를 서버 값으로 바꾼다(SEC-02).
+
+    장소명·분류·근거(`evidence`/`evidenceIds`)·`unverified`는 이미 저장된 후보·코스에서 같은
+    `contentId`를 찾아 그 값을 쓰고, 처음 보는 장소는 실제 PLACE·청크로 다시 조립한다.
+    일자·시간대·순서·고정 여부만 클라이언트 값을 신뢰한다.
+    """
+    from app.proposals.course_editing import _option
+    from app.regions.models import Region
+
+    known: dict[str, dict] = {}
+    for candidate in detail.get("candidates", []):
+        for item in candidate.get("preview", []):
+            known[item["contentId"]] = item
+    for item in detail.get("course", []):
+        known[item["contentId"]] = item
+
+    region = db.scalar(select(Region).where(Region.ldong_code == conditions.ldongCode))
+    trusted = []
+    for item in items:
+        source = known.get(item["contentId"])
+        if source is None:
+            place = db.scalar(
+                select(Place).where(Place.content_id == item["contentId"], Place.region_id == (region.id if region else None))
+            )
+            option = _option(db, place, conditions) if place else None
+            if option is None:
+                raise ValidationFailed("근거를 확인할 수 없는 장소입니다.", field="course")
+            source = {
+                "placeName": option.name,
+                "category": option.category,
+                "evidence": option.evidence.model_dump(mode="json"),
+                "evidenceIds": [option.evidence.evidenceId],
+                "unverified": option.unverified,
+            }
+        trusted.append({**item, **{key: source[key] for key in ("placeName", "category", "evidence", "evidenceIds", "unverified")}})
+    return trusted
+
+
 def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: ProposalUpdateRequest):
     row = _owned_proposal(db, proposal_id, org_id, for_update=True)
     before = _snapshot(row)
@@ -1071,6 +1135,10 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
     if selected_id is not None and selected_id not in {item.get("id") for item in detail.get("candidates", [])}:
         raise ValidationFailed("존재하지 않는 후보입니다.", field="selectedCandidateId")
     _validate_status_transition(row, changes)
+    if "course" in changes:
+        changes["course"] = _trusted_course(
+            db, detail, Conditions.model_validate(changes.get("conditions", detail.get("conditions", {}))), changes["course"]
+        )
     if selected_id is not None and "course" not in changes:
         selected_candidate = next(
             item for item in detail.get("candidates", []) if item.get("id") == selected_id

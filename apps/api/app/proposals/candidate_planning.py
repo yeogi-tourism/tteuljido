@@ -240,6 +240,9 @@ def plan_candidate_set(
     conditions: Conditions,
     request: EvidenceRequest | None = None,
 ) -> list[Candidate]:
-    candidates = [plan_candidate(draft, package, conditions, request) for draft in drafts]
+    return mark_recommended([plan_candidate(draft, package, conditions, request) for draft in drafts])
+
+
+def mark_recommended(candidates: list[Candidate]) -> list[Candidate]:
     recommended = max(candidates, key=lambda candidate: candidate.dataCoverage + candidate.dispersionScore)
     return [candidate.model_copy(update={"recommended": candidate.id == recommended.id}) for candidate in candidates]

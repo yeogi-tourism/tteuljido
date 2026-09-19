@@ -95,8 +95,8 @@ apps/api/
 │   │   ├── service.py
 │   │   └── schema.py
 │   │
-│   ├── documents/                 # 팀원2 — 기획서/보고서/홍보카피/PDF (TTJ050~057). **아직 빈 파일**
-│   │   ├── router.py              # main.py 에 미등록 — import 없음
+│   ├── documents/                 # 팀원2 — 기획서/보고서/홍보카피/일정표/양식 채우기 (TTJ050~057). 규칙 기반(LLM 미사용)
+│   │   ├── router.py              # /api/proposals/{id}/document|itinerary|promo|document/template
 │   │   ├── service.py
 │   │   └── schema.py
 │   │
@@ -161,8 +161,7 @@ apps/api/
 위 트리는 **폴더 소유권 설계**를 보여주는 것이고, 파일이 있다고 다 구현된 건 아니다.
 
 - **구현됨**: `auth/`·`regions/`·`metrics/`·`places/`·`jobs/`·`trends/`·`opportunities/`·`rag/`(전 파일)·`shared/`(전 파일) — 팀원1 소유는 전부 끝났다.
-- **부분 구현**: `proposals/`(팀원2) — 자연어 파싱·조건 구조화·저장까지는 있고, 나머지(TTJ037~049)는 진행 중.
-- **미구현**: `documents/`(팀원2) — 파일은 있으나 전부 빈 스텁. `main.py`에 import조차 안 돼 있다.
+- **구현됨 (팀원2)**: `proposals/`(생성·저장·편집·이력·복원·품질) · `documents/`(문서 3종·일정표·홍보물, 규칙 기반) · `observability/`(LLM 실행 로그). 상세 남은 일은 `checklist-team2.md`.
 
 진행 상태의 원본은 `checklist-team1.md`·`checklist-team2.md` 0장. 언제 무엇이 구현됐는지는 `docs/change-log.md`.
 
@@ -179,7 +178,7 @@ apps/api/
 
 ## 라우터 등록 (`main.py`)
 
-지금 등록된 것은 `auth_router`·`org_router`·`regions_router`·`trends_router`·`opportunities_router` 다섯. `documents_router`는 아직 없다(빈 파일이라 import하면 기동이 실패한다).
+등록된 라우터: `auth`·`org`·`regions`·`trends`·`opportunities`·`places`·`proposals`·`documents`(`/api/proposals` 아래)·`observability`(`/api/llm`). 아래는 핵심만 발췌한 것이고 실제 목록은 `app/main.py`가 정본이다.
 
 ```python
 from fastapi import FastAPI
@@ -188,6 +187,7 @@ from app.regions.router import regions_router
 from app.trends.router import trends_router
 from app.opportunities.router import opportunities_router
 from app.proposals.router import proposals_router
+from app.documents.router import documents_router
 
 app = FastAPI()
 app.include_router(auth_router, prefix="/api/auth")
@@ -196,7 +196,7 @@ app.include_router(regions_router, prefix="/api/regions", tags=["regions"])
 app.include_router(trends_router, prefix="/api/trends", tags=["trends"])
 app.include_router(opportunities_router, prefix="/api/opportunities", tags=["opportunities"])
 app.include_router(proposals_router, prefix="/api/proposals", tags=["proposals"])
-# documents_router는 아직 등록 전 — router.py가 빈 파일
+app.include_router(documents_router, prefix="/api/proposals", tags=["documents"])
 ```
 
 > `documents/` 엔드포인트의 프리픽스가 `/api/documents`가 아니라 `/api/proposals`가 될 예정인 것은

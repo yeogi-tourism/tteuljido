@@ -129,6 +129,7 @@ SEC-04(demo 문서 비공개)·OPS-01(`app.jobs.opportunity`). 마이그레이�
 소진 — UTC 자정(KST 09:00) 이후 `docker exec tteuljido-api-1 python -m app.rag.collect_embeddings` 재실행)**,
 **Gemini 실키 생성 경로 미검증**(mock 으로만 확인), **로컬 개발 DB 는 마이그레이션 `20260915_1600`~`20260919_1000` 미적용**
 (검증 복제본에만 적용 — `alembic upgrade head` 필요).
+같은 날 이어서 남은 Medium 8건(SEC-02·SEC-05·OPS-02~05·DOC-03·DOC-04)도 처리 — `change-log.md` "백엔드 점검 수정 ②" 참고. 남은 것: Low 전부, `login_attempt` 시각 컬럼(오래된 행 삭제·IP 전체 상한), `QUOTA_RESET_TZ` 실측 확인, `_generate_one_candidate`·`_build_user_prompt` 미사용 함수 정리(테스트가 쓰고 있어 보류).
 
 🎉 **P5~P7 전부 완료·머지됨**(PR #31·#33·#34).
 **P9 "근거 완전성 % 서버 이관" 완료·머지됨**(PR #38) — `app/rag/coverage.py` 신규,

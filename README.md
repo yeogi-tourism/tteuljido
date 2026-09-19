@@ -75,6 +75,35 @@ cd apps/web && npm install && npm run dev   # 프론트 :3000
 | 로그 보기 | `docker compose logs -f api` |
 | 끄기 | `docker compose down` |
 | **DB 초기화** | `docker compose down -v` (볼륨까지 삭제 — 데이터 사라짐) |
+
+### 데이터 적재 (처음 띄운 직후 DB 는 비어 있습니다)
+
+`docker compose up` 은 테이블과 시드 계정만 만듭니다. **지역·장소·청크·임베딩·기회 카드는 비어 있어**
+로그인 후 모든 화면이 빈 상태이고 상품 생성은 400 이 납니다. 아래 둘 중 하나로 채웁니다.
+
+**A. 백업 덤프 복원 (권장 — 공공API·Gemini 호출 없음, 1~2분).** `backup/db-2026-09-15.sql.gz`
+(춘천·곡성·강남구, 청킹·임베딩 완료 상태)를 빈 DB 에 넣습니다. 이 폴더는 git 에 없으니 팀에서 받아 두세요.
+
+```bash
+docker compose down -v && docker compose up -d db           # 빈 DB 로 시작
+gunzip -c backup/db-2026-09-15.sql.gz | docker compose exec -T db psql -U tteuljido -d tteuljido -q
+docker compose up -d api                                    # 덤프 이후 마이그레이션 적용 + 시드 계정 생성
+```
+
+**B. 처음부터 수집 (공공API 키·일일 한도 필요, 지역 하나당 수 분~며칠).** `TOUR_API_SERVICE_KEY`
+와 `LLM_API_KEY` 가 `.env` 에 있어야 하고, 순서를 지킵니다.
+
+```bash
+docker compose exec api python -m app.regions.seed                 # 지역 269개 (ldongCode2 실호출)
+docker compose exec api python -m app.jobs.collect                 # A1~A16 수집 + 파생지표 (일일 한도 주의)
+docker compose exec api python -m app.places.compute_completeness  # 이걸 빼면 장소 검색에서 새 장소가 전부 빠짐
+docker compose exec api python -m app.rag.collect_chunks           # 청킹 (A1 호출, 하루 ~800건)
+docker compose exec api python -m app.rag.collect_embeddings       # 임베딩 (Gemini 하루 1,000건 — 여러 날 걸릴 수 있음)
+docker compose exec api python -m app.jobs.opportunity             # 기회 카드 생성
+```
+
+수집 대상 지역은 `COLLECT_TARGET_REGIONS`(`app/config.py`)입니다. 임베딩이 덜 끝난 지역은 상품 생성이
+막히지 않고 지역 관광정보 목록 기반(카탈로그)으로 폴백합니다.
 | DB 접속 | `docker compose exec db psql -U tteuljido -d tteuljido` |
 
 > **Docker 를 쓰는 이유는 팀원 전원이 똑같은 DB 버전·계정·스키마를 갖기 위해서입니다.**

@@ -855,6 +855,7 @@ confirmed 전이 허용 조건:
 ### F-Q2. JSON 스키마 검증 (TTJ059)
 - 대상: 조건 파싱, 상품 후보, 일정, 문서 생성 응답
 - 실패 시 **자동 재생성 최대 2회**. 초과하면 `LLM_GENERATION_FAILED` 반환
+  - **[2026-09-19 정정] 현재 정책은 재시도 0회 + 폴백이다** — 무료 티어 호출을 아끼려 상품 후보 생성은 실패 시 재호출하지 않고 근거 순위 기반 규칙 구성으로 대체하며 `fallbackMessage`로 알린다(429는 재시도 안내만). 위 2회는 유료 키 전환 시의 목표값이다
 - **검증 실패 중간 결과는 사용자에게 절대 노출 안 함**(완료 조건) — 로그에만 기록
 
 ### F-Q3. 프롬프트 인젝션 방어 (TTJ060)
@@ -932,7 +933,7 @@ confirmed 전이 허용 조건:
 | `EVIDENCE_TOKEN_BUDGET` | `8000` | F-R6 — **환경변수로 안 만들었다.** 이미 계약(`EvidenceRequest.tokenBudget`)에 요청 단위로 있어 `config.py`에 또 두면 정본이 둘이 된다 |
 | `EVIDENCE_CHARS_PER_TOKEN` | `2.0` | F-R6 — 문자→토큰 보수적 환산 계수(과대추정 방향). 정확한 값은 프로바이더 토크나이저가 필요한데, 그러면 읽기 전용이어야 할 근거 조립이 LLM 네트워크에 의존하게 돼 채택 안 함 |
 | `DEDUP_DISTANCE_M` / `NAME_SIMILARITY` | `100` / `0.9` | F-D3 |
-| `LLM_RETRY_MAX` | `2` | F-P1, F-Q2 |
+| `LLM_RETRY_MAX` | `0` | F-P1, F-Q2 — 무료 티어 호출 보호로 재시도 없음(코드 기본값과 일치, 2026-09-19 정정) |
 | `SUMMARY_MAX_CHARS` | `1200` | F-G1 |
 | `PROMO_CHANNELS` | JSON `[{key,label,charLimit}]` — 기본 `instagram·blog·press·message` = `150 / 800 / 1000 / 45`자 (채널 키·상한을 한 설정으로 합쳤다) | F-G2-a |
 | `OPPORTUNITY_JOB_CALL_LLM` | `true` | 기회 카드 재계산 배치(`app.jobs.opportunity`)의 F-O2 pitch LLM 호출 여부 |

@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     # 한도의 몇 %에서 그 API 의 수집을 멈출지. 한도를 다 쓰면 코드 22 가 나고
     # **다음 날까지 복구가 안 되므로** 사후 대응이 불가능하다 — 미리 멈춘다.
     API_BUDGET_STOP_RATIO: float = 0.8
+    # 일일 호출 카운터의 자정 기준 시간대. 공공데이터포털이 KST 00:00 에 리셋한다면
+    # "Asia/Seoul" 로 바꾼다(미확인 — 확인 전까지 기존 동작인 UTC 유지).
+    QUOTA_RESET_TZ: str = "UTC"
 
     # 서버 호출이므로 ETC. MobileApp 은 활용 통계 산출용이라 반드시 보낸다 (2장).
     TOUR_API_MOBILE_OS: str = "ETC"

@@ -7,7 +7,7 @@ from math import asin, cos, radians, sin, sqrt
 from uuid import uuid4
 
 from sqlalchemy import case, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.places.models import Place, PlaceTheme
 from app.proposals.catalog_evidence import visit_role as catalog_visit_role
@@ -71,12 +71,32 @@ def _latest_chunk(db: Session, place_id):
     )
 
 
-def _option(db: Session, place: Place, conditions: Conditions) -> PlaceOption | None:
-    chunk = _latest_chunk(db, place.id)
+def _latest_chunks(db: Session, place_ids: list) -> dict:
+    """장소별 최신 청크를 한 번에 조회한다(장소당 쿼리 방지, OPS-04)."""
+    if not place_ids:
+        return {}
+    rows = db.scalars(
+        select(PlaceChunk)
+        .options(defer(PlaceChunk.embedding))
+        .where(PlaceChunk.place_id.in_(place_ids), PlaceChunk.deleted_at.is_(None))
+        .distinct(PlaceChunk.place_id)
+        .order_by(
+            PlaceChunk.place_id,
+            case((PlaceChunk.chunk_type == "overview", 0), else_=1),
+            PlaceChunk.fetched_at.desc(),
+        )
+    ).all()
+    return {row.place_id: row for row in rows}
+
+
+def _option(db: Session, place: Place, conditions: Conditions, *, chunk=None, themes=None) -> PlaceOption | None:
+    """`chunk`·`themes`를 미리 조회해 넘기면 추가 쿼리 없이 조립한다."""
+    chunk = chunk or _latest_chunk(db, place.id)
     category = api_category(place)
     if chunk is None or category is None:
         return None
-    themes = _themes_by_place(db, {place.id}).get(place.id, set())
+    if themes is None:
+        themes = _themes_by_place(db, {place.id}).get(place.id, set())
     evidence_id = str(chunk.id)
     return PlaceOption(
         contentId=place.content_id,
@@ -138,7 +158,13 @@ def search_place_options(
         .order_by(Place.data_completeness.desc(), Place.name.asc())
         .limit(limit)
     ).all()
-    return [option for row in rows if (option := _option(db, row, conditions)) is not None]
+    chunks = _latest_chunks(db, [row.id for row in rows])
+    themes = _themes_by_place(db, {row.id for row in rows})
+    return [
+        option
+        for row in rows
+        if (option := _option(db, row, conditions, chunk=chunks.get(row.id), themes=themes.get(row.id, set()))) is not None
+    ]
 
 
 def _distance_km(left: Place, right: Place) -> float | None:

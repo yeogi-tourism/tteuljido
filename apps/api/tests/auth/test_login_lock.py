@@ -75,3 +75,31 @@ def test_admin_unlock_clears_lock_immediately(account) -> None:
     assert service.unlock_member(db, org, user.id) >= 1
     token, _, _ = service.login(db, org.code, "tester", PASSWORD, "203.0.113.1")
     assert token
+
+
+def test_cleanup_purges_only_idle_attempts_and_expired_sessions(account) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    from app.auth import cleanup
+    from app.auth.models import AppSession
+
+    db, org, user = account
+    now = datetime.now(timezone.utc)
+    db.add_all([
+        LoginAttempt(org_code=org.code, login_id="idle", client_ip="1.1.1.1", failed_count=0),
+        LoginAttempt(org_code=org.code, login_id="failing", client_ip="1.1.1.1", failed_count=3),
+        LoginAttempt(org_code=org.code, login_id="locked", client_ip="1.1.1.1", failed_count=0, locked_until=now + timedelta(minutes=5)),
+        AppSession(token_hash="e" * 64, user_id=user.id, expires_at=now - timedelta(hours=1)),
+        AppSession(token_hash="f" * 64, user_id=user.id, expires_at=now + timedelta(hours=1)),
+    ])
+    db.commit()
+
+    result = cleanup.purge(db, now)
+
+    assert result["expiredSessions"] >= 1 and result["loginAttempts"] >= 1
+    remaining = {a.login_id for a in db.query(LoginAttempt).filter(LoginAttempt.org_code == org.code)}
+    assert remaining == {"failing", "locked"}
+    tokens = {s.token_hash for s in db.query(AppSession).filter(AppSession.user_id == user.id)}
+    assert tokens == {"f" * 64}
+    db.query(AppSession).filter(AppSession.user_id == user.id).delete()
+    db.commit()

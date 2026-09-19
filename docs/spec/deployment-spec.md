@@ -400,7 +400,7 @@ TTJ055 관광사진 후보를 자체 호스팅할 경우에만. **1차는 도입
 | `LLM_API_KEY` | — | (Gemini API 키, `aistudio.google.com/apikey` 발급) | 구현 | `LLM_PROVIDER=gemini` 인데 비어 있으면 **기동이 아니라 첫 호출에서** `ValueError` |
 | `LLM_MODEL_STRICT` / `_BALANCED` / `_CREATIVE` | `gemini-3.5-flash-lite` (셋 다 동일) | 동일 | 구현 | 2026-09-14 Flash-Lite로 전환(구 `gemini-3.7-flash`의 무료 티어 RPD가 20건뿐이라 하루 한도 소진 시 복구 불가). 프로필 분리는 유지(`prompt-spec.md` 5-2) |
 | `LLM_DAILY_CALL_BUDGET` | `300` | 동일 | 구현 | 한도 강제 로직은 생성 엔드포인트 구현 시 붙는다 |
-| `LLM_RETRY_MAX` | `2` | 동일 | 구현 | |
+| `LLM_RETRY_MAX` | `0` | 동일 | 구현 | 무료 티어 호출 보호로 앱 계층 재시도 없음 — 실패는 규칙 기반 폴백으로 대체(F-Q2 [2026-09-19 정정]) |
 | `LLM_DAILY_COST_ALERT_USD` | `5` | 동일 | **예정** | 8-4·9-2가 참조하지만 `config.py`에 아직 없다 |
 | `TIMEOUT_GENERATION_SEC` | `30` | 동일 | 구현 | 2026-09-10 TTJ066 — `gemini_provider.py::GeminiProvider`(생성)의 `genai.Client` 타임아웃 |
 | `EMBEDDING_TIMEOUT_SEC` | `10` | 동일 | 구현 | 2026-09-10 TTJ066 신설 — `GeminiEmbeddingProvider`(RAG 검색 쿼리 임베딩) 전용, 목표 3초에 맞춰 생성용보다 짧게 잡음 |

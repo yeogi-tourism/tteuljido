@@ -300,16 +300,32 @@ def _validate_dispersion_rule(
         )
 
 
+class FallbackCandidateSet(GeneratedCandidateSet):
+    """AI 생성이 실패해 규칙 기반으로 대체했음을 호출자에게 알리는 결과(OPS-02)."""
+
+    fallbackReason: str
+
+
+FALLBACK_NOTICE = "AI 후보 생성에 실패해 실제 근거 순위를 기준으로 규칙 기반으로 구성했습니다."
+
+
 def _grounded_fallback_candidate_set(
     conditions: Conditions,
     places_by_type: dict[CandidateType, list[EvidencePlace]],
+    reason: str | None = None,
 ) -> GeneratedCandidateSet:
-    """Gemini 구조 검증 실패 시 추가 호출 없이 실제 RAG 순위로 3안을 구성한다."""
+    """Gemini 구조 검증 실패 시 추가 호출 없이 실제 RAG 순위로 3안을 구성한다.
+
+    `reason`을 주면(AI 실패로 인한 대체) `FallbackCandidateSet`을 돌려준다.
+    """
     region_name = conditions.regionLabel.split()[-1]
+    traveler = (conditions.audience or "").strip()[:12]
+    trip = f"{traveler} 여행" if traveler else "여행"
+    theme_hint = f"{'·'.join(conditions.themes)} 테마 " if conditions.themes else ""
     concepts = {
-        "대표 관광지형": "공식 관광 근거의 대표 장소를 우선한 가족 여행",
-        "체류시간 연장형": "숙박·음식·체험 장소를 우선한 체류형 가족 여행",
-        "방문 분산형": "혼잡 집중을 줄이고 가까운 장소를 연결한 분산 여행",
+        "대표 관광지형": f"공식 관광 근거의 대표 장소를 우선한 {theme_hint}{trip}",
+        "체류시간 연장형": f"숙박·음식·체험 장소를 우선한 체류형 {theme_hint}{trip}",
+        "방문 분산형": f"혼잡 집중을 줄이고 가까운 장소를 연결한 분산 {theme_hint}{trip}",
     }
     candidates: list[GeneratedCandidateResult] = []
     for candidate_type in CANDIDATE_TYPES:
@@ -355,7 +371,7 @@ def _grounded_fallback_candidate_set(
             )
         candidate = GeneratedCandidateResult(
             type=candidate_type,
-            title=f"{region_name} {candidate_type} 가족 여행",
+            title=f"{region_name} {candidate_type} {trip}"[:40],
             concept=concepts[candidate_type],
             places=[
                 {
@@ -370,6 +386,8 @@ def _grounded_fallback_candidate_set(
         if candidate_type == "방문 분산형":
             _validate_dispersion_rule(candidate, places_by_type[candidate_type])
         candidates.append(candidate)
+    if reason:
+        return FallbackCandidateSet(candidates=candidates, fallbackReason=reason)
     return GeneratedCandidateSet(candidates=candidates)
 
 
@@ -546,7 +564,7 @@ def generate_candidate_set(
         # 모델의 일시 timeout·과부하에는 같은 요청을 재시도하지 않는다.
         # 이미 확보한 실제 RAG 근거만으로 안전한 후보를 구성해 사용자 흐름을
         # 유지하고 Gemini 무료 티어 호출도 한 번으로 제한한다.
-        return _grounded_fallback_candidate_set(conditions, places_by_type)
+        return _grounded_fallback_candidate_set(conditions, places_by_type, FALLBACK_NOTICE)
 
     if result.parsed is None:
         raise LlmGenerationFailed(
@@ -557,7 +575,7 @@ def generate_candidate_set(
     try:
         generated_set = GeneratedCandidateSet.model_validate(result.parsed)
         if any(_is_mostly_latin(candidate) for candidate in generated_set.candidates):
-            return _grounded_fallback_candidate_set(conditions, places_by_type)
+            return _grounded_fallback_candidate_set(conditions, places_by_type, FALLBACK_NOTICE)
         for candidate in generated_set.candidates:
             allowed_places = places_by_type[candidate.type]
             _validate_grounding(
@@ -569,4 +587,4 @@ def generate_candidate_set(
     except (ValidationError, LlmGenerationFailed) as error:
         # 구조가 틀린 응답을 Gemini에 재요청하지 않는다. 이미 조회한 실제 RAG 후보를
         # 결정론적으로 구성해 무료 티어 호출 횟수와 일시 장애 영향을 동시에 줄인다.
-        return _grounded_fallback_candidate_set(conditions, places_by_type)
+        return _grounded_fallback_candidate_set(conditions, places_by_type, FALLBACK_NOTICE)
