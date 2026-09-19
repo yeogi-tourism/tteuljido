@@ -57,7 +57,6 @@ function Workspace({ proposal: initialProposal }: { proposal: ProposalDetail }) 
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savePending, setSavePending] = useState(false);
-  const [visibility, setVisibility] = useState<"private" | "public">(proposal.visibility ?? "private");
 
   function enqueueSave(patch: Parameters<typeof updateProposal>[1]): Promise<void> {
     setSavePending(true);
@@ -159,16 +158,7 @@ function Workspace({ proposal: initialProposal }: { proposal: ProposalDetail }) 
           onOpenEvidence={openEvidence}
         />
       ) : (
-        <div className="flex flex-col gap-5">
-          <section className="rounded-xl border border-line bg-surface p-4">
-            <p className="text-sm font-semibold text-fg">기획 공개 범위</p>
-            <div className="mt-2 flex gap-4 text-sm">
-              <label><input type="radio" checked={visibility === "private"} onChange={() => { setVisibility("private"); void enqueueSave({ visibility: "private", summary: "기획 비공개 설정" }); }} /> 비공개</label>
-              <label><input type="radio" checked={visibility === "public"} onChange={() => { setVisibility("public"); void enqueueSave({ visibility: "public", summary: "기획 공개 설정" }); }} /> 공개</label>
-            </div>
-            <p className="mt-1 text-xs text-fg-subtle">비공개가 기본이며, 공개하면 같은 조직의 조직원에게 보입니다.</p>
-          </section>
-          <CourseEditor
+        <CourseEditor
           proposalId={proposal.id}
           regionCode={conditions.ldongCode}
           allowsEvening={conditions.nights > 0}
@@ -188,8 +178,7 @@ function Workspace({ proposal: initialProposal }: { proposal: ProposalDetail }) 
               summary: "수동 저장",
             })
           }
-          />
-        </div>
+        />
       )}
       </div>
 
