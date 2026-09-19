@@ -24,12 +24,14 @@ import {
 export function ProposalTable({
   limit = 20,
   searchable = false,
+  scope = "mine",
 }: {
   limit?: number;
   searchable?: boolean;
+  scope?: "mine" | "organization";
 }) {
   const { status, data, error, slow, retry } = useAsync(() =>
-    listProposals({ limit }),
+    listProposals({ limit, scope }),
   );
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<ProposalStatus | "">("");

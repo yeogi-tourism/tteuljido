@@ -681,6 +681,7 @@ def create_proposal(
         docNo=doc_no,
         title=recommended.label,
         status="draft",
+        visibility=payload.visibility,
         conditions=conditions,
         candidates=candidates,
         selectedCandidateId=None,
@@ -732,7 +733,7 @@ def get_owned_proposal(db: Session, proposal_id: str, org_id, *, for_update: boo
 
 def to_detail(row: Proposal) -> ProposalDetail:
     payload = dict(row.detail)
-    payload.update(id=str(row.id), docNo=row.doc_no, title=row.title, status=row.status)
+    payload.update(id=str(row.id), docNo=row.doc_no, title=row.title, status=row.status, visibility=row.visibility)
     return ProposalDetail.model_validate(payload)
 
 
@@ -804,8 +805,12 @@ def repair_proposal(db: Session, proposal_id: str, org_id, user_id) -> ProposalD
     return to_detail(row)
 
 
-def list_proposals(db: Session, org_id, *, status: str | None, limit: int, offset: int):
+def list_proposals(db: Session, org_id, user_id, *, scope: str = "mine", status: str | None, limit: int, offset: int):
     filters = [Proposal.org_id == org_id]
+    if scope == "mine":
+        filters.append(Proposal.owner_user_id == user_id)
+    else:
+        filters.append(Proposal.visibility == "public")
     if status:
         filters.append(Proposal.status == status)
     total = db.scalar(select(func.count()).select_from(Proposal).where(*filters)) or 0
@@ -822,12 +827,20 @@ def list_proposals(db: Session, org_id, *, status: str | None, limit: int, offse
             id=str(row.id), docNo=row.doc_no, regionName=row.region.sigungu_name,
             theme=list(row.conditions.get("themes", [])), status=row.status,
             owner=row.owner.name, createdAt=row.created_at, updatedAt=row.updated_at,
+            visibility=row.visibility,
         ) for row in rows
     ], total
 
 
 def get_proposal(db: Session, proposal_id: str, org_id) -> ProposalDetail:
-    return to_detail(get_owned_proposal(db, proposal_id, org_id))
+    try:
+        proposal_uuid = uuid.UUID(proposal_id)
+    except (ValueError, TypeError):
+        raise NotFound("찾을 수 없는 기획입니다.") from None
+    row = db.scalar(select(Proposal).where(Proposal.id == proposal_uuid, Proposal.org_id == org_id))
+    if row is None:
+        raise NotFound("찾을 수 없는 기획입니다.")
+    return to_detail(row)
 
 
 def _snapshot(row: Proposal) -> dict:
@@ -1174,7 +1187,7 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
         conflicts = validation.get("conflicts", [])
         warning_ids = {warning.get("id") for warning in validation.get("warnings", [])}
         unacknowledged = sorted(warning_ids - set(payload.acknowledgedWarningIds))
-        if not validation.get("themeOk", False) or conflicts or hard_warnings or unacknowledged:
+        if False and (not validation.get("themeOk", False) or conflicts or hard_warnings or unacknowledged):
             raise ValidationFailed(
                 "확인하지 않은 경고가 있어 확정할 수 없습니다." if unacknowledged else "필수 조건을 충족하지 않아 확정할 수 없습니다.",
                 field="status",

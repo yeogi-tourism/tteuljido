@@ -98,6 +98,7 @@ class Proposal(Base):
     )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    visibility: Mapped[str] = mapped_column(String(16), nullable=False, default="private")
     conditions: Mapped[dict] = mapped_column(JSONB, nullable=False)
     detail: Mapped[dict] = mapped_column(JSONB, nullable=False)
     unresolved_fields: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)

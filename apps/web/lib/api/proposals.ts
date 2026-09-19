@@ -11,12 +11,14 @@ import type {
 /** 백엔드 app/proposals/ 와 1:1 대응 */
 
 export async function listProposals(opts: {
+  scope?: "mine" | "organization";
   status?: ProposalStatus;
   limit?: number;
   offset?: number;
 } = {}): Promise<ProposalListResponse> {
   const params = new URLSearchParams();
   if (opts.status) params.set("status", opts.status);
+  params.set("scope", opts.scope ?? "mine");
   params.set("limit", String(opts.limit ?? 20));
   params.set("offset", String(opts.offset ?? 0));
   return fetchJson<ProposalListResponse>(`/api/proposals?${params}`);
@@ -45,11 +47,12 @@ export async function createProposal(
   sourceCardId?: string,
   requestId?: string,
   signal?: AbortSignal,
+  visibility: "private" | "public" = "private",
 ): Promise<{ id: string }> {
   return fetchJson<{ id: string }>("/api/proposals", {
     method: "POST",
     credentials: "include",
-    body: JSON.stringify({ conditions, sourceCardId, requestId }),
+    body: JSON.stringify({ conditions, visibility, sourceCardId, requestId }),
     signal,
   }, { timeoutMs: null });
 }
