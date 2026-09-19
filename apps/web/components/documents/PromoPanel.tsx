@@ -5,39 +5,118 @@ import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, CopyIcon, CheckIcon, Inst
 import { getPromo } from "@/lib/api/documents";
 import { useAsync } from "@/lib/useAsync";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
+import type { PromoResponse } from "@/types/proposalDetail";
 
 const PALETTES = ["lagoon", "paper", "night"] as const;
+type CardNewsItem = PromoResponse["cardNews"][number];
+
+function crc32(bytes: Uint8Array) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function createZip(entries: { name: string; bytes: Uint8Array }[]) {
+  const encoder = new TextEncoder();
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
+  let offset = 0;
+
+  for (const entry of entries) {
+    const name = encoder.encode(entry.name);
+    const checksum = crc32(entry.bytes);
+    const local = new Uint8Array(30 + name.length);
+    const localView = new DataView(local.buffer);
+    localView.setUint32(0, 0x04034b50, true);
+    localView.setUint16(4, 20, true);
+    localView.setUint32(14, checksum, true);
+    localView.setUint32(18, entry.bytes.length, true);
+    localView.setUint32(22, entry.bytes.length, true);
+    localView.setUint16(26, name.length, true);
+    local.set(name, 30);
+    localParts.push(local, entry.bytes);
+
+    const central = new Uint8Array(46 + name.length);
+    const centralView = new DataView(central.buffer);
+    centralView.setUint32(0, 0x02014b50, true);
+    centralView.setUint16(4, 20, true);
+    centralView.setUint16(6, 20, true);
+    centralView.setUint32(16, checksum, true);
+    centralView.setUint32(20, entry.bytes.length, true);
+    centralView.setUint32(24, entry.bytes.length, true);
+    centralView.setUint16(28, name.length, true);
+    centralView.setUint32(42, offset, true);
+    central.set(name, 46);
+    centralParts.push(central);
+    offset += local.length + entry.bytes.length;
+  }
+
+  const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+  const end = new Uint8Array(22);
+  const endView = new DataView(end.buffer);
+  endView.setUint32(0, 0x06054b50, true);
+  endView.setUint16(8, entries.length, true);
+  endView.setUint16(10, entries.length, true);
+  endView.setUint32(12, centralSize, true);
+  endView.setUint32(16, offset, true);
+  const allParts = [...localParts, ...centralParts, end];
+  const allBytes = new Uint8Array(allParts.reduce((sum, part) => sum + part.length, 0));
+  let cursor = 0;
+  for (const part of allParts) {
+    allBytes.set(part, cursor);
+    cursor += part.length;
+  }
+  return new Blob([allBytes.buffer as ArrayBuffer], { type: "application/zip" });
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function PromoPanel({ proposalId }: { proposalId: string }) {
   const { status, data, error, slow, retry } = useAsync(() => getPromo(proposalId));
   const [active, setActive] = useState(0);
   const [slide, setSlide] = useState(0);
   const [palette, setPalette] = useState<typeof PALETTES[number]>("lagoon");
   const [edits, setEdits] = useState<Record<string, string>>({});
+  const [cardEdits, setCardEdits] = useState<Record<number, CardNewsItem>>({});
   const [notice, setNotice] = useState("");
   if (status === "loading") return <LoadingRegion slow={slow} label="홍보 콘텐츠 준비 중"><Skeleton className="h-96 w-full" /></LoadingRegion>;
   if (status === "error") return <ErrorState message={error} onRetry={retry} />;
+  if (!data) return <ErrorState message="홍보 콘텐츠를 불러오지 못했습니다." onRetry={retry} />;
   const channel = data.channels[active];
   const body = channel ? edits[channel.key] ?? channel.body : "";
   const tags = channel?.hashtags?.join(" ") ?? "";
   const copy = [body, tags].filter(Boolean).join("\n\n");
-  const card = data.cardNews[slide];
+  const card = data.cardNews[slide]
+    ? { ...data.cardNews[slide], ...cardEdits[slide] }
+    : null;
+  const cardNews = data.cardNews;
   const cardCount = data.cardNews.length;
   async function copyText(text: string) {
     try { await navigator.clipboard.writeText(text); setNotice("본문과 해시태그를 복사했습니다."); }
     catch { setNotice("복사하지 못했습니다. 본문을 선택해 직접 복사해 주세요."); }
   }
-  async function downloadCard() {
-    if (!card) return;
-    setNotice("PNG 파일을 만드는 중입니다…");
-    await Promise.race([document.fonts.load("700 32px Pretendard", card.title), new Promise(resolve => setTimeout(resolve, 2000))]);
+  async function renderCard(cardToRender: CardNewsItem, cardIndex: number) {
+    await Promise.race([document.fonts.load("700 32px Pretendard", cardToRender.title), new Promise(resolve => setTimeout(resolve, 2000))]);
     const canvas = document.createElement("canvas"); canvas.width = 1080; canvas.height = 1350;
-    const ctx = canvas.getContext("2d"); if (!ctx) return;
+    const ctx = canvas.getContext("2d"); if (!ctx) throw new Error("카드 이미지를 만들 수 없습니다.");
     const colors = palette === "paper" ? ["#f3ead8", "#183c39", "#b6c7a3"] : palette === "night" ? ["#122c30", "#faf4e5", "#315451"] : ["#c5eee4", "#163e39", "#97ccbf"];
     ctx.fillStyle = colors[0]; ctx.fillRect(0, 0, 1080, 1350);
     ctx.strokeStyle = colors[2]; ctx.lineWidth = 3;
     for (let i = 0; i < 8; i++) { ctx.beginPath(); ctx.ellipse(900, 950, 200+i*75, 250+i*55, -.5, 0, Math.PI*2); ctx.stroke(); }
     ctx.fillStyle = colors[1]; ctx.font = "500 25px Pretendard, sans-serif"; ctx.fillText("TTEULJIDO  /  TRAVEL NOTES", 80, 100);
-    ctx.font = "700 32px Pretendard, sans-serif"; ctx.fillText(`${String(slide+1).padStart(2,"0")} — ${String(cardCount).padStart(2,"0")}`, 80, 230);
+    ctx.font = "700 32px Pretendard, sans-serif"; ctx.fillText(`${String(cardIndex+1).padStart(2,"0")} — ${String(cardCount).padStart(2,"0")}`, 80, 230);
     function wrap(text: string, y: number, size: number, maxLines: number) {
       ctx!.font = `${size > 40 ? 800 : 400} ${size}px Pretendard, sans-serif`;
       const lines: string[] = []; let line = "";
@@ -45,18 +124,46 @@ export function PromoPanel({ proposalId }: { proposalId: string }) {
       if (line) lines.push(line);
       lines.slice(0, maxLines).forEach((text, i) => ctx!.fillText(i === maxLines-1 && lines.length > maxLines ? text.slice(0,-1)+"…" : text, 80, y+i*size*1.5));
     }
-    wrap(card.title, 390, 78, 4); wrap(card.body, 850, 32, 6);
+    wrap(cardToRender.title, 390, 78, 4); wrap(cardToRender.body, 850, 32, 6);
     ctx.font = "500 24px Pretendard, sans-serif"; ctx.fillText("마음에 드는 여행, 저장해 두세요.   ↗", 80, 1260);
-    canvas.toBlob(blob => { if (!blob) { setNotice("PNG를 만들지 못했습니다. 다시 시도해 주세요."); return; } const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `뜰지도_카드뉴스_${slide+1}.png`; a.click(); setNotice("1080 × 1350 PNG 파일을 만들었습니다. 다운로드 목록에서 확인하세요."); setTimeout(() => URL.revokeObjectURL(url), 1000); }, "image/png");
+    return new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("PNG를 만들지 못했습니다.")), "image/png");
+    });
+  }
+  async function downloadCard() {
+    if (!card) return;
+    setNotice("PNG 파일을 만드는 중입니다…");
+    const blob = await renderCard(card, slide);
+    downloadBlob(blob, `뜰지도_카드뉴스_${String(slide + 1).padStart(2, "0")}.png`);
+    setNotice("현재 카드 PNG를 저장했습니다.");
+  }
+  async function downloadAllCards() {
+    if (cardNews.length === 0) return;
+    setNotice("전체 카드뉴스를 압축하는 중입니다…");
+    const entries = await Promise.all(cardNews.map(async (item, index) => {
+      const edited = { ...item, ...cardEdits[index] };
+      const blob = await renderCard(edited, index);
+      return { name: `뜰지도_카드뉴스_${String(index + 1).padStart(2, "0")}.png`, bytes: new Uint8Array(await blob.arrayBuffer()) };
+    }));
+    downloadBlob(createZip(entries), "뜰지도_카드뉴스_전체.zip");
+    setNotice(`${entries.length}장 카드뉴스를 ZIP으로 저장했습니다.`);
   }
   return <div className="promo-studio">
     <section className="studio-intro"><div><span className="studio-eyebrow">MAKE THEM WANT TO GO</span><h2>여행을, 가고 싶은 이야기로.</h2><p>{data.intro}</p></div><span className="studio-stamp" aria-hidden>여행의<br/>다음 장면 ↗</span></section>
     <div className="studio-workbench">
       <section className="studio-preview">
         <div className="studio-section-title"><h3>카드뉴스 스튜디오</h3><span>4:5 · 1080 × 1350</span></div>
-        {card ? <><div className="travel-art" data-palette={palette}><div className="art-contours" aria-hidden/><span className="art-brand">TTEULJIDO / TRAVEL NOTES</span><span className="art-index">{String(slide+1).padStart(2,"0")} — {String(cardCount).padStart(2,"0")}</span><h4>{card.title}</h4><p>{card.body}</p><span className="art-footer">마음에 드는 여행, 저장해 두세요. <span>↗</span></span></div>
-        <div className="studio-pagination"><button aria-label="이전 카드" disabled={slide===0} onClick={()=>setSlide(slide-1)}><ArrowLeftIcon size={18}/></button><div>{data.cardNews.map((c,i)=><button key={i} aria-label={`${i+1}번 카드: ${c.title}`} aria-pressed={i===slide} onClick={()=>setSlide(i)} className={i===slide ? "selected" : ""}>{i+1}</button>)}</div><button aria-label="다음 카드" disabled={slide===data.cardNews.length-1} onClick={()=>setSlide(slide+1)}><ArrowRightIcon size={18}/></button></div>
-        <div className="studio-export"><div className="palette-picker">{PALETTES.map((p,i)=><button key={p} data-palette={p} aria-label={["라군 민트","크림 페이퍼","딥 포레스트"][i]} aria-pressed={p===palette} onClick={()=>setPalette(p)}>{p===palette && <CheckIcon size={14}/>}</button>)}</div><button className="studio-button" onClick={()=>void downloadCard().catch(()=>setNotice("PNG 저장 중 오류가 발생했습니다. 다시 시도해 주세요."))}><ArrowDownIcon size={16}/> PNG 다운로드</button></div></> : <p>아직 카드뉴스가 없습니다.</p>}
+        {card ? <>
+          <div className="travel-art" data-palette={palette}><div className="art-contours" aria-hidden/><span className="art-brand">TTEULJIDO / TRAVEL NOTES</span><span className="art-index">{String(slide+1).padStart(2,"0")} — {String(cardCount).padStart(2,"0")}</span><h4>{card.title}</h4><p>{card.body}</p><span className="art-footer">마음에 드는 여행, 저장해 두세요. <span>↗</span></span></div>
+          <div className="studio-pagination"><button aria-label="이전 카드" disabled={slide===0} onClick={()=>setSlide(slide-1)}><ArrowLeftIcon size={18}/></button><div>{data.cardNews.map((c,i)=><button key={i} aria-label={`${i+1}번 카드: ${c.title}`} aria-pressed={i===slide} onClick={()=>setSlide(i)} className={i===slide ? "selected" : ""}>{i+1}</button>)}</div><button aria-label="다음 카드" disabled={slide===data.cardNews.length-1} onClick={()=>setSlide(slide+1)}><ArrowRightIcon size={18}/></button></div>
+          <div className="mt-5 flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 print:hidden">
+            <div className="flex items-center justify-between gap-2"><h4 className="text-sm font-semibold">카드 문구 편집</h4><span className="text-xs text-fg-subtle">{slide + 1}번 카드</span></div>
+            <p className="text-xs text-fg-muted">수정한 문구는 미리보기와 내보내기에 반영됩니다.</p>
+            <label className="flex flex-col gap-1 text-xs font-medium">제목<input className="rounded-md border border-line-strong bg-surface px-3 py-2 text-sm font-normal" value={card.title} onChange={e => setCardEdits(prev => ({ ...prev, [slide]: { ...card, title: e.target.value } }))} /></label>
+            <label className="flex flex-col gap-1 text-xs font-medium">본문<textarea className="min-h-28 rounded-md border border-line-strong bg-surface px-3 py-2 text-sm font-normal" value={card.body} onChange={e => setCardEdits(prev => ({ ...prev, [slide]: { ...card, body: e.target.value } }))} /></label>
+          </div>
+          <div className="studio-export"><div className="palette-picker">{PALETTES.map((p,i)=><button key={p} data-palette={p} aria-label={["라군 민트","크림 페이퍼","딥 포레스트"][i]} aria-pressed={p===palette} onClick={()=>setPalette(p)}>{p===palette && <CheckIcon size={14}/>}</button>)}</div><div className="flex flex-wrap justify-end gap-2"><button className="studio-button" onClick={()=>void downloadCard().catch(()=>setNotice("PNG 저장 중 오류가 발생했습니다. 다시 시도해 주세요."))}><ArrowDownIcon size={16}/> 현재 카드 PNG</button><button className="studio-button primary" onClick={()=>void downloadAllCards().catch(()=>setNotice("전체 카드뉴스 저장 중 오류가 발생했습니다. 다시 시도해 주세요."))}><ArrowDownIcon size={16}/> 전체 카드뉴스 ZIP</button></div></div>
+        </> : <p>아직 카드뉴스가 없습니다.</p>}
       </section>
       <section className="studio-editor"><div className="studio-section-title"><h3>채널에 맞는 한 끗</h3><PencilSimpleIcon size={18}/></div><p className="text-sm text-fg-muted">문구를 다듬고, 바로 가져다 쓰세요.</p>
         <div className="channel-tabs" role="tablist" aria-label="홍보 채널">{data.channels.map((c,i)=><button role="tab" aria-selected={i===active} aria-controls="channel-editor" id={`channel-${i}`} key={c.key} onClick={()=>setActive(i)}>{c.key==="instagram" && <InstagramLogoIcon size={16}/>} {c.label}</button>)}</div>
@@ -69,6 +176,3 @@ export function PromoPanel({ proposalId }: { proposalId: string }) {
     {data.photos.length > 0 && <details className="studio-details"><summary>사진 출처와 사용 후보</summary>{data.photos.map((p,i)=><p key={i}>{p.name} · {p.source} · {p.verified ? "관련성 확인" : "관련성 확인 필요"}</p>)}</details>}
   </div>;
 }
-
-
-

@@ -107,6 +107,28 @@ export function CourseEditor({
     }
   }
 
+  async function submitConfirmation() {
+    // 공개 범위를 선택한 모달에서 바로 확정하고 결과 화면으로 이동한다.
+    setConfirming(true);
+    onBusyChange(true);
+    setConfirmError(null);
+    try {
+      const saved = await confirmProposal(proposalId, acknowledgedWarningIds, confirmVisibility);
+      onProposalResult(saved);
+      if (saved.status !== "confirmed") throw new Error("서버에서 확정되지 않았습니다. 일정 검증 내용을 확인해 주세요.");
+      setConfirmOpen(false);
+      router.push(`/promo/${proposalId}?confirmed=1`);
+    } catch (e) {
+      showValidation(e);
+      setConfirmError(
+        e instanceof Error ? e.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR,
+      );
+    } finally {
+      setConfirming(false);
+      onBusyChange(false);
+    }
+  }
+
   async function apply(operation: CourseOperation) {
     onBusyChange(true);
     setMutating(true);
@@ -303,25 +325,7 @@ export function CourseEditor({
           title={canConfirm ? undefined : "일정 검증에서 필수 조건 오류를 확인하고 코스를 수정해 주세요"}
           onClick={async () => {
             if (!confirmOpen) { setConfirmOpen(true); return; }
-            // 확정 = 결과물 생성 단계로 넘어가는 것. 마지막 단계다 (기획서 5.1)
-            // 서버가 경고를 다시 검증하므로(TTJ047), 성공한 뒤에만 이동한다.
-            setConfirming(true);
-            onBusyChange(true);
-            setConfirmError(null);
-            try {
-              const saved = await confirmProposal(proposalId, acknowledgedWarningIds, confirmVisibility);
-              onProposalResult(saved);
-              if (saved.status !== "confirmed") throw new Error("서버에서 확정되지 않았습니다. 일정 검증 내용을 확인해 주세요.");
-              router.push(`/promo/${proposalId}?confirmed=1`);
-            } catch (e) {
-              showValidation(e);
-              setConfirmError(
-                e instanceof Error ? e.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR,
-              );
-            } finally {
-              setConfirming(false);
-              onBusyChange(false);
-            }
+            await submitConfirmation();
           }}
         >
           {confirming ? "확정 중…" : "확정"}
@@ -345,7 +349,9 @@ export function CourseEditor({
           <p className="text-sm text-fg-muted">확정 후 조직원에게 공개할지 선택해 주세요.</p>
           <label className="flex items-center gap-2 text-sm"><input type="radio" checked={confirmVisibility === "private"} onChange={() => setConfirmVisibility("private")} /> 비공개</label>
           <label className="flex items-center gap-2 text-sm"><input type="radio" checked={confirmVisibility === "public"} onChange={() => setConfirmVisibility("public")} /> 공개</label>
-          <Button variant="primary" onClick={() => setConfirmOpen(false)}>선택 완료</Button>
+          <Button variant="primary" disabled={confirming} onClick={() => void submitConfirmation()}>
+            {confirming ? "확정 중…" : confirmVisibility === "public" ? "공개하고 확정" : "비공개로 확정"}
+          </Button>
         </div>
       </Modal>
 
