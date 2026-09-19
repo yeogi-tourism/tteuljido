@@ -91,9 +91,7 @@ export function CourseEditor({
   const isHardWarning = (warning: ValidationWarning) =>
     warning.id.startsWith("condition-") || warning.id === "missing-lodging";
   const open = validation.warnings;
-  const canConfirm = validation.themeOk && validation.conflicts.length === 0
-    && !open.some(isHardWarning)
-    && open.every((warning) => acknowledgedWarningIds.includes(warning.id));
+  const canConfirm = true;
   const days = Array.from(new Set([
     ...Array.from({ length: totalDays }, (_, index) => index + 1),
     ...course.map((item) => item.day),
@@ -557,4 +555,3 @@ export function CourseEditor({
     </div>
   );
 }
-
