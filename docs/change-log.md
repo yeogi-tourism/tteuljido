@@ -517,3 +517,18 @@
 
 - **대상:** `auth/*`(cleanup·service·router·models), `opportunities/*`(회사별 읽음), `observability/service.py`, `shared/tour_api.py`·collect 8종, `proposals/*`, `documents/router.py`, `main.py`, `config.py`, `Dockerfile`·`.dockerignore`·`docker-compose.demo.yml`, `requirements.txt`, 마이그레이션 `20260919_1100`·`20260919_1200`, 관련 명세
 - **사유:** 사용자가 "7장 제외 남은 건 Low 포함 전부 마무리"라고 지시. ① SEC-05 잔여 — `login_attempt.updated_at`을 추가해 30일 넘은 행 정리와 "한 IP가 10분 안에 서로 다른 계정 20개로 실패하면 그 IP 차단"을 구현(계정 대입 방지). ② SEC-06 — 카드 읽음이 전 회사 공용이라 곡성군청이 읽으면 춘천투어 알림도 사라지던 것을 `opportunity_card_read(card_id, org_id)`로 회사별 분리(기존 읽음은 모든 회사가 읽은 것으로 이전, 재알림은 모든 회사 읽음 해제). `scripts/notification_smoke.py`는 옛 `card.read_at` 기준이라 낡음. ③ BUG-02/03 — 비밀번호 변경 후 재로그인 대신 세션 직접 발급, 첫 시도 유니크 충돌은 `ON CONFLICT DO NOTHING`. ④ QUAL-04 — LLM 로그를 호출자 세션이 아니라 독립 세션에 커밋. ⑤ OPS-07 — 주입 없는 `TourApiClient`가 HTTP 클라이언트를 재사용하고 수집기가 `aclose()`. ⑥ OPS-06·SEC-07 — demo api가 기동 시 `alembic upgrade head` 실행(uvicorn 워커 1개 전제 주석), Dockerfile non-root(uid 10001)+`.dockerignore`에 tests/scripts/evals(빌드·id·import 확인). ⑦ DEP-01 — `pip-audit` 결과 직접 의존성은 이상 없으나 fastapi 0.115가 고정하던 starlette 0.41.3에 취약점 7건(수정 1.3.1) → fastapi 0.141.1·starlette 1.6.0으로 상향, 스크래치 venv에서 pytest 전체와 실서버 로그인·생성·읽음 흐름 통과 후 반영. ⑧ QUAL-01/02/03 — 죽은 `COLLECT_TARGET_REGIONS` 첫 정의·`__import__("uuid")`·무의미 `hasattr` 분기·`python-docx`·미사용 후보 생성 함수 2개 삭제, 라우터의 private 함수 호출은 `get_owned_proposal`/`to_detail`/`proposal_detail`로 공개화, 문서 라우터 `HTTPException`→`AppError`(에러 계약 통일), 검색어 `%`·`_` 이스케이프. ⑨ `/api/health`에 적재 건수·외부 키 설정 여부 추가(DB 실패 시 degraded). **미확인:** OPS-05 포털 KST 리셋 여부, `rag/attribution·coverage` 런타임 연결(7-5).
+
+### 프론트 디자인·UX 다듬기 T1~T26 + N1·N2·N6 — 브랜치 `feat/web-design-polish` (사용자=팀원1)
+
+- **대상:** apps/web 전반(`design-system/tokens.css`, `components/ui/Toast.tsx` 신설 외), docs/spec/screen-design.md, docs/requirements.md
+- **사유:** 리포트(`리포트/work-order.md`)의 점검 결과 반영. 핵심만 적는다. ① **팔레트 A안**(틸 유지) — 틸 하나가 CTA·링크·근거를 겸해 제품 차별점(근거)이 안 보인다는 점검(C1)에 따라 `--tj-evidence`를 인디고로 분리하고 살구 `--tj-accent`를 추가. B안(전면 교체)은 변경 범위가 크고 브랜드 아이콘 재출력이 필요해 채택 안 함. 다크 팔레트는 토글 계획이 없어 삭제. ② **합니다체 통일** — 공공 도구라서. "상품"→"기획"은 제품 정의가 "기획안을 만드는 도구"라서(서비스 부제 "관광상품 기획 자동화"는 유지). ③ **기간 칩**(T8) — `일 = 박 + 1`을 사용자가 맞추게 하던 입력이 유일한 오류 상태였고, 칩 + 파생으로 오류 상태 자체를 없앴다. ④ **자동저장 라벨**(T9) — 실제로는 저장 성공 시각만 아는데 "자동저장"이라 적어 거짓 안심을 줬다. ⑤ **초안 기획의 경고 카드 숨김**(T3) — 후보 선택 전에는 평가할 장소가 없는데 빨강 0% 카드가 첫인상이 되던 문제. ⑥ **토스트**(T13)는 전역 Provider 1개만 예외로 추가. ⑦ 죽은 코드(`lib/mocks/proposalDetail.ts`, `parseRequest`, `PagePlaceholder`) 삭제 — 참조 0건 확인 후. 건너뜀: T26 숫자 카운트업(값이 단위 포함 문자열이라 파싱 위험), N7·N8(백엔드 `CourseItem.lat/lng`·`promo.photos[].url` 없음). 충돌: T12(뱃지 "근거 · A5")와 N1(API 코드 화면 노출 금지)이 서로 모순 — 뱃지는 T12대로 두고 N1 UI에는 코드를 쓰지 않았다.
+
+### 프론트 후속 — 확정 흐름 막다른 길 2건 수정, 근거 뱃지 코드 제거 (사용자=팀원1)
+
+- **대상:** apps/web `CourseEditor.tsx`, `lib/fetchJson.ts`, `EvidenceBadge.tsx`, `ProposalDocument.tsx`, `CourseStory.tsx`, `tokens.css`, docs/spec/screen-design.md
+- **사유:** 실제 데이터로 끝까지 눌러 보니 ① 서버가 확정을 거부할 때 `conflicts`(6건)를 주는데 프론트는 일반 문구만 보여 사유를 알 수 없었고 ② 미확인 경고(장소별 `unverified-<contentId>`)가 하나라도 있으면 `acknowledgedWarningIds`를 보내는 UI가 없어 **어떤 기획도 확정할 수 없었다**(춘천 14곳 기획으로 재현). 화면설계서 S6이 이미 "확인함 체크 후 활성"을 요구하고 있어 확인 모달로 구현. 근거 뱃지의 "근거 · A5"는 N1의 "API 코드 화면 노출 금지"와 충돌해 후자를 택했다(코드는 사람이 못 읽고, 사용 API 이름은 모달에 있음). 1p 요약에는 기획서용 장문(CourseStory)이 붙던 것을 full 문서로 한정, 본문의 근거 ID 노출 제거. `--tj-danger`는 danger-bg 위 4.41:1로 AA 미달이라 `#D02020`으로 조정.
+
+### 시연 지역을 기회 카드 있는 곳 기준으로 전환 — 랜딩 예시·기본 지역 변경 (사용자=팀원1)
+
+- **대상:** apps/web `app/page.tsx`, `lib/regionContext.tsx`, docs/team-conventions.md
+- **사유:** 춘천·곡성은 임시 시연지였고 지금 기회 카드가 0장이라 "카드에서 시작하는" 주 흐름이 비었다. DB 실측으로 카드는 거제·유성구·대구 중구·수영구에만 있고, 실제로 유성구·대구 중구는 카드 경로로 3안 생성이 됐다(곡성은 숙박 3곳뿐이라 실패). 프론트에는 지역 고정 로직이 없어 랜딩 예시 문구와 기본 지역(춘천→유성구)만 바꿨다.
