@@ -240,12 +240,16 @@ def test_invalid_candidate_set_uses_grounded_fallback_without_second_llm_call(mo
         lambda *_args, **_kwargs: type("Prompt", (), {"content": "근거만 사용한다."})(),
     )
 
+    conditions = _llm_path_conditions().model_copy(update={"audience": "연인"})
     result = generate_candidate_set(
-        object(), _llm_path_conditions(), llm_client=client, package=package
+        object(), conditions, llm_client=client, package=package
     )
 
     assert client.call_count == 1
     assert len(result.candidates) == 3
+    # AI 실패로 대체했음을 알리고(OPS-02), 제목·콘셉트가 대상(연인)을 따른다
+    assert getattr(result, "fallbackReason", None)
+    assert all("연인" in c.title and "가족" not in c.title + c.concept for c in result.candidates)
     allowed_ids = {place.contentId for place in package.places}
     assert all(
         {place.contentId for place in candidate.places} <= allowed_ids
@@ -389,7 +393,41 @@ def test_planning_excludes_food_over_daily_limit_without_another_llm_call():
     assert candidate.placeCount == 4
     food_items = [item for item in candidate.preview if item.category == "음식점"]
     assert len(food_items) == 2
-    # 상한 초과분(두 번째 extra_food)은 선택 단계에서 아예 제외된다 — 다른
-    # 카테고리 장소로 치환되지 않으므로 근거 문구도 원래 LLM 근거 그대로다.
-    assert all(item.evidence.reason == "검증된 근거" for item in food_items)
+    # 상한 초과분(두 번째 extra_food)은 선택 단계에서 아예 제외된다.
+    # 추천 이유는 LLM 문장이 아니라 규칙 기반 문장이다(F-R8).
+    assert all("데이터 충족도" in item.evidence.reason for item in food_items)
+    assert all("검증된 근거" not in item.evidence.reason for item in food_items)
     assert "4101" not in {item.contentId for item in candidate.preview}
+
+
+def test_plan_valid_candidates_drops_only_failed_candidate(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.proposals import candidate_planning, course_editing, service
+
+    package = _package_with_six_places()
+    conditions = conditions_fixture()
+    drafts = [
+        GeneratedCandidateResult(
+            type=candidate_type, title="곡성 여행", concept="곡성 코스", checkPoints=[],
+            places=[{"contentId": "2733967", "reason": "x"}],
+        )
+        for candidate_type in ("대표 관광지형", "체류시간 연장형", "방문 분산형")
+    ]
+    real_plan = candidate_planning.plan_candidate
+
+    def flaky_plan(draft, *args, **kwargs):
+        if draft.type == "방문 분산형":
+            raise ValidationFailed("하루 2곳 이상의 관광 장소를 구성할 근거가 부족합니다.", field="conditions")
+        return real_plan(draft, *args, **kwargs)
+
+    monkeypatch.setattr(candidate_planning, "plan_candidate", flaky_plan)
+    monkeypatch.setattr(
+        course_editing, "revalidate_course",
+        lambda db, conditions, course: (course, SimpleNamespace(conflicts=[], themeOk=True)),
+    )
+    candidates, dropped = service._plan_valid_candidates(None, drafts, package, conditions, None)
+
+    assert [c.type for c in candidates] == ["대표 관광지형", "체류시간 연장형"]
+    assert sum(c.recommended for c in candidates) == 1
+    assert dropped and dropped[0].startswith("방문 분산형 제외")

@@ -141,7 +141,8 @@ F-A1.
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
 | `id` | PK | |
-| `org_code` / `login_id` | varchar | 유니크 `(org_code, login_id)` |
+| `org_code` / `login_id` | varchar | 유니크 `(org_code, login_id, client_ip)` — 잠금은 IP 단위 [2026-09-19] |
+| `client_ip` | varchar(45) | 접속 IP(기본 빈 문자열). 마이그레이션 `20260919_1000` |
 | `failed_count` | int | `LOGIN_LOCK_THRESHOLD`(10) 도달 시 잠금 |
 | `locked_until` | timestamptz null | `LOGIN_LOCK_MINUTES`(10) 뒤 해제 |
 

@@ -7,7 +7,7 @@ from math import asin, cos, radians, sin, sqrt
 from uuid import uuid4
 
 from sqlalchemy import case, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.places.models import Place, PlaceTheme
 from app.proposals.catalog_evidence import visit_role as catalog_visit_role
@@ -23,7 +23,7 @@ from app.proposals.schema import (
     ThemeFit,
     ValidationWarning,
 )
-from app.rag.evidence import api_category, get_replacement_candidates
+from app.rag.evidence import _source_label, api_category, get_replacement_candidates
 from app.rag.models import PlaceChunk
 from app.rag.schema import EvidenceRequest
 from app.regions.models import Region
@@ -36,14 +36,6 @@ _CATEGORY_TYPES = {
     "숙박": ("32",),
     "음식점": ("39",),
 }
-_SOURCE_LABELS = {
-    "A1": "국문 관광정보",
-    "A6": "무장애 여행 정보",
-    "A7": "고캠핑",
-    "A8": "두루누비 걷기여행",
-    "A11": "웰니스 관광정보",
-    "A16": "반려동물 동반여행 서비스",
-}
 _TRAVEL_NOTE = "직선거리 기준 — 실제 이동시간 확인 필요"
 _OPERATION_NOTE = "운영시간·휴무일·연락처 미확인 — 담당자 확인 필요"
 
@@ -51,11 +43,6 @@ _OPERATION_NOTE = "운영시간·휴무일·연락처 미확인 — 담당자 �
 def _slot_capacity(slot: str) -> int:
     # Lunch, one afternoon sight, a cafe and (on a day trip) dinner can coexist.
     return 4 if slot == "오후" else 2
-
-
-def _source_label(value: str) -> str:
-    prefix = value.split(":", 1)[0]
-    return _SOURCE_LABELS.get(prefix, value)
 
 
 def _themes_by_place(db: Session, place_ids: set) -> dict:
@@ -84,12 +71,32 @@ def _latest_chunk(db: Session, place_id):
     )
 
 
-def _option(db: Session, place: Place, conditions: Conditions) -> PlaceOption | None:
-    chunk = _latest_chunk(db, place.id)
+def _latest_chunks(db: Session, place_ids: list) -> dict:
+    """장소별 최신 청크를 한 번에 조회한다(장소당 쿼리 방지, OPS-04)."""
+    if not place_ids:
+        return {}
+    rows = db.scalars(
+        select(PlaceChunk)
+        .options(defer(PlaceChunk.embedding))
+        .where(PlaceChunk.place_id.in_(place_ids), PlaceChunk.deleted_at.is_(None))
+        .distinct(PlaceChunk.place_id)
+        .order_by(
+            PlaceChunk.place_id,
+            case((PlaceChunk.chunk_type == "overview", 0), else_=1),
+            PlaceChunk.fetched_at.desc(),
+        )
+    ).all()
+    return {row.place_id: row for row in rows}
+
+
+def _option(db: Session, place: Place, conditions: Conditions, *, chunk=None, themes=None) -> PlaceOption | None:
+    """`chunk`·`themes`를 미리 조회해 넘기면 추가 쿼리 없이 조립한다."""
+    chunk = chunk or _latest_chunk(db, place.id)
     category = api_category(place)
     if chunk is None or category is None:
         return None
-    themes = _themes_by_place(db, {place.id}).get(place.id, set())
+    if themes is None:
+        themes = _themes_by_place(db, {place.id}).get(place.id, set())
     evidence_id = str(chunk.id)
     return PlaceOption(
         contentId=place.content_id,
@@ -100,7 +107,7 @@ def _option(db: Session, place: Place, conditions: Conditions) -> PlaceOption | 
             evidenceId=evidence_id,
             sourceApi=_source_label(chunk.source_api),
             reason="실제 관광정보와 편집 조건을 기준으로 조회한 장소입니다.",
-            role="사용자 편집 장소",
+            role="직접 추가한 장소",
             themeFit=[
                 ThemeFit(theme=theme, ok=True if theme in themes else None)
                 for theme in conditions.themes
@@ -151,7 +158,13 @@ def search_place_options(
         .order_by(Place.data_completeness.desc(), Place.name.asc())
         .limit(limit)
     ).all()
-    return [option for row in rows if (option := _option(db, row, conditions)) is not None]
+    chunks = _latest_chunks(db, [row.id for row in rows])
+    themes = _themes_by_place(db, {row.id for row in rows})
+    return [
+        option
+        for row in rows
+        if (option := _option(db, row, conditions, chunk=chunks.get(row.id), themes=themes.get(row.id, set()))) is not None
+    ]
 
 
 def _distance_km(left: Place, right: Place) -> float | None:
@@ -371,7 +384,7 @@ def alternatives_for_item(db: Session, row, item_id: str) -> list[PlaceOption]:
                 evidenceId=primary.evidenceId,
                 sourceApi=primary.sourceApi,
                 reason=place.summary,
-                role="RAG 대체 후보",
+                role="조건에 맞는 대체 장소",
                 themeFit=[
                     ThemeFit(theme=theme, ok=True if theme in place.themes else None)
                     for theme in conditions.themes

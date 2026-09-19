@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     # 한도의 몇 %에서 그 API 의 수집을 멈출지. 한도를 다 쓰면 코드 22 가 나고
     # **다음 날까지 복구가 안 되므로** 사후 대응이 불가능하다 — 미리 멈춘다.
     API_BUDGET_STOP_RATIO: float = 0.8
+    # 일일 호출 카운터의 자정 기준 시간대. 공공데이터포털이 KST 00:00 에 리셋한다면
+    # "Asia/Seoul" 로 바꾼다(미확인 — 확인 전까지 기존 동작인 UTC 유지).
+    QUOTA_RESET_TZ: str = "UTC"
 
     # 서버 호출이므로 ETC. MobileApp 은 활용 통계 산출용이라 반드시 보낸다 (2장).
     TOUR_API_MOBILE_OS: str = "ETC"
@@ -119,6 +122,23 @@ class Settings(BaseSettings):
     LLM_OUTPUT_COST_PER_MILLION_USD: float = 0.0
     # 무료 티어 요청 한도를 보호하기 위해 애플리케이션 계층 재시도를 사용하지 않는다.
     LLM_RETRY_MAX: int = 0
+
+    # ---- 홍보물 채널 (F-G2-a) ----
+    # JSON 배열 [{key,label,charLimit}]. 채널 추가는 이 값만 바꾼다(코드 변경 없음).
+    PROMO_CHANNELS: str = (
+        '[{"key":"instagram","label":"인스타그램","charLimit":150},'
+        '{"key":"blog","label":"블로그","charLimit":800},'
+        '{"key":"press","label":"보도자료","charLimit":1000},'
+        '{"key":"message","label":"문자·알림톡","charLimit":45}]'
+    )
+    # F-G1 summary 문서 글자수 상한
+    SUMMARY_MAX_CHARS: int = 1200
+
+    @property
+    def promo_channel_list(self) -> list[dict]:
+        import json
+
+        return json.loads(self.PROMO_CHANNELS)
 
     CANDIDATE_HINT_REPRESENTATIVE: str = (
         "지역을 대표하는 중심 관광지 위주로 구성한다. 장소 수 7~9곳."
@@ -214,6 +234,10 @@ class Settings(BaseSettings):
     # A3(집중률)가 실제로 앞으로 27~30일만 예측하는 것(`external-api-spec.md` A3 절,
     # F-D4 "정정 1")과 맞춘 것이지 임의로 고른 숫자가 아니다.
     OPPORTUNITY_REVIEW_WINDOW_DAYS: int = 30
+
+    # 재계산 배치(`app.jobs.opportunity`)가 F-O2 pitch 를 LLM 으로 만들지 여부.
+    # 무료 티어 호출을 아끼려면 false — reason 은 어느 쪽이든 규칙 기반으로 채워진다.
+    OPPORTUNITY_JOB_CALL_LLM: bool = True
 
     # F-O4 "동일 키 카드 존재 시 score 변동 ±10 미만이면 갱신만, ±10 이상이면 갱신 + 신규
     # 알림". `functional-spec.md` 9장에 이미 `10`으로 문서화돼 있었다 — `NOTIFICATION`

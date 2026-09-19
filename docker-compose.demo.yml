@@ -35,6 +35,8 @@ services:
 
   api:
     build: ./apps/api
+    # Caddy 뒤라 접속 IP를 X-Forwarded-For 에서 읽는다(로그인 IP별 잠금). api 포트는 외부에 열리지 않는다
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]
     env_file:
       - ./apps/api/.env
     environment:

@@ -7,7 +7,18 @@
 tteuljido.duckdns.org {
     encode gzip
 
+    # 양식 업로드(docx/hwpx)는 API 가 10MB 까지 받는다 — 일반 API 보다 먼저 매칭
+    handle /api/proposals/*/document/template {
+        request_body {
+            max_size 11MB
+        }
+        reverse_proxy api:8000
+    }
+
     handle /api/* {
+        request_body {
+            max_size 1MB
+        }
         reverse_proxy api:8000
     }
 

@@ -283,13 +283,20 @@ volumes:
   caddy_config:
 ```
 
-**`Caddyfile` — 경로 분기가 전부다:**
+**`Caddyfile` — 경로 분기와 요청 본문 상한:**
 
 ```
 tteuljido.duckdns.org {
     encode gzip
 
+    # 양식 업로드(API 상한 10MB)는 일반 API 보다 먼저 매칭
+    handle /api/proposals/*/document/template {
+        request_body { max_size 11MB }
+        reverse_proxy api:8000
+    }
+
     handle /api/* {
+        request_body { max_size 1MB }   # 과대 요청 본문 차단 (SEC-03)
         reverse_proxy api:8000
     }
 
@@ -393,7 +400,7 @@ TTJ055 관광사진 후보를 자체 호스팅할 경우에만. **1차는 도입
 | `LLM_API_KEY` | — | (Gemini API 키, `aistudio.google.com/apikey` 발급) | 구현 | `LLM_PROVIDER=gemini` 인데 비어 있으면 **기동이 아니라 첫 호출에서** `ValueError` |
 | `LLM_MODEL_STRICT` / `_BALANCED` / `_CREATIVE` | `gemini-3.5-flash-lite` (셋 다 동일) | 동일 | 구현 | 2026-09-14 Flash-Lite로 전환(구 `gemini-3.7-flash`의 무료 티어 RPD가 20건뿐이라 하루 한도 소진 시 복구 불가). 프로필 분리는 유지(`prompt-spec.md` 5-2) |
 | `LLM_DAILY_CALL_BUDGET` | `300` | 동일 | 구현 | 한도 강제 로직은 생성 엔드포인트 구현 시 붙는다 |
-| `LLM_RETRY_MAX` | `2` | 동일 | 구현 | |
+| `LLM_RETRY_MAX` | `0` | 동일 | 구현 | 무료 티어 호출 보호로 앱 계층 재시도 없음 — 실패는 규칙 기반 폴백으로 대체(F-Q2 [2026-09-19 정정]) |
 | `LLM_DAILY_COST_ALERT_USD` | `5` | 동일 | **예정** | 8-4·9-2가 참조하지만 `config.py`에 아직 없다 |
 | `TIMEOUT_GENERATION_SEC` | `30` | 동일 | 구현 | 2026-09-10 TTJ066 — `gemini_provider.py::GeminiProvider`(생성)의 `genai.Client` 타임아웃 |
 | `EMBEDDING_TIMEOUT_SEC` | `10` | 동일 | 구현 | 2026-09-10 TTJ066 신설 — `GeminiEmbeddingProvider`(RAG 검색 쿼리 임베딩) 전용, 목표 3초에 맞춰 생성용보다 짧게 잡음 |
@@ -473,7 +480,7 @@ export async function fetchJson<T>(path: string, init?: RequestInit): Promise<T>
 ⑩ 로컬에서 scripts/deploy-web.sh 실행 → web-build 전송 (4-4)
 ⑪ docker compose up -d
 ⑫ https://<도메인>/       → 프론트 화면 확인
-   https://<도메인>/api/docs → FastAPI 자동 문서 확인
+   https://<도메인>/api/health → 200 확인 (demo 는 `/api/docs`·`/api/openapi.json`을 끈다 — 404 가 정상)
 ⑬ DB 마이그레이션 + 프롬프트 시드 (prompt-spec 9-2)
    + 회사·관리자 계정 시드 (TTJ067) — 심사 시연 계정 2개 포함
 ⑭ **로컬 pg_dump 백업을 EC2 DB로 restore** — 아래 6-1a. 로컬에서 이미
@@ -579,8 +586,10 @@ docker compose logs -f api    # 기동 확인 후 Ctrl+C
 > 있다** — 다만 EC2 crontab 자체는 아직 등록 전이다(배포 시점 작업, 지금까지는 로컬
 > docker compose 로 수동 실행해 검증했다).
 >
-> **`app.jobs.opportunity`(cron 두 번째 줄)는 여전히 없다** — TTJ019(기회 시그널 산출)가
-> 먼저 있어야 한다. 이 모듈은 03:00 줄만 채운다.
+> **`app.jobs.opportunity`(cron 두 번째 줄)는 2026-09-19에 만들었다** — `generate_cards()`를
+> `JOB_RUN`(`job_name=opportunity_cards`)에 성공/실패로 남기며 실행한다. 로컬 DB 복제본에서 실행해
+> `opportunity_card.computed_at` 갱신과 `job_run` 성공 행을 확인했다. 이전에는 호출부가 스크립트뿐이라
+> `review_by`(+30일)가 지나도 카드가 갱신되지 않았다. EC2 crontab 등록은 배포 시점 작업이다.
 
 ```cron
 0  3 * * * cd /home/ubuntu/tteuljido-api && /usr/bin/docker compose exec -T api python -m app.jobs.collect  >> /var/log/tteuljido-collect.log 2>&1
@@ -774,7 +783,7 @@ find ~/backup -name 'db-*.sql.gz' -mtime +7 -delete
 
 **인프라**
 - [ ] EC2 실행 중, `https://<도메인>/` 화면 정상
-- [ ] `https://<도메인>/api/docs` 응답 200
+- [ ] `https://<도메인>/api/health` 응답 200, `https://<도메인>/api/docs` 는 404 (demo 에서 문서 비공개)
 - [ ] 브라우저 Network 탭에서 `/api/*` 호출 200 (상대경로로 나가는지 확인)
 - [ ] 인증서 만료일 30일 이상 남음
 - [ ] 디스크 여유 5GB 이상 (`df -h`)

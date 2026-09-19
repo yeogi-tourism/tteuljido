@@ -39,7 +39,9 @@ TTJ067~071. 설계 배경은 `requirements.md` 5장.
 
 - **1~4의 실패를 화면에서 구분하지 않는다.** 전부 같은 문구 — 구분해 주면 "그 회사·아이디는 존재한다"를 알려주게 된다
 - **실패해도 응답 시간이 비슷해야 한다.** 아이디가 없을 때 해시 검증을 건너뛰면 응답이 빨라져서, 시간 차이만으로 계정 존재 여부가 드러난다. 없는 계정도 더미 해시로 검증을 한 번 돌린다
-- 연속 실패 제한: 같은 `(org, login_id)` 10회 실패 시 **10분 잠금**. 값은 설정값(`LOGIN_LOCK_*`)
+- 연속 실패 제한: 같은 `(org, login_id, 접속 IP)` 10회 실패 시 **그 IP만 10분 잠금**. 값은 설정값(`LOGIN_LOCK_*`).
+  IP 단위로 나눈 이유: 회사코드·아이디만 알면 누구든 남의 계정을 잠글 수 있었다(심사 시연 중 복구 불가). 잠금 해제는 관리자 `POST /api/org/members/{id}/unlock`(`api-contract.md` 4장).
+  접속 IP는 demo(Caddy 뒤)에서 uvicorn `--proxy-headers`가 `X-Forwarded-For`로 채운다 — Caddy가 클라이언트 값을 덮어쓰므로 임의 위조는 안 된다
 
 ### F-A2. 세션 (TTJ068)
 
@@ -494,6 +496,14 @@ LLM에 전달하는 구조 — **팀원1↔팀원2 계약 지점**. 실물은 `a
 
 구현: `app/rag/evidence.py::build_evidence_package`. 새 테이블·마이그레이션 없음, `schema.py`(계약)는 안 바꿨다 — 필요한 값은 기존 필드 안에서 풀었다.
 
+**운영 경로의 근거 선택 — RAG 우선 + 카탈로그 폴백 [2026-09-19 확정, `proposals/service.py::get_evidence_package`].**
+1. `build_evidence_package()`를 먼저 부른다. 식사·숙박·체험 플래그는 선호일 뿐이라 이 시도에서는 `categories` 하드 필터를 걸지 않는다(걸면 일정에 필요한 관광지가 패키지에서 빠져 항상 폴백된다).
+2. 결과가 `EvidencePackage`이고 `3*days+1`곳 이상이며 3안 선별 규칙(`select_places_for_candidate`)을 통과하면 그대로 쓴다 — 생성 결과에 `ev-chunk-*` 근거와 `RERANK_LOG`가 남는다.
+3. `EvidenceUnavailable`(청크 미적재 등)·예외(임베딩 쿼터 등)·일정 구성 불가면 `catalog_evidence.build_catalog_package`(지역 `PLACE` 전량을 규칙으로 선별, 임베딩 호출 0회)로 폴백하고 `relaxedConditions`에 `"evidenceSource:catalog"`, `fallbackMessage`에 안내 문구를 싣는다. 카탈로그 근거에는 리랭킹 순위가 없으므로 추천 이유에 순위 문장을 쓰지 않는다.
+4. 생성 후 F-R7(`rag/verification.py`)로 생성 장소가 근거 패키지·`PLACE`에 실재하는지 검증해 밖의 장소를 뺀다.
+
+카탈로그는 2026-09-17(`3f0ca50`)에 임베딩 무료 티어 쿼터(일 1,000건, 6,274청크 중 49%만 완료) 때문에 RAG를 우회해 넣은 것이며, 그때 문서에 결정이 남지 않아 명세와 코드가 어긋나 있었다. 이번에 RAG를 되살리되 안전망으로 남긴다.
+
 | 필드 | 이걸 쓰는 규칙 |
 |---|---|
 | `rerankScore` | F-P2 대표 관광지형 정렬, F-E1 교체 후보 상위 5개 |
@@ -733,6 +743,7 @@ confirmed 전이 허용 조건:
 | `summary` 1p 요약 | 핵심 배경 / 상품 개요 / 데이터 근거 / 향후 계획 | **1,200자 이내** | 글자수 + 목차 준수 검사 (TTJ051) |
 | `report` 개조식 | 위 + 계층 구조 | 제한 없음 | `□`(대) → `○`(중) → `-`(소) 순서 위반 검사 (TTJ052) |
 
+- **문서 3종은 규칙 기반이다 — LLM을 호출하지 않는다 [2026-09-19 최종 결정].** 확정된 코스·근거로 템플릿을 채우므로 재현 가능하고 환각이 없다(무료 티어 쿼터 절약, 남은 기간에 품질 검증 불가). 그래서 F-Q1 통과가 아니라 **입력이 이미 근거 데이터**라는 사실이 출처 없는 수치를 막는다. 구현은 `documents/service.py`, 규격 검증 결과는 응답 `validation`(`api-contract.md` 3장)
 - 공통: 출처 없는 수치·과장 표현 제거 (F-Q1 통과 후 출력)
 - 개조식은 **데이터 근거 문장과 담당자 입력값을 시각적으로 구분**(완료 조건) — 근거 문장에 출처 병기
 - 모든 문서 말미에 "확인 필요" 섹션 고정 (TTJ048)
@@ -767,6 +778,7 @@ confirmed 전이 허용 조건:
 | `press` | 보도자료 | 1,000자 | 문어체, 사실 위주 | **형용사 최소화**, 수치는 출처 병기 |
 | `sms` | 문자·알림톡 | 45자 | 단문 | SMS 90바이트 기준 |
 
+- **채널 카피도 규칙 기반이다(LLM 미사용) [2026-09-19].** 상한 안에 들도록 정보량이 다른 템플릿 변형 중 가장 풍부한 것을 고르고, 그래도 넘으면 절삭한다(재생성 없음). 사진 후보(A9·A12)와 공식 다국어(A10)는 F-G3 진입점(`media_matching`·`lang_content`)을 호출해 응답 `photos`·`languages`에 싣는다
 - 채널 목록은 `PROMO_CHANNELS` 설정값 — 채널 추가가 코드 변경 없이 가능해야 함 (심사기준: 발전성)
 - **모든 채널 공통:** 장소명 집합은 `intro`와 동일해야 함. 채널 카피에만 등장하는 장소 = 환각으로 간주해 폐기 후 1회 재생성 (F-Q1)
 - 상한 초과 시 재생성 1회 → 재초과 시 절삭 (카드뉴스와 동일 정책)
@@ -838,9 +850,12 @@ confirmed 전이 허용 조건:
 - 대조 기준: `F-R6` 근거 패키지의 `places` + `evidenceIds`
 - 최종 출력의 모든 핵심 장소·수치에 근거 연결 보장(완료 조건)
 
+**1차 구현은 규칙 기반이다 [2026-09-19, TTJ058].** F-R8(`rag/attribution.py::build_reasons`)을 재사용해 ① 장소 추천 이유(`CourseEvidence.reason`)를 LLM 자유 문장이 아니라 검증 테마·중심/연관·리랭킹 순위·데이터 충족도로 조립한 한국어 문장으로 채우고, ② 핵심 3필드(후보 `title`·`concept`, `observability/quality.py::mask_unsupported_numbers`)의 숫자 중 근거 패키지·조건에 없는 것이 든 문장을 «(수치 확인 필요)»로 치환한다(`none` 규칙). 문장 단위 `sufficient/partial/none` 3분류와 고유명사 대조는 아직 없다. 후보 title·concept·reason은 SP-CORE 8번("모든 출력은 한국어")으로 강제하고, 출력 후 라틴 문자 비율이 40%를 넘으면 결정론적 폴백 후보로 대체한다.
+
 ### F-Q2. JSON 스키마 검증 (TTJ059)
 - 대상: 조건 파싱, 상품 후보, 일정, 문서 생성 응답
 - 실패 시 **자동 재생성 최대 2회**. 초과하면 `LLM_GENERATION_FAILED` 반환
+  - **[2026-09-19 정정] 현재 정책은 재시도 0회 + 폴백이다** — 무료 티어 호출을 아끼려 상품 후보 생성은 실패 시 재호출하지 않고 근거 순위 기반 규칙 구성으로 대체하며 `fallbackMessage`로 알린다(429는 재시도 안내만). 위 2회는 유료 키 전환 시의 목표값이다
 - **검증 실패 중간 결과는 사용자에게 절대 노출 안 함**(완료 조건) — 로그에만 기록
 
 ### F-Q3. 프롬프트 인젝션 방어 (TTJ060)
@@ -918,10 +933,10 @@ confirmed 전이 허용 조건:
 | `EVIDENCE_TOKEN_BUDGET` | `8000` | F-R6 — **환경변수로 안 만들었다.** 이미 계약(`EvidenceRequest.tokenBudget`)에 요청 단위로 있어 `config.py`에 또 두면 정본이 둘이 된다 |
 | `EVIDENCE_CHARS_PER_TOKEN` | `2.0` | F-R6 — 문자→토큰 보수적 환산 계수(과대추정 방향). 정확한 값은 프로바이더 토크나이저가 필요한데, 그러면 읽기 전용이어야 할 근거 조립이 LLM 네트워크에 의존하게 돼 채택 안 함 |
 | `DEDUP_DISTANCE_M` / `NAME_SIMILARITY` | `100` / `0.9` | F-D3 |
-| `LLM_RETRY_MAX` | `2` | F-P1, F-Q2 |
+| `LLM_RETRY_MAX` | `0` | F-P1, F-Q2 — 무료 티어 호출 보호로 재시도 없음(코드 기본값과 일치, 2026-09-19 정정) |
 | `SUMMARY_MAX_CHARS` | `1200` | F-G1 |
-| `PROMO_CHANNELS` | `instagram, blog, press, sms` | F-G2-a |
-| `PROMO_CHANNEL_LIMITS` | `150 / 800 / 1000 / 45`자 | F-G2-a |
+| `PROMO_CHANNELS` | JSON `[{key,label,charLimit}]` — 기본 `instagram·blog·press·message` = `150 / 800 / 1000 / 45`자 (채널 키·상한을 한 설정으로 합쳤다) | F-G2-a |
+| `OPPORTUNITY_JOB_CALL_LLM` | `true` | 기회 카드 재계산 배치(`app.jobs.opportunity`)의 F-O2 pitch LLM 호출 여부 |
 | `COLLECT_TARGET_REGIONS` | `51110,12720` (춘천·곡성) | `external-api-spec.md` 3장 — 데모 범위 한정. A3(집중률 예측) 외에는 전국 수집 가능 |
 | `DAILY_API_CALL_BUDGET` | `1000` (**API 1종당** 기본값) | API별 카운터, 80% 도달 시 그 수집 작업만 중단(`external-api-spec.md` 3장) |
 | `TIMEOUT_GENERATION_SEC` | `30` | F-Q4 — `GeminiProvider` 타임아웃 |
