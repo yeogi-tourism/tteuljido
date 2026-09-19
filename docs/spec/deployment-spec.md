@@ -550,6 +550,16 @@ docker compose logs -f api    # 기동 확인 후 Ctrl+C
 
 **DB 스키마 변경이 있으면 `docker compose up -d api` 전에 마이그레이션을 먼저 적용한다.** 순서가 바뀌면 새 코드가 없는 컬럼을 조회한다.
 
+#### 실제 배포 시 함정 (2026-09-19 실측)
+
+- **EC2 는 GitHub 에 접근하지 못한다**(SSH 키 없음 — `git fetch`·`git pull origin` 실패). 로컬에서 `git bundle create develop.bundle develop` → `scp` → EC2 에서 `git fetch /tmp/develop.bundle develop:refs/heads/deploy-develop && git checkout deploy-develop`. 위 `git pull origin main` 은 그대로는 안 된다.
+- **EC2 작업 트리에 git 에 없는 수정이 남아 있을 수 있다** — 지우지 말고 `git stash push -u`로 보관한 뒤 체크아웃한다.
+- **DB 스키마가 바뀌면 배포 전에 `pg_dump` 백업**(`~/backup/db-pre-deploy-*.sql.gz`). demo compose 의 api 는 기동 시 `alembic upgrade head`를 먼저 실행하므로 `up -d api`만으로 마이그레이션이 적용된다.
+- **`Caddyfile`이 바뀌었으면 `docker compose exec caddy caddy reload`** — 컨테이너가 파일을 읽기 전용으로 마운트해 두므로 파일 교체만으로는 반영되지 않는다.
+- **프론트는 `deploy-web.sh` 전에 `web-build`를 `web-build.prev`로 복사**해 두면 즉시 롤백된다.
+- **`deploy-web.sh`는 로컬에서 `npm ci`+`next build`를 돌려 `apps/web/.next`를 운영 빌드로 덮어쓴다 — 로컬 `next dev`를 켜 둔 채 돌리면 개발 서버가 500 이 난다.** 배포 전에 개발 서버를 끄고, 끝난 뒤 `rm -rf apps/web/.next` 후 `npm run dev`를 다시 띄운다.
+- **로컬에서 만든 임베딩은 EC2 에서 다시 만들지 않고 병합한다.** 전체 덤프 복원은 EC2 에 쌓인 데이터(계정·기획·`job_run`)를 덮으므로, `place` id 집합이 같은지 해시로 확인한 뒤 `place_chunk`만 `COPY`로 내보내 EC2 에서 임시 테이블 → `INSERT ... ON CONFLICT DO NOTHING`(없는 청크) + `content_hash`가 같은 행만 `UPDATE`(임베딩)로 합친다(`change-log.md` 2026-09-19).
+
 ### 6-3. 롤백
 
 | 대상 | 방법 |
