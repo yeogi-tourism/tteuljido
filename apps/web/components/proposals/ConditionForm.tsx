@@ -18,6 +18,13 @@ import {
 
 // 반려동물·장애인·이동약자는 선호 테마가 아니라 필수 조건 체크박스다.
 const ALLOWED_THEMES = PROPOSAL_THEME_OPTIONS.map(({ value }) => value);
+// 기간 칩 — 일수는 박 + 1로 파생한다
+const PERIOD_PRESETS = [
+  { nights: 0, label: "당일" },
+  { nights: 1, label: "1박 2일" },
+  { nights: 2, label: "2박 3일" },
+  { nights: 3, label: "3박 4일" },
+] as const;
 const EXTRA_NOTE_MAX = 500; // 백엔드 Conditions.extraNote max_length과 일치
 const EXTRA_NOTE_EXAMPLE = "예: 수영장 있는 숙소면 좋겠어요";
 // 문장에 접근성 관련 단어가 있으면 무장애 테마·체크박스를 자동으로 켠다(팀원2
@@ -101,7 +108,7 @@ function toConfirmedConditions(
  * 채운다(사용자가 이미 채운 값은 덮어쓰지 않는다). 자연어 문장을 통째로 분석해
  * 자동 채우던 "조건 분석" 기능은 없앴다 — 대상·장소까지 포함한 조건을 정확한
  * 문장으로 적는 게 항목별로 고르는 것보다 느리다는 게 실사용 판단이었다
- * (2026-09-15). unresolved 필드는 노란 테두리 + "확인 못 했어요" — 임의
+ * (2026-09-15). unresolved 필드는 노란 테두리 + "확인하지 못했습니다" — 임의
  * 확정값 채우기 금지. 지역은 페이지 상단 드롭다운(항상 노출)에서 확정하고, 이
  * 폼은 그 값을 받아 쓴다.
  */
@@ -120,10 +127,11 @@ export function ConditionForm({
 }) {
   const [c, setC] = useState<ParsedConditions>(EMPTY_CONDITIONS);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  // 아직 제출을 시도하지 않았으면 기간이 비어 있어도 "확인 못 했어요"를 띄우지
+  // 아직 제출을 시도하지 않았으면 기간이 비어 있어도 "확인하지 못했습니다"를 띄우지
   // 않는다 — 그 경고는 "채우려 했는데 못 채웠다"는 뜻이라 아무것도 안 한 상태에
   // 뜨면 안 된다.
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [customPeriod, setCustomPeriod] = useState(false);
   const [placePicker, setPlacePicker] = useState<"must" | "exclude" | null>(
     null,
   );
@@ -205,10 +213,17 @@ export function ConditionForm({
   // 후보 3안의 공통 일정 용량을 넘는 필수 장소는 코스로 보장할 수 없다.
   const maxMustPlaces = c.nights !== null && c.nights > 0 ? 9 : 4;
   const periodMissing = c.nights === null || c.days === null;
-  const periodInvalid =
-    !periodMissing && c.days !== null && c.nights !== null
-      ? c.days !== c.nights + 1
-      : false;
+  const isPreset = PERIOD_PRESETS.some((p) => p.nights === c.nights);
+  const customActive = customPeriod || (c.nights !== null && !isPreset);
+
+  function setNights(nights: number | null) {
+    setC((prev) => ({
+      ...prev,
+      nights,
+      days: nights === null ? null : nights + 1,
+      flags: { ...prev.flags, 숙박포함: nights !== null && nights > 0 },
+    }));
+  }
 
   /**
    * 접근성 관련 단어가 새로 나타나면 무장애를 추가한다(있던 선택은 안 건드림
@@ -255,7 +270,7 @@ export function ConditionForm({
         setSubmitAttempted(true);
         const confirmed = toConfirmedConditions(c, region, audience, extraNote);
         if (!confirmed) {
-          setSubmitError("지역과 기간을 확인한 뒤 상품을 생성해 주세요.");
+          setSubmitError("지역과 기간을 확인한 뒤 기획안을 생성해 주세요.");
           return;
         }
         setSubmitError(null);
@@ -266,29 +281,37 @@ export function ConditionForm({
         label="기간"
         error={
           periodMissing && submitAttempted
-            ? "확인 못 했어요 — 박·일 수를 입력해 주세요"
-            : periodInvalid
-              ? "여행 일수는 숙박 일수보다 1일 많아야 합니다"
-              : undefined
+            ? "확인하지 못했습니다 — 기간을 선택해 주세요"
+            : undefined
         }
       >
-        <span className="flex items-center gap-2">
-          <NumberInput
-            label="박"
-            value={c.nights}
-            onChange={(v) =>
-              setC({
-                ...c,
-                nights: v,
-                flags: { ...c.flags, 숙박포함: v !== null && v > 0 },
-              })
-            }
-          />
-          <NumberInput
-            label="일"
-            value={c.days}
-            onChange={(v) => setC({ ...c, days: v })}
-          />
+        <span className="flex flex-wrap items-center gap-1.5">
+          {PERIOD_PRESETS.map((p) => (
+            <ToggleChip
+              key={p.nights}
+              active={!customActive && c.nights === p.nights}
+              onClick={() => {
+                setCustomPeriod(false);
+                setNights(p.nights);
+              }}
+            >
+              {p.label}
+            </ToggleChip>
+          ))}
+          <ToggleChip
+            active={customActive}
+            onClick={() => setCustomPeriod(true)}
+          >
+            직접 입력
+          </ToggleChip>
+          {customActive && (
+            <span className="inline-flex items-center gap-1.5">
+              <NumberInput label="박" value={c.nights} onChange={setNights} />
+              <span className="tabular text-sm text-fg-muted" data-numeric>
+                {c.days !== null ? `${c.days}일` : ""}
+              </span>
+            </span>
+          )}
         </span>
       </Field>
 
@@ -308,7 +331,7 @@ export function ConditionForm({
                   onClick={() =>
                     setC({ ...c, themes: c.themes.filter((x) => x !== t) })
                   }
-                  className="cursor-pointer"
+                  className="relative cursor-pointer after:absolute after:-inset-3 after:content-['']"
                 >
                   <XIcon size={12} weight="bold" aria-hidden />
                 </button>
@@ -453,8 +476,8 @@ export function ConditionForm({
           />
           <span className="flex items-center justify-between text-xs text-fg-subtle">
             <span>
-              위 항목에 없는 내용만 적어 주세요 (선택) — 상품 생성 시 참고로만
-              반영돼요
+              위 항목에 없는 내용만 적어 주세요 (선택) — 기획안 생성 시 참고로만
+              반영됩니다
             </span>
             <span
               className={`tabular ${extraNoteTooLong ? "text-danger" : ""}`}
@@ -474,12 +497,11 @@ export function ConditionForm({
           disabled={
             !region ||
             periodMissing ||
-            periodInvalid ||
             extraNoteTooLong ||
             submitDisabled
           }
         >
-          상품 3안 생성
+          기획안 3안 생성
         </Button>
       </div>
       {submitError && (
@@ -554,6 +576,7 @@ function PlaceList({
             type="button"
             onClick={() => onRemove(name)}
             aria-label={`${name} 제거`}
+            className="relative cursor-pointer after:absolute after:-inset-3 after:content-['']"
           >
             <XIcon size={12} weight="bold" aria-hidden />
           </button>

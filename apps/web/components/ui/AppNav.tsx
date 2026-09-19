@@ -21,7 +21,7 @@ import { useSession } from "@/lib/sessionContext";
  * 현재 위치는 색+배경+aria-current 로 표시 (nav-state-active).
  */
 const ITEMS = [
-  { href: "/home", label: "지도", desc: "지금 뜨는 지역", Icon: MapTrifoldIcon },
+  { href: "/home", label: "홈", desc: "지금 뜨는 지역", Icon: MapTrifoldIcon },
   {
     href: "/dashboard",
     label: "트렌드 레이더",

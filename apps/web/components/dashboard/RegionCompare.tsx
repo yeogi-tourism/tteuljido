@@ -65,7 +65,7 @@ export function RegionCompare() {
                 onClick={() =>
                   setOthers((prev) => prev.filter((c) => c !== code))
                 }
-                className="cursor-pointer"
+                className="relative cursor-pointer after:absolute after:-inset-3 after:content-['']"
               >
                 <XIcon size={12} weight="bold" aria-hidden />
               </button>

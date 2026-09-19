@@ -6,6 +6,7 @@ import { getAlternatives, searchPlaces, type Place } from "@/lib/api/places";
 import { ApiError, API_ERROR_MESSAGE } from "@/lib/fetchJson";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState, Skeleton } from "@/components/ui/States";
+import { formatDate } from "@/lib/format";
 
 /**
  * 장소 교체·추가 공용 피커.
@@ -23,6 +24,7 @@ export function PlacePickerModal({
   excludeContentIds = [],
   category,
   excludeName,
+  header,
   onPick,
   onClose,
 }: {
@@ -36,6 +38,8 @@ export function PlacePickerModal({
   category?: string;
   /** 교체 대상 자신은 후보에서 뺀다 */
   excludeName?: string;
+  /** 검색창 위에 붙이는 영역 (예: 시간대 칩) */
+  header?: React.ReactNode;
   onPick: (place: Place) => void;
   onClose: () => void;
 }) {
@@ -108,6 +112,7 @@ export function PlacePickerModal({
   return (
     <Modal open={open} title={title} onClose={handleClose}>
       <div className="flex flex-col gap-3">
+        {header}
         {mode === "search" && (
           <div className="relative">
             <MagnifyingGlassIcon
@@ -170,7 +175,7 @@ export function PlacePickerModal({
                   </span>
                   <span className="text-xs text-fg-subtle">
                     출처 {p.evidence.sourceApi} · 조회{" "}
-                    {p.evidence.fetchedAt.slice(0, 10).replace(/-/g, ".")}
+                    {formatDate(p.evidence.fetchedAt)}
                   </span>
                 </button>
               </li>

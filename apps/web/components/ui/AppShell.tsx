@@ -116,6 +116,14 @@ function SessionGate() {
 
     if (mustChangePassword && pathname !== "/password") {
       router.replace("/password");
+      return;
+    }
+
+    // 이미 로그인한 상태로 /login 에 오면 홈(또는 next)으로 보낸다
+    if (pathname === "/login") {
+      const raw = new URLSearchParams(window.location.search).get("next");
+      const next = raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/home";
+      router.replace(next);
     }
   }, [ready, session, mustChangePassword, pathname, router]);
 

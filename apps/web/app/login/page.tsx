@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRightIcon,
   ChartLineUpIcon,
+  EyeIcon,
+  EyeSlashIcon,
   FileTextIcon,
   SealCheckIcon,
 } from "@phosphor-icons/react/dist/ssr";
@@ -200,21 +202,36 @@ function Field({
   className?: string;
 }) {
   const hintId = hint ? `${id}-hint` : undefined;
+  const [shown, setShown] = useState(false);
+  const isPassword = type === "password";
 
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-sm font-semibold text-fg">
         {label}
       </label>
-      <input
-        id={id}
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        autoComplete={autoComplete}
-        aria-describedby={hintId}
-        className={`h-11 rounded-md border border-line-strong bg-surface px-3 text-md text-fg focus:border-primary focus:outline focus:outline-2 focus:outline-offset-1 focus:outline-primary ${className}`}
-      />
+      <div className="relative flex flex-col">
+        <input
+          id={id}
+          type={isPassword && shown ? "text" : type}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          autoComplete={autoComplete}
+          aria-describedby={hintId}
+          className={`h-11 rounded-md border border-line-strong bg-surface px-3 text-md text-fg focus:border-primary focus:outline focus:outline-2 focus:outline-offset-1 focus:outline-primary ${isPassword ? "pr-12" : ""} ${className}`}
+        />
+        {isPassword && (
+          <button
+            type="button"
+            onClick={() => setShown((v) => !v)}
+            aria-label={shown ? "비밀번호 숨기기" : "비밀번호 표시"}
+            aria-pressed={shown}
+            className="absolute right-1 top-1/2 inline-flex size-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-fg-muted hover:text-fg"
+          >
+            {shown ? <EyeSlashIcon size={18} aria-hidden /> : <EyeIcon size={18} aria-hidden />}
+          </button>
+        )}
+      </div>
       {hint && (
         <p id={hintId} className="text-xs leading-relaxed text-fg-subtle">
           {hint}
@@ -241,7 +258,7 @@ function Intro() {
 
       <ul className="flex flex-col gap-3">
         <Point Icon={ChartLineUpIcon} title="지역 지표·기회 감지">
-          방문자 추이, 수요 강도, 30일 집중률로 유망 지역과 테마를 먼저 찾습니다.
+          방문자 추이, 수요 강도, 집중 위험도로 유망 지역과 테마를 먼저 찾습니다.
         </Point>
         <Point Icon={SealCheckIcon} title="모든 장소에 출처">
           공공API 근거가 없는 장소는 결과에 넣지 않습니다.
