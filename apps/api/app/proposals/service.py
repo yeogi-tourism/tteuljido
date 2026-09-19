@@ -1185,18 +1185,6 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
                     "warnings": validation.get("warnings", []),
                 },
             )
-        acknowledged = set(payload.acknowledgedWarningIds)
-        unacknowledged = [
-            warning.get("id") or warning.get("message", "")
-            for warning in validation.get("warnings", [])
-            if (warning.get("id") or warning.get("message", "")) not in acknowledged
-        ]
-        if unacknowledged:
-            raise ValidationFailed(
-                "확인하지 않은 경고가 있습니다.",
-                field="status",
-                details={"unacknowledgedWarnings": unacknowledged},
-            )
     detail.update(changes)
     if "conditions" in changes:
         row.conditions = changes["conditions"]
