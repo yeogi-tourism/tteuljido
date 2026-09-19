@@ -527,14 +527,14 @@ change-log에만 기록.
   잘못 기록돼 있었다 — 정본 문서 정정 필요(다음 세션 P0). 오늘 쿼터
   소진으로 백그라운드 루프(`embed_loop.sh`) 정지, **내일 쿼터 리셋 후
   남은 3218개 청크 재개**.
-- **발견, 미처리 — 다음 세션이 판단할 것**: `.claude/worktrees/`에 이전
-  세션이 남긴 worktree 2개(`agent-a075ab6bd270dcdf1`,
-  `agent-ab6ba9374da4d7832`)가 uncommitted 변경(TTJ024/카드→3안생성 관련
-  구버전, base `9446e9f`)을 그대로 물고 있다 — 지우거나 살릴지 아직 결정
-  안 됨, 건드리지 않았다.
+- **처리 완료(2026-09-20)**: `.claude/worktrees/`의 이전 세션 worktree 2개
+  (`agent-a075ab6bd270dcdf1`, `agent-ab6ba9374da4d7832`)는 삭제했다. base가
+  `9446e9f`(09-15)인 옛 uncommitted 변경(TTJ024/카드→3안생성 관련)이었고,
+  그 기능은 develop에 이미 구현돼 있어(카드 경로로 유성구·대구 중구 3안 생성 확인)
+  살릴 이유가 없었다. 브랜치 `worktree-agent-*`도 함께 삭제.
 
-**2026-09-19 세션 — 프론트 디자인·UX 다듬기(브랜치 `feat/web-design-polish`, worktree
-`.claude/worktrees/web-polish`, 커밋 전, 사용자=팀원1).** `리포트/work-order.md`
+**2026-09-19 세션 — 프론트 디자인·UX 다듬기(브랜치 `feat/web-design-polish`, PR #65,
+작업용 worktree는 작업 후 삭제, 사용자=팀원1).** `리포트/work-order.md`
 T1~T26 + N1·N2·N6 반영: 팔레트 A안(근거=인디고·살구 accent), 합니다체·"기획" 용어 통일,
 기간 칩, 토스트, 문서 5탭, 출처 신뢰 마크, 지표 카드 백분위 막대·카운트업 등. **실화면으로
 끝까지 눌러 보다 찾아 고친 것 2건**: 확정 거부 사유(`conflicts`)가 화면에 안 보이던 것,

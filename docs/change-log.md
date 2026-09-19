@@ -532,3 +532,8 @@
 
 - **대상:** apps/web `app/page.tsx`, `lib/regionContext.tsx`, docs/team-conventions.md
 - **사유:** 춘천·곡성은 임시 시연지였고 지금 기회 카드가 0장이라 "카드에서 시작하는" 주 흐름이 비었다. DB 실측으로 카드는 거제·유성구·대구 중구·수영구에만 있고, 실제로 유성구·대구 중구는 카드 경로로 3안 생성이 됐다(곡성은 숙박 3곳뿐이라 실패). 프론트에는 지역 고정 로직이 없어 랜딩 예시 문구와 기본 지역(춘천→유성구)만 바꿨다.
+
+### 이전 세션 worktree 2개 삭제 — 미처리로 남아 있던 항목 종결 (사용자=팀원1)
+
+- **대상:** `.claude/worktrees/agent-a075ab6bd270dcdf1`, `agent-ab6ba9374da4d7832`(+ 브랜치 `worktree-agent-*`), docs/checklist-team1.md 0장
+- **사유:** 09-17 세션의 서브에이전트 격리 실행이 남긴 폴더로, base `9446e9f`(09-15)에서 커밋 없이 미커밋 수정만 들고 있었고 원격에도 없었다(`.gitignore`가 `.claude/worktrees/`를 무시). 하던 일(카드→3안 생성, TTJ024 후속)은 develop에 이미 구현돼 있어 남길 이유가 없다고 사용자가 판단해 삭제. 복구용 diff는 임시로 `backup/`에 뒀다가 불필요해 폴더째 삭제했다.
