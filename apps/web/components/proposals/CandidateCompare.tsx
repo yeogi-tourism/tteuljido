@@ -18,6 +18,11 @@ export function CandidateCompare({
   onSelect: (id: string) => void;
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
 }) {
+  const supports = (item: Candidate["preview"][number], keyword: string, sourceKeyword: string) =>
+    item.evidence.themeFit?.some((fit) => fit.theme === keyword && fit.ok === true)
+      || item.evidence.sourceApi.includes(sourceKeyword)
+      || item.evidence.reason?.includes(keyword) === true;
+
   const selected = candidates.find((candidate) => candidate.id === selectedId);
   const preview = selected ?? candidates.find((candidate) => candidate.recommended) ?? candidates[0];
 
@@ -98,6 +103,14 @@ export function CandidateCompare({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-fg">{item.placeName}</span>
                   <span className="text-xs text-fg-subtle">{item.category}</span>
+                  <span className="mt-1 flex flex-wrap gap-1">
+                    {supports(item, "반려동물", "반려동물") && (
+                      <span className="rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-semibold text-orange-800">반려동물 동반 가능</span>
+                    )}
+                    {supports(item, "무장애", "무장애") && (
+                      <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">장애인·이동약자</span>
+                    )}
+                  </span>
                 </span>
                 <EvidenceBadge evidence={item.evidence} onOpen={(e) => onOpenEvidence(e, item.placeName)} />
               </li>
