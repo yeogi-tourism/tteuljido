@@ -537,3 +537,13 @@
 
 - **대상:** `.claude/worktrees/agent-a075ab6bd270dcdf1`, `agent-ab6ba9374da4d7832`(+ 브랜치 `worktree-agent-*`), docs/checklist-team1.md 0장
 - **사유:** 09-17 세션의 서브에이전트 격리 실행이 남긴 폴더로, base `9446e9f`(09-15)에서 커밋 없이 미커밋 수정만 들고 있었고 원격에도 없었다(`.gitignore`가 `.claude/worktrees/`를 무시). 하던 일(카드→3안 생성, TTJ024 후속)은 develop에 이미 구현돼 있어 남길 이유가 없다고 사용자가 판단해 삭제. 복구용 diff는 임시로 `backup/`에 뒀다가 불필요해 폴더째 삭제했다.
+
+### EC2 demo 재배포 — develop `9298c02`(PR #60~#63) 반영 (사용자=팀원1)
+
+- **대상:** EC2 `43.202.243.90`(`tteuljido.duckdns.org`) — api 이미지 재빌드, DB 마이그레이션, Caddy 설정, web-build
+- **사유:** 백엔드 점검 수정(PR #61·#62)과 사이드바 메뉴 숨김(#63)을 시연 서버에 반영. 순서: ① `pg_dump` 백업(`~/backup/db-pre-deploy-2026-09-19-1226.sql.gz`, 28MB) ② EC2 작업 트리에 git 에 없는 수정 5개+새 파일 1개(`opportunities/candidate_generation.py`)가 있어 **버리지 않고 `git stash`(`ec2-uncommitted-before-deploy-2026-09-19`)로 보관** ③ **EC2 는 GitHub 에 접근 못 해**(SSH 키 없음, `git fetch` 실패) 로컬 `develop`을 `git bundle`로 전송해 `deploy-develop` 브랜치로 체크아웃 ④ `docker compose build api` → `up -d api`(기동 시 alembic 이 `b28d5f1a3300`→`20260919_1200` 5개 적용) ⑤ Caddy `reload`(요청 본문 상한 반영) ⑥ `deploy-web.sh`(기존 `web-build`는 `web-build.prev`로 보관). 검증: `/api/health` 200(`env=demo`, 지역 269·장소 5,296), `/api/docs`·`/api/openapi.json` 404, `/`·`/login`·`/home`·`/dashboard` 200, 잘못된 로그인 401, 컨테이너 4개 정상. **롤백:** 백엔드는 `git checkout dd4d4b1`(이전 브랜치 HEAD)+재빌드+백업 복원(마이그레이션이 컬럼을 추가했으므로 옛 코드는 그대로 동작하나 `downgrade` 필요 없음), 프론트는 `web-build.prev`. **미실행:** 시드(`gs_ops`/`cc_ops` 계정 생성 — demo compose 는 시드를 안 돌린다), EC2 crontab(수집·`app.jobs.opportunity`), 실키 로그인 흐름 눈확인.
+
+### 로컬 청크·임베딩을 EC2 DB로 병합 이관 — EC2 임베딩 1,081 → 3,056 (사용자=팀원1)
+
+- **대상:** EC2 `place_chunk`(데이터만, 코드 변경 없음)
+- **사유:** 재배포 직후 `/api/health`가 EC2 청크 5,001·임베딩 1,081이라고 나왔는데, 로컬은 6,274·3,056(49%)이었다 — EC2 에 올라가 있던 건 2026-09-15 덤프 기반의 옛 상태였다(`deployment-spec.md` 6-1a 의 "로컬에서 끝낸 임베딩을 EC2 가 다시 하지 않는다" 원칙이 이번엔 안 지켜진 상태). Gemini 임베딩 일일 1,000건 한도 때문에 EC2 에서 다시 만들 수 없어 로컬 값을 옮겼다. **전체 덤프 복원은 EC2 에 쌓인 데이터(계정·기획·job_run)를 덮으므로 쓰지 않고 병합했다:** ① 두 DB 의 `place` id 집합 해시가 같음을 확인(같은 id 로 병합 가능) ② 로컬 `place_chunk`를 `COPY`로 내보내 EC2 에서 임시 테이블에 적재 ③ 한 트랜잭션에서 EC2 에 없는 청크 1,273개 INSERT(`place`·`region` FK 존재 조건, `ON CONFLICT DO NOTHING`) + **`content_hash`가 같은 청크에만** 임베딩 1,895개 UPDATE(내용이 다르면 벡터를 옮기지 않는다). 결과 EC2 청크 6,274·임베딩 3,056 = 로컬과 동일. 기존 EC2 데이터는 삭제·덮어쓰기 없음, 배포 전 백업(`~/backup/db-pre-deploy-2026-09-19-1226.sql.gz`)이 있다. **남은 일:** 나머지 3,218 청크는 Gemini 일일 한도 리셋(KST 09:00) 후 로컬에서 `collect_embeddings`로 만든 뒤 같은 방법(로컬 `COPY` → EC2 병합)으로 다시 이관한다. 임베딩이 절반인 지역(곡성 등)은 RAG 검색이 일부 장소를 못 찾을 수 있다.
