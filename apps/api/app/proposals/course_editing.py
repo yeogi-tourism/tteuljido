@@ -294,30 +294,12 @@ def revalidate_course(
             id="missing-lodging", message="숙박 일정에 숙박 장소가 없습니다."
         ))
 
-    hard_theme_failure = False
+    matched_pet = False
+    matched_barrier_free = False
     for item in course:
         actual = themes.get(places[item.contentId].id, set())
-        missing: list[str] = []
-        if conditions.flags.pet and "반려동물" not in actual:
-            missing.append("반려동물")
-        if conditions.flags.barrierFree and "무장애" not in actual:
-            missing.append("무장애")
-        # Requested themes are preferences. Only explicit access/pet flags block.
-        if missing:
-            hard_theme_failure = True
-            alternatives = len(search_place_options(
-                db,
-                conditions,
-                category=item.category,
-                exclude_content_ids=course_ids,
-                limit=5,
-            ))
-            warnings.append(ValidationWarning(
-                id=f"condition-{item.contentId}",
-                message=f"{item.placeName}: {', '.join(missing)} 조건을 확인할 수 없습니다.",
-                placeName=item.placeName,
-                alternatives=alternatives,
-            ))
+        matched_pet = matched_pet or "반려동물" in actual
+        matched_barrier_free = matched_barrier_free or "무장애" in actual
         operation_unknown = [
             label
             for label in ("운영시간", "요금", "예약")
@@ -330,8 +312,13 @@ def revalidate_course(
                 placeName=item.placeName,
             ))
 
+    if conditions.flags.pet and not matched_pet:
+        warnings.append(ValidationWarning(id="missing-pet", message="반려동물 동반 장소가 일정에 포함되지 않았습니다."))
+    if conditions.flags.barrierFree and not matched_barrier_free:
+        warnings.append(ValidationWarning(id="missing-barrier-free", message="장애인·이동약자 장소가 일정에 포함되지 않았습니다."))
+
     return course, ProposalValidation(
-        themeOk=not hard_theme_failure and not conflicts,
+        themeOk=(not conditions.flags.pet or matched_pet) and (not conditions.flags.barrierFree or matched_barrier_free) and not conflicts,
         conflicts=list(dict.fromkeys(conflicts)),
         warnings=list({warning.id: warning for warning in warnings}.values()),
     )

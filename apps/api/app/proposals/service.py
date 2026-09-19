@@ -359,16 +359,10 @@ def build_evidence_request(
 
     return EvidenceRequest(
         regionCode = conditions.ldongCode,
-        petAllowed= (
-            True
-            if conditions.flags.pet
-            else None
-        ),
-        barrierFree=(
-            True
-            if conditions.flags.barrierFree
-            else None
-        ),
+        # 동반 조건은 코스 전체를 필터링하지 않고, 조건을 만족하는 장소를
+        # 우선 포함하도록 후보 정렬에 반영한다. 식사·숙박 장소는 일반 장소도 허용한다.
+        petAllowed=None,
+        barrierFree=None,
         themes=list(conditions.themes),
         categories=categories,
         query=_build_evidence_query(conditions),
