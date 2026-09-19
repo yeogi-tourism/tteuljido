@@ -1203,6 +1203,8 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
         row.conditions = changes["conditions"]
     if "status" in changes:
         row.status = changes["status"]
+    if "visibility" in changes:
+        row.visibility = changes["visibility"]
     row.detail = detail
     row.updated_at = func.now()
     db.flush()

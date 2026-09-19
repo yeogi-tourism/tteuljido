@@ -51,7 +51,6 @@ function NewProposal() {
   const [progress, setProgress] = useState<GenerationProgress | null>(null);
   const [progressUnavailable, setProgressUnavailable] = useState(false);
   const [noMatch, setNoMatch] = useState(false);
-  const [visibility, setVisibility] = useState<"private" | "public">("private");
   const activeRequest = useRef<AbortController | null>(null);
   const conditionFields = useRef<HTMLDivElement>(null);
   useEffect(() => () => activeRequest.current?.abort(), []);
@@ -177,7 +176,6 @@ function NewProposal() {
           card.status === "ready" ? card.data?.sourceCardId : undefined,
           requestId,
           controller.signal,
-          visibility,
         );
         if (controller.signal.aborted) return;
         router.push(`/proposals/${id}`);
@@ -244,14 +242,6 @@ function NewProposal() {
         <h1 className="text-xl font-bold tracking-tight text-fg">
           어떤 상품을 만들까요?
         </h1>
-        <section className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-5">
-          <span className="text-sm font-medium text-fg">기획 공개 범위</span>
-          <div className="flex gap-4 text-sm">
-            <label><input type="radio" checked={visibility === "private"} onChange={() => setVisibility("private")} /> 비공개</label>
-            <label><input type="radio" checked={visibility === "public"} onChange={() => setVisibility("public")} /> 공개</label>
-          </div>
-          <p className="text-xs text-fg-subtle">비공개가 기본이며, 공개하면 같은 조직의 조직원에게 보입니다.</p>
-        </section>
 
         <section className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-5">
           <span className="text-sm font-medium text-fg">지역</span>

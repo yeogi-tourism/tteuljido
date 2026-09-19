@@ -121,6 +121,7 @@ export interface ProposalDetail {
   docNo: string;
   title: string;
   status: "draft" | "selected" | "editing" | "confirmed";
+  visibility: "private" | "public";
   conditions: Conditions;
   candidates: Candidate[];
   selectedCandidateId: string | null;

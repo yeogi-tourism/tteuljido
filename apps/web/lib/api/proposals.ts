@@ -76,7 +76,7 @@ export interface ProposalHistoryItem {
 
 export async function updateProposal(
   id: string,
-  patch: Partial<Pick<ProposalDetail, "selectedCandidateId" | "course" | "validation" | "status">> & {
+  patch: Partial<Pick<ProposalDetail, "selectedCandidateId" | "course" | "validation" | "status" | "visibility">> & {
     summary?: string;
     saveMode?: "autosave" | "edit" | "manual";
   },

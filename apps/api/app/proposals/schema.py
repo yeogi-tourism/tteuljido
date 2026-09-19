@@ -645,6 +645,7 @@ class ProposalListResponse(StrictModel):
 class ProposalUpdateRequest(StrictModel):
     selectedCandidateId: str | None = None
     status: ProposalStatus | None = None
+    visibility: Literal["private", "public"] | None = None
     conditions: Conditions | None = None
     course: list[CourseItem] | None = Field(default=None, max_length=120)
     validation: ProposalValidation | None = None

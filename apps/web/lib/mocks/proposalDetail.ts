@@ -295,6 +295,7 @@ export function mockProposal(id: string): ProposalDetail {
   );
 
   return {
+    visibility: "private",
     id,
     docNo: "TTJ-2026-0810-01",
     title: buildTitle(conditions),
