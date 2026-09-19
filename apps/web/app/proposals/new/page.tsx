@@ -252,7 +252,7 @@ function NewProposal() {
               disabled={regionQuery.status === "loading"}
               onChange={(e) => {
                 const first = e.target.value === "26"
-                  ? regions.find((r) => r.ldongCode === "26500")
+                  ? regions.find((r) => r.sigunguName === "수영구")
                   : regions.find((r) => areaCodeOf(r.ldongCode) === e.target.value);
                 if (first) selectRegion(first.ldongCode);
               }}
