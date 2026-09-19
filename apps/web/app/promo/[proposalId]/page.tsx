@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, use, useEffect, useState } from "react";
+import { Suspense, use, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -9,7 +9,7 @@ import {
   CheckCircleIcon,
   PrinterIcon,
 } from "@phosphor-icons/react/dist/ssr";
-import { getProposal, updateProposal } from "@/lib/api/proposals";
+import { getProposal } from "@/lib/api/proposals";
 import { computeCoverage } from "@/lib/evidenceCoverage";
 import { periodLabel } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
@@ -49,11 +49,6 @@ export default function PromoPage({
 }
 
 function PromoView({ proposalId }: { proposalId: string }) {
-  const proposalQuery = useAsync(() => getProposal(proposalId));
-  const [visibility, setVisibility] = useState<"private" | "public">("private");
-  useEffect(() => {
-    if (proposalQuery.data) setVisibility(proposalQuery.data.visibility ?? "private");
-  }, [proposalQuery.data]);
   // 목록 카드에서 원하는 문서를 바로 열 수 있게 ?tab= 을 받는다
   const requested = useSearchParams().get("tab") as Tab | null;
   const [tab, setTab] = useState<Tab>(
@@ -91,14 +86,6 @@ function PromoView({ proposalId }: { proposalId: string }) {
 
       <ResultHeader proposalId={proposalId} />
 
-      <section className="rounded-xl border border-line bg-surface p-4 print:hidden">
-        <p className="text-sm font-semibold text-fg">기획 공개 범위</p>
-        <div className="mt-2 flex gap-4 text-sm">
-          <label><input type="radio" checked={visibility === "private"} onChange={() => { setVisibility("private"); void updateProposal(proposalId, { visibility: "private", summary: "기획 비공개 설정" }); }} /> 비공개</label>
-          <label><input type="radio" checked={visibility === "public"} onChange={() => { setVisibility("public"); void updateProposal(proposalId, { visibility: "public", summary: "기획 공개 설정" }); }} /> 공개</label>
-        </div>
-        <p className="mt-1 text-xs text-fg-subtle">비공개가 기본이며, 공개하면 같은 조직의 조직원에게 보입니다.</p>
-      </section>
 
       <nav
         className="flex flex-wrap gap-1 border-b border-line pb-2 print:hidden"
