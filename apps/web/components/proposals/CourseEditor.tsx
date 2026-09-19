@@ -70,6 +70,7 @@ export function CourseEditor({
   /** 방금 추가·교체된 항목. 변경분만 눈에 띄게 한다 (TTJ042 diff) */
   const [changed, setChanged] = useState<string[]>([]);
   const [changeDetails, setChangeDetails] = useState<string[]>([]);
+  const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
   const [picker, setPicker] = useState<
     | { mode: "add"; day: number }
     | { mode: "replace"; item: CourseItem }
@@ -153,6 +154,14 @@ export function CourseEditor({
     void apply(
       { operation: "reorder", itemId: item.id, targetItemId: sameDay[target].id },
     );
+  }
+
+  function dropOn(target: CourseItem) {
+    if (!draggedItemId || draggedItemId === target.id) return;
+    const dragged = course.find((item) => item.id === draggedItemId);
+    if (!dragged || dragged.day !== target.day) return;
+    void apply({ operation: "reorder", itemId: dragged.id, targetItemId: target.id });
+    setDraggedItemId(null);
   }
 
   function remove(item: CourseItem) {
@@ -342,18 +351,30 @@ export function CourseEditor({
               <div key={day} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3 md:p-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-fg">{day}일차</h3>
-                  <span className="text-xs text-fg-subtle">{items.length}개 장소</span>
+                  <span className="text-xs text-fg-subtle">{items.length}개 장소 · 드래그하여 순서 변경</span>
                 </div>
                 <ul className="flex flex-col gap-2">
                   {items.map((item, idx) => (
                     <li
                       key={item.id}
+                      draggable={!mutating}
+                      onDragStart={() => setDraggedItemId(item.id)}
+                      onDragEnd={() => setDraggedItemId(null)}
+                      onDragOver={(event) => event.preventDefault()}
+                      onDrop={() => dropOn(item)}
                       className={`flex flex-wrap items-center gap-2 rounded-lg border bg-surface px-3 py-2.5 transition-colors duration-200 ease-out ${
                         changed.includes(item.id)
                           ? "border-success/50 bg-success-bg"
                           : "border-line"
-                      }`}
+                      } ${draggedItemId === item.id ? "opacity-50" : ""}`}
                     >
+                      <span
+                        aria-label="드래그하여 순서 변경"
+                        title="드래그하여 순서 변경"
+                        className="cursor-grab select-none text-fg-subtle active:cursor-grabbing"
+                      >
+                        ⋮⋮
+                      </span>
                       <span className="flex flex-col">
                         <button
                           type="button"
