@@ -32,6 +32,7 @@ export interface ApiErrorBody {
     themeOk?: boolean;
     conflicts?: ProposalValidation["conflicts"];
     warnings?: ProposalValidation["warnings"];
+    unacknowledgedWarnings?: string[];
   };
 }
 

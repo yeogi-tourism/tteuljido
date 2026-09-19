@@ -84,6 +84,7 @@ export function CourseEditor({
   /** 서버가 확정을 거부한 이유. 버튼 옆에 그대로 띄운다 */
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [history, setHistory] = useState<(HistoryEntry & { versionNo: number })[]>([]);
+  const [acknowledgedWarningIds, setAcknowledgedWarningIds] = useState<string[]>([]);
 
   const coverage = computeCoverage(course);
 
@@ -91,7 +92,8 @@ export function CourseEditor({
     warning.id.startsWith("condition-") || warning.id === "missing-lodging";
   const open = validation.warnings;
   const canConfirm = validation.themeOk && validation.conflicts.length === 0
-    && !open.some(isHardWarning);
+    && !open.some(isHardWarning)
+    && open.every((warning) => acknowledgedWarningIds.includes(warning.id));
   const days = Array.from(new Set([
     ...Array.from({ length: totalDays }, (_, index) => index + 1),
     ...course.map((item) => item.day),
@@ -291,7 +293,7 @@ export function CourseEditor({
             onBusyChange(true);
             setConfirmError(null);
             try {
-              const saved = await confirmProposal(proposalId);
+              const saved = await confirmProposal(proposalId, acknowledgedWarningIds);
               onProposalResult(saved);
               if (saved.status !== "confirmed") throw new Error("서버에서 확정되지 않았습니다. 일정 검증 내용을 확인해 주세요.");
               router.push(`/promo/${proposalId}?confirmed=1`);
@@ -510,7 +512,20 @@ export function CourseEditor({
                           대체 후보 {w.alternatives}곳 보기
                         </button>
                       )}
-                      <span className="text-xs text-fg-muted">{isHardWarning(w) ? "필수 조건 — 일정 수정 필요" : "여행 전 확인할 안내사항"}</span>
+                      {isHardWarning(w) ? (
+                        <span className="text-xs text-fg-muted">필수 조건 — 일정 수정 필요</span>
+                      ) : (
+                        <label className="flex cursor-pointer items-center gap-1.5 text-xs text-fg-muted">
+                          <input
+                            type="checkbox"
+                            checked={acknowledgedWarningIds.includes(w.id)}
+                            onChange={(event) => setAcknowledgedWarningIds((current) => event.target.checked
+                              ? [...current, w.id]
+                              : current.filter((id) => id !== w.id))}
+                          />
+                          확인했습니다
+                        </label>
+                      )}
                     </div>
                   </li>
                 ))}
@@ -542,5 +557,4 @@ export function CourseEditor({
     </div>
   );
 }
-
 
