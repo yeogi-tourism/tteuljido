@@ -197,6 +197,7 @@ async def run(base_ym: str) -> None:
             for area_cd, ldong_to_region in sorted(provinces.items()):
                 print(await _collect_one(client, db, op, area_cd, ldong_to_region, month_start))
     finally:
+        await client.aclose()
         db.close()
 
 

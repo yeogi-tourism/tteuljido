@@ -103,3 +103,48 @@ def test_cleanup_purges_only_idle_attempts_and_expired_sessions(account) -> None
     assert tokens == {"f" * 64}
     db.query(AppSession).filter(AppSession.user_id == user.id).delete()
     db.commit()
+
+
+def test_ip_flooding_many_accounts_blocks_that_ip_only(account, monkeypatch) -> None:
+    db, org, _ = account
+    monkeypatch.setattr(settings, "LOGIN_IP_MAX_ACCOUNTS", 3)
+    for index in range(3):
+        with pytest.raises(Unauthenticated):
+            service.login(db, org.code, f"ghost{index}", "x", "198.51.100.7")
+
+    # 같은 IP 는 올바른 비밀번호도 거부되고(계정 대입 차단), 다른 IP 는 정상이다
+    with pytest.raises(Unauthenticated) as blocked:
+        service.login(db, org.code, "tester", PASSWORD, "198.51.100.7")
+    assert "너무 많" in blocked.value.message
+    token, _, _ = service.login(db, org.code, "tester", PASSWORD, "198.51.100.8")
+    assert token
+
+
+def test_attempt_row_is_idempotent_for_concurrent_first_attempts(account) -> None:
+    db, org, _ = account
+    first = service._attempt_row(db, org.code, "tester", "203.0.113.50")
+    again = service._attempt_row(db, org.code, "tester", "203.0.113.50")
+    assert first.id == again.id
+
+
+def test_change_password_reissues_session_even_when_account_locked(account) -> None:
+    db, org, user = account
+    _fail(db, org, "203.0.113.60", settings.LOGIN_LOCK_THRESHOLD + 1)
+    service.change_password(db, user, PASSWORD, "another-good-password-1")
+    token = service.start_session(db, user)
+    resolved = service.resolve_session(db, token)
+    assert resolved is not None and resolved[0].id == user.id
+
+
+def test_cleanup_removes_rows_not_updated_for_30_days(account) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    from app.auth import cleanup
+
+    db, org, _ = account
+    old = LoginAttempt(org_code=org.code, login_id="stale", client_ip="1.1.1.2", failed_count=4,
+                       updated_at=datetime.now(timezone.utc) - timedelta(days=31))
+    db.add(old)
+    db.commit()
+    cleanup.purge(db)
+    assert db.query(LoginAttempt).filter(LoginAttempt.login_id == "stale").count() == 0

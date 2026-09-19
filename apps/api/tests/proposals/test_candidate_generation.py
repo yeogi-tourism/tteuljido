@@ -1,7 +1,6 @@
 import pytest
 
 from app.proposals.candidate_generation import (
-    _generate_one_candidate,
     _validate_grounding,
     generate_candidate_set,
 )
@@ -130,29 +129,6 @@ def test_required_food_must_be_in_generated_places():
     with pytest.raises(LlmGenerationFailed, match="음식점이 없습니다"):
         _validate_grounding(draft, package.places, conditions, "체류시간 연장형")
 
-
-def test_candidate_generation_accepts_grounded_required_places():
-    package = _package_with_six_places()
-    conditions = _llm_path_conditions()
-    # nights=0(당일치기)인 conditions_fixture()에서는 숙박(3000) 최대 허용이
-    # 0곳이라 select_places_for_candidate()가 애초에 골라주지 않는다 — 그 장소를
-    # LLM이 넣으면 "근거 밖" 판정을 받는다. 숙박 아닌 3003(레포츠)으로 교체.
-    parsed = {
-        "title": "곡성 대표 여행",
-        "concept": "대표 장소와 음식을 연결한 여행",
-        "places": [
-            {"contentId": value, "reason": "근거 장소"}
-            for value in ["2733967", "3001", "3002", "3003"]
-        ],
-        "checkPoints": ["운영시간 확인"],
-    }
-
-    result = _generate_one_candidate(
-        conditions, package, "체류시간 연장형", FixedClient(parsed)
-    )
-
-    assert result.type == "체류시간 연장형"
-    assert len(result.places) == 4
 
 
 def test_candidate_set_is_generated_with_one_llm_call(monkeypatch):

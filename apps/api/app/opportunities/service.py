@@ -91,7 +91,8 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import settings
@@ -99,7 +100,12 @@ from app.metrics.derive import MT_CONCENTRATION_RISK, theme_fit_metric_type
 from app.metrics.models import MetricSnapshot
 from app.metrics.service import is_place_collected, latest_snapshot, national_values
 from app.opportunities import cards, distribution, notifications, scoring, themes
-from app.opportunities.models import Notification, OpportunityCard, OpportunityPlace
+from app.opportunities.models import (
+    Notification,
+    OpportunityCard,
+    OpportunityCardRead,
+    OpportunityPlace,
+)
 from app.places.models import PlaceHub, PlaceRelation, PlaceTheme
 from app.regions.models import Region
 from app.shared.exceptions import NotFound, ValidationFailed
@@ -821,15 +827,17 @@ def _persist_notifications(
                 dedup_key=draft.dedup_key,
             )
         )
-        if card.read_at is not None:
-            card.read_at = None
+        # 재알림 — 모든 회사의 읽음 표시를 걷어 다시 미읽음으로 만든다(SEC-06)
+        if card.id is not None and db.execute(
+            delete(OpportunityCardRead).where(OpportunityCardRead.card_id == card.id)
+        ).rowcount:
             marked_unread += 1
         created += 1
 
     return _NotifyOutcome(created, deduped, marked_unread)
 
 
-def mark_card_read(db: Session, card_id: uuid.UUID) -> None:
+def mark_card_read(db: Session, card_id: uuid.UUID, org_id: uuid.UUID) -> None:
     """`POST /api/opportunities/{id}/read` — 카드와 그 카드의 미읽음 알림을 함께 읽음 처리.
 
     **경로 파라미터는 알림 id 가 아니라 카드 id 다.** `screen-design.md` S1 이 알림
@@ -854,8 +862,12 @@ def mark_card_read(db: Session, card_id: uuid.UUID) -> None:
         raise NotFound("기회 카드를 찾을 수 없습니다.")
 
     now = datetime.now(timezone.utc)
-    if card.read_at is None:
-        card.read_at = now
+    # 읽음은 회사별이다(SEC-06). 이미 읽은 회사는 최초 시각을 유지한다(멱등).
+    db.execute(
+        pg_insert(OpportunityCardRead)
+        .values(card_id=card.id, org_id=org_id, read_at=now)
+        .on_conflict_do_nothing()
+    )
     for n in card.notifications:
         if n.read_at is None:
             n.read_at = now
@@ -904,7 +916,7 @@ def _latest_notification(card: OpportunityCard) -> dict | None:
     }
 
 
-def _to_card_out(card: OpportunityCard, region: Region) -> dict:
+def _to_card_out(card: OpportunityCard, region: Region, read_ids: set) -> dict:
     places = sorted(card.places, key=_place_sort_key)
     return {
         "id": str(card.id),
@@ -925,7 +937,7 @@ def _to_card_out(card: OpportunityCard, region: Region) -> dict:
             for p in places
         ],
         "reviewBy": card.review_by.isoformat(),
-        "read": card.read_at is not None,
+        "read": card.id in read_ids,
         "computedAt": card.computed_at.isoformat(),
         "pitch": card.pitch if card.pitch_status == "ok" else None,
         "pitchStatus": card.pitch_status,
@@ -942,6 +954,7 @@ def list_cards(
     min_score: float | None = None,
     unread_only: bool = False,
     sort_by: str = SORT_SCORE,
+    org_id: uuid.UUID | None = None,
 ) -> dict:
     """`GET /api/opportunities` 응답 조립. **읽기 전용** — 재계산 없음(TTJ022가 이미 채워
 
@@ -981,8 +994,15 @@ def list_cards(
         stmt = stmt.where(OpportunityCard.product_format == product_format)
     if min_score is not None:
         stmt = stmt.where(OpportunityCard.score >= min_score)
-    if unread_only:
-        stmt = stmt.where(OpportunityCard.read_at.is_(None))
+    if unread_only and org_id is not None:
+        stmt = stmt.where(
+            ~select(OpportunityCardRead.card_id)
+            .where(
+                OpportunityCardRead.card_id == OpportunityCard.id,
+                OpportunityCardRead.org_id == org_id,
+            )
+            .exists()
+        )
 
     if sort_by == SORT_REVIEW_BY:
         stmt = stmt.order_by(OpportunityCard.review_by.asc(), OpportunityCard.score.desc())
@@ -990,7 +1010,12 @@ def list_cards(
         stmt = stmt.order_by(OpportunityCard.score.desc(), OpportunityCard.computed_at.desc())
 
     rows = db.execute(stmt).all()
-    return {"cards": [_to_card_out(card, region) for card, region in rows]}
+    read_ids = (
+        set(db.scalars(select(OpportunityCardRead.card_id).where(OpportunityCardRead.org_id == org_id)))
+        if org_id is not None
+        else set()
+    )
+    return {"cards": [_to_card_out(card, region, read_ids) for card, region in rows]}
 
 
 # ================================================================== TTJ024 (아이디어로 상품 만들기)

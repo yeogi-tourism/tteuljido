@@ -25,7 +25,8 @@ def test_mask_sensitive_removes_keys_and_personal_information() -> None:
 
 def test_logged_client_keeps_required_metadata(monkeypatch) -> None:
     stored = []
-    db = SimpleNamespace(add=stored.append, commit=lambda: None, scalar=lambda _: 0)
+    db = SimpleNamespace(scalar=lambda _: 0)
+    monkeypatch.setattr("app.observability.service._persist_log", stored.append)
     template = SimpleNamespace(id=uuid.uuid4(), version=3)
 
     class Client:
@@ -54,7 +55,8 @@ def test_logged_client_keeps_required_metadata(monkeypatch) -> None:
 
 def test_failed_call_records_elapsed_time_and_bounded_masked_error(monkeypatch) -> None:
     stored = []
-    db = SimpleNamespace(add=stored.append, commit=lambda: None, scalar=lambda _: 0)
+    db = SimpleNamespace(scalar=lambda _: 0)
+    monkeypatch.setattr("app.observability.service._persist_log", stored.append)
     ticks = iter([10.0, 12.5])
     monkeypatch.setattr("app.observability.service.perf_counter", lambda: next(ticks))
 

@@ -79,7 +79,6 @@ def me(ctx: CurrentSession) -> SessionOut:
 @auth_router.post("/password", status_code=status.HTTP_204_NO_CONTENT)
 def change_password(
     body: ChangePasswordRequest,
-    request: Request,
     ctx: CurrentSession,
     response: Response,
     db: DbSession,
@@ -90,11 +89,8 @@ def change_password(
     """
     service.change_password(db, ctx.user, body.currentPassword, body.newPassword)
     # 비밀번호가 바뀌면 기존 세션을 전부 끊으므로 지금 쿠키도 무효다. 다시 발급한다
-    token, user, org = service.login(
-        db, ctx.org.code, ctx.user.login_id, body.newPassword, _client_ip(request)
-    )
-    _set_session_cookie(response, token)
-    _ = user, org
+    # (다시 로그인하지 않는다 — 계정이 잠금 중이어도 세션이 끊긴 채 401 나던 문제, BUG-02)
+    _set_session_cookie(response, service.start_session(db, ctx.user))
 
 
 # ---------------------------------------------------------------- 조직 관리

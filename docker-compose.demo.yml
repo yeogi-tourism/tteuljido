@@ -36,7 +36,9 @@ services:
   api:
     build: ./apps/api
     # Caddy 뒤라 접속 IP를 X-Forwarded-For 에서 읽는다(로그인 IP별 잠금). api 포트는 외부에 열리지 않는다
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]
+    # 재배포 때 마이그레이션 누락을 막으려고 기동 시 alembic 을 먼저 돌린다(OPS-06). 진행률 상태(proposals/progress.py)가
+    # 프로세스 메모리라 uvicorn 워커는 반드시 1개여야 한다.
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"]
     env_file:
       - ./apps/api/.env
     environment:

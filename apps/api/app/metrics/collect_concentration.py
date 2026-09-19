@@ -194,6 +194,7 @@ async def run(ldong_codes: list[str]) -> None:
         for region in regions:
             print(await collect_one_region(client, db, region, today))
     finally:
+        await client.aclose()
         db.close()
 
 

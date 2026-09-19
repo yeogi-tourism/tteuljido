@@ -140,7 +140,9 @@ def search_place_options(
     filters = [Place.region_id == region.id, Place.data_completeness.is_not(None)]
     cleaned = query.strip()
     if cleaned:
-        filters.append(or_(Place.name.ilike(f"%{cleaned}%"), Place.addr1.ilike(f"%{cleaned}%")))
+        # LIKE 예약문자(%, _)는 이스케이프해 검색어를 글자 그대로 찾는다
+        pattern = "%" + cleaned.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        filters.append(or_(Place.name.ilike(pattern, escape="\\"), Place.addr1.ilike(pattern, escape="\\")))
     if category in _CATEGORY_TYPES:
         filters.append(Place.content_type_id.in_(_CATEGORY_TYPES[category]))
     excluded = exclude_content_ids or set()

@@ -713,12 +713,12 @@ def create_proposal(
     _append_version(db, row, user_id, summary="상품 후보 3안 생성", diff={"created": True})
     db.commit()
     db.refresh(row)
-    return _detail(row)
+    return to_detail(row)
 
 
-def _owned_proposal(db: Session, proposal_id: str, org_id, *, for_update: bool = False) -> Proposal:
+def get_owned_proposal(db: Session, proposal_id: str, org_id, *, for_update: bool = False) -> Proposal:
     try:
-        proposal_uuid = __import__("uuid").UUID(proposal_id)
+        proposal_uuid = uuid.UUID(proposal_id)
     except (ValueError, TypeError):
         raise NotFound("찾을 수 없는 기획입니다.") from None
     stmt = select(Proposal).where(Proposal.id == proposal_uuid, Proposal.org_id == org_id)
@@ -730,7 +730,7 @@ def _owned_proposal(db: Session, proposal_id: str, org_id, *, for_update: bool =
     return row
 
 
-def _detail(row: Proposal) -> ProposalDetail:
+def to_detail(row: Proposal) -> ProposalDetail:
     payload = dict(row.detail)
     payload.update(id=str(row.id), docNo=row.doc_no, title=row.title, status=row.status)
     return ProposalDetail.model_validate(payload)
@@ -742,7 +742,7 @@ def repair_proposal(db: Session, proposal_id: str, org_id, user_id) -> ProposalD
     from app.proposals.candidate_rules import CANDIDATE_TYPES, select_places_for_candidate
     from app.proposals.course_editing import revalidate_course
 
-    row = _owned_proposal(db, proposal_id, org_id, for_update=True)
+    row = get_owned_proposal(db, proposal_id, org_id, for_update=True)
     before = _snapshot(row)
     conditions = Conditions.model_validate(row.detail["conditions"])
     package = get_evidence_package(db, conditions)
@@ -777,7 +777,7 @@ def repair_proposal(db: Session, proposal_id: str, org_id, user_id) -> ProposalD
             details={"validation": validation.model_dump(mode="json")},
         )
 
-    detail = _detail(row).model_copy(
+    detail = to_detail(row).model_copy(
         update={
             "candidates": candidates,
             "selectedCandidateId": selected.id,
@@ -801,7 +801,7 @@ def repair_proposal(db: Session, proposal_id: str, org_id, user_id) -> ProposalD
     )
     db.commit()
     db.refresh(row)
-    return _detail(row)
+    return to_detail(row)
 
 
 def list_proposals(db: Session, org_id, *, status: str | None, limit: int, offset: int):
@@ -827,11 +827,11 @@ def list_proposals(db: Session, org_id, *, status: str | None, limit: int, offse
 
 
 def get_proposal(db: Session, proposal_id: str, org_id) -> ProposalDetail:
-    return _detail(_owned_proposal(db, proposal_id, org_id))
+    return to_detail(get_owned_proposal(db, proposal_id, org_id))
 
 
 def _snapshot(row: Proposal) -> dict:
-    return _detail(row).model_dump(mode="json")
+    return to_detail(row).model_dump(mode="json")
 
 
 def _append_version(db: Session, row: Proposal, user_id, *, summary: str, diff: dict, restored_from: int | None = None):
@@ -1123,7 +1123,7 @@ def _trusted_course(db: Session, detail: dict, conditions: Conditions, items: li
 
 
 def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: ProposalUpdateRequest):
-    row = _owned_proposal(db, proposal_id, org_id, for_update=True)
+    row = get_owned_proposal(db, proposal_id, org_id, for_update=True)
     before = _snapshot(row)
     detail = dict(row.detail)
     changes = payload.model_dump(
@@ -1217,9 +1217,9 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
             )
             db.commit()
             db.refresh(row)
-            return _detail(row), diff
+            return to_detail(row), diff
         db.rollback()
-        return _detail(row), {"added": [], "removed": [], "changed": []}
+        return to_detail(row), {"added": [], "removed": [], "changed": []}
     diff = _build_diff(before, after, set(changed))
     # 자동저장은 마지막 저장본만 갱신한다. 사용자 편집 연산과 수동저장만
     # 감사 가능한 체크포인트로 남긴다 (functional-spec F-E4).
@@ -1234,11 +1234,11 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
         )
     db.commit()
     db.refresh(row)
-    return _detail(row), diff
+    return to_detail(row), diff
 
 
 def get_history(db: Session, proposal_id: str, org_id):
-    row = _owned_proposal(db, proposal_id, org_id)
+    row = get_owned_proposal(db, proposal_id, org_id)
     versions = db.scalars(
         select(ProposalVersion).where(ProposalVersion.proposal_id == row.id).order_by(ProposalVersion.version_no.desc())
     ).all()
@@ -1249,7 +1249,7 @@ def get_history(db: Session, proposal_id: str, org_id):
 
 
 def restore_version(db: Session, proposal_id: str, version_no: int, org_id, user_id):
-    row = _owned_proposal(db, proposal_id, org_id, for_update=True)
+    row = get_owned_proposal(db, proposal_id, org_id, for_update=True)
     before = _snapshot(row)
     version = db.scalar(select(ProposalVersion).where(
         ProposalVersion.proposal_id == row.id, ProposalVersion.version_no == version_no
@@ -1277,4 +1277,4 @@ def restore_version(db: Session, proposal_id: str, version_no: int, org_id, user
     )
     db.commit()
     db.refresh(row)
-    return _detail(row)
+    return to_detail(row)
