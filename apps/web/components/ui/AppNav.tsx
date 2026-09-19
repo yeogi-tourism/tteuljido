@@ -9,7 +9,6 @@ import {
   MapTrifoldIcon,
   PencilSimpleLineIcon,
   UsersThreeIcon,
-  GaugeIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import { useSession } from "@/lib/sessionContext";
 
@@ -59,12 +58,9 @@ const ITEMS = [
  * 실제 차단은 서버의 403 이다 (screen-design.md S8 접근 통제 3겹).
  */
 const ADMIN_ITEMS = [
-  {
-    href: "/admin/llm",
-    label: "AI 운영 현황",
-    desc: "사용량·비용·품질",
-    Icon: GaugeIcon,
-  },
+  // "AI 운영 현황"(/admin/llm)은 사이드바에서만 숨겼다 — 화면·API 는 그대로 있다(TTJ064·065).
+  // 다시 보이려면 { href: "/admin/llm", label: "AI 운영 현황", desc: "사용량·비용·품질", Icon: GaugeIcon } 을
+  // 이 배열에 추가하고 GaugeIcon import 도 복구한다.
   {
     href: "/org",
     label: "조직 관리",
