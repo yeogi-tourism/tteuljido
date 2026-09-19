@@ -113,7 +113,13 @@ export function PromoPanel({ proposalId }: { proposalId: string }) {
     await Promise.race([document.fonts.load("700 32px Pretendard", cardToRender.title), new Promise(resolve => setTimeout(resolve, 2000))]);
     const canvas = document.createElement("canvas"); canvas.width = 1080; canvas.height = 1350;
     const ctx = canvas.getContext("2d"); if (!ctx) throw new Error("카드 이미지를 만들 수 없습니다.");
-    const colors = palette === "paper" ? ["#f3ead8", "#183c39", "#b6c7a3"] : palette === "night" ? ["#122c30", "#faf4e5", "#315451"] : ["#c5eee4", "#163e39", "#97ccbf"];
+    const css = getComputedStyle(document.documentElement);
+    const token = (name: string) => css.getPropertyValue(name).trim();
+    const colors = palette === "paper"
+      ? [token("--tj-sand-100"), token("--tj-foreground"), token("--tj-border-strong")]
+      : palette === "night"
+        ? [token("--tj-foreground"), token("--tj-sand-100"), token("--tj-foreground-muted")]
+        : [token("--tj-primary-subtle"), token("--tj-foreground"), token("--tj-border-strong")];
     ctx.fillStyle = colors[0]; ctx.fillRect(0, 0, 1080, 1350);
     ctx.strokeStyle = colors[2]; ctx.lineWidth = 3;
     for (let i = 0; i < 8; i++) { ctx.beginPath(); ctx.ellipse(900, 950, 200+i*75, 250+i*55, -.5, 0, Math.PI*2); ctx.stroke(); }

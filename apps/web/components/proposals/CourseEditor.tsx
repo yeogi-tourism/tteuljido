@@ -14,6 +14,7 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import type { Place } from "@/lib/api/places";
 import { computeCoverage } from "@/lib/evidenceCoverage";
+import { formatDateTime } from "@/lib/format";
 import {
   applyAdditionalRequest,
   confirmProposal,
@@ -31,6 +32,13 @@ import { HistoryModal, type HistoryEntry } from "./HistoryModal";
 import { PlacePickerModal } from "./PlacePickerModal";
 import type { Evidence } from "@/types/evidence";
 import type { CourseItem, ProposalDetail, ProposalValidation, ValidationWarning } from "@/types/proposalDetail";
+
+const REQUEST_EXAMPLES = [
+  "우천 대체 코스 추가",
+  "숙박 제외",
+  "무장애 장소로 교체",
+  "점심을 향토음식으로",
+];
 
 /**
  * S6. 코스 편집 — 일정 수정 + 대화형 추가 요청 + 조건 재검증.
@@ -81,6 +89,10 @@ export function CourseEditor({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [validationOpen, setValidationOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  /** 장소 추가 시 고른 시간대. null 이면 빈 슬롯 순서대로 자동 배정 */
+  const [pickSlot, setPickSlot] = useState<CourseItem["slot"] | null>(null);
+  /** 필수·고정 장소 제외 확인 대기 중인 항목 */
+  const [removeTarget, setRemoveTarget] = useState<CourseItem | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmVisibility, setConfirmVisibility] = useState<"private" | "public">("private");
   const [saving, setSaving] = useState(false);
@@ -195,16 +207,23 @@ export function CourseEditor({
   }
 
   function remove(item: CourseItem) {
-    const acknowledged = !item.isPinned || window.confirm(
-      `${item.placeName}은(는) 필수 또는 사용자 고정 장소입니다. 그래도 제외할까요?`,
-    );
-    if (!acknowledged) return;
+    if (item.isPinned) {
+      setRemoveTarget(item);
+      return;
+    }
     void apply({
       operation: "remove",
       itemId: item.id,
       acknowledgePinnedRemoval: item.isPinned,
     });
   }
+
+  const slots: CourseItem["slot"][] = allowsEvening
+    ? ["오전", "오후", "저녁"]
+    : ["오전", "오후"];
+  /** 한 시간대에는 장소를 2곳까지 둘 수 있다 */
+  const slotOpen = (day: number, slot: CourseItem["slot"]) =>
+    course.filter((i) => i.day === day && i.slot === slot).length < 2;
 
   function pick(place: Place) {
     if (!picker) return;
@@ -214,12 +233,9 @@ export function CourseEditor({
       return;
     }
 
-    const slots: CourseItem["slot"][] = allowsEvening
-      ? ["오전", "오후", "저녁"]
-      : ["오전", "오후"];
-    const slot = slots.find(
-      (candidate) => course.filter((i) => i.day === picker.day && i.slot === candidate).length < 2,
-    );
+    const slot = pickSlot && slotOpen(picker.day, pickSlot)
+      ? pickSlot
+      : slots.find((candidate) => slotOpen(picker.day, candidate));
     if (!slot) {
       setEditError(`${picker.day}일차에는 장소를 더 추가할 수 없습니다.`);
       return;
@@ -311,7 +327,7 @@ export function CourseEditor({
               setHistory(items.map((item) => ({
                 id: item.id,
                 versionNo: item.versionNo,
-                at: new Date(item.changedAt).toLocaleString("ko-KR"),
+                at: formatDateTime(item.changedAt),
                 summary: `${item.summary} · ${item.changedBy}`,
               })));
               setHistoryOpen(true);
@@ -459,7 +475,10 @@ export function CourseEditor({
                           <TrashIcon size={14} aria-hidden />
                         </Button>
                       </span>
-                      <div className="w-full rounded-lg bg-background p-3 text-sm leading-7 text-fg-muted"><span className="mr-2 font-semibold text-primary">장소 설명 · 선정 근거</span>{item.evidence.reason || "선정 이유가 제공되지 않았습니다. 근거 상세에서 장소 정보를 확인해 주세요."}</div>
+                      <details className="w-full rounded-lg bg-background p-3 text-sm leading-7 text-fg-muted">
+                        <summary className="cursor-pointer font-semibold text-primary">장소 설명 · 선정 근거</summary>
+                        <p className="mt-1">{item.evidence.reason || "선정 이유가 제공되지 않았습니다. 근거 상세에서 장소 정보를 확인해 주세요."}</p>
+                      </details>
                     </li>
                   ))}
                 </ul>
@@ -490,6 +509,19 @@ export function CourseEditor({
         <label htmlFor="additional" className="text-sm font-medium text-fg">
           추가 요청
         </label>
+        {/* 클릭하면 입력창만 채운다. 전송은 사용자가 직접 눌러야 한다 */}
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="추가 요청 예시">
+          {REQUEST_EXAMPLES.map((text) => (
+            <button
+              key={text}
+              type="button"
+              onClick={() => setRequest(text)}
+              className="inline-flex h-9 cursor-pointer items-center rounded-full border border-line-strong bg-surface px-3 text-xs font-medium text-fg-muted transition-colors duration-200 ease-out hover:border-primary hover:text-primary"
+            >
+              {text}
+            </button>
+          ))}
+        </div>
         <div className="flex flex-wrap gap-2">
           <input
             id="additional"
@@ -527,9 +559,71 @@ export function CourseEditor({
         excludeContentIds={course.map((item) => item.contentId)}
         category={picker?.mode === "replace" ? picker.item.category : undefined}
         excludeName={picker?.mode === "replace" ? picker.item.placeName : undefined}
+        header={
+          picker?.mode === "add" ? (
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="시간대">
+              <span className="text-xs font-medium text-fg-muted">시간대</span>
+              {slots.map((slot) => {
+                const open = slotOpen(picker.day, slot);
+                const on = pickSlot === slot;
+                return (
+                  <button
+                    key={slot}
+                    type="button"
+                    disabled={!open}
+                    aria-pressed={on}
+                    onClick={() => setPickSlot(on ? null : slot)}
+                    className={`inline-flex h-9 cursor-pointer items-center rounded-full border px-3 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-40 ${
+                      on
+                        ? "border-primary bg-primary-subtle text-primary"
+                        : "border-line-strong bg-surface text-fg-muted hover:border-primary"
+                    }`}
+                  >
+                    {slot}
+                  </button>
+                );
+              })}
+              <span className="text-xs text-fg-subtle">선택하지 않으면 빈 시간대에 자동 배치됩니다</span>
+            </div>
+          ) : undefined
+        }
         onPick={pick}
-        onClose={() => setPicker(null)}
+        onClose={() => {
+          setPicker(null);
+          setPickSlot(null);
+        }}
       />
+
+      <Modal
+        open={removeTarget !== null}
+        title="고정 장소 제외"
+        onClose={() => setRemoveTarget(null)}
+      >
+        <p className="text-sm leading-relaxed text-fg-muted">
+          {removeTarget?.placeName}은(는) 필수 또는 사용자 고정 장소입니다. 그래도 제외하시겠습니까?
+        </p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="secondary" size="sm" onClick={() => setRemoveTarget(null)}>
+            취소
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              if (!removeTarget) return;
+              const item = removeTarget;
+              setRemoveTarget(null);
+              void apply({
+                operation: "remove",
+                itemId: item.id,
+                acknowledgePinnedRemoval: true,
+              });
+            }}
+          >
+            제외
+          </Button>
+        </div>
+      </Modal>
 
       <Modal open={validationOpen} title="일정 검증" onClose={() => setValidationOpen(false)}>
         <div className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto pr-1">
