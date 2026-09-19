@@ -28,7 +28,7 @@ export default function ProposalsPage() {
         <button onClick={() => setScope("mine")} className="px-3 py-2 text-sm font-semibold">내 기획</button>
         <button onClick={() => setScope("organization")} className="px-3 py-2 text-sm font-semibold">조직 기획</button>
       </div>
-      <ProposalTable searchable scope={scope} />
+      <ProposalTable key={scope} searchable scope={scope} />
     </div>
   );
 }
