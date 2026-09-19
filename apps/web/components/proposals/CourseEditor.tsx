@@ -405,6 +405,14 @@ export function CourseEditor({
                       <span className="activity-tag" data-kind={activityLabel(item)}>
                         {activityLabel(item)}
                       </span>
+                      {item.evidence.themeFit?.filter((fit) => fit.ok === true && (fit.theme === "반려동물" || fit.theme === "무장애")).map((fit) => (
+                        <span
+                          key={fit.theme}
+                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${fit.theme === "반려동물" ? "bg-orange-100 text-orange-800" : "bg-blue-100 text-blue-800"}`}
+                        >
+                          {fit.theme === "반려동물" ? "반려동물 동반" : "장애인·이동약자"}
+                        </span>
+                      ))}
                       {item.isPinned && (
                         <span className="rounded-full bg-primary-subtle px-2 py-0.5 text-xs text-primary">
                           고정

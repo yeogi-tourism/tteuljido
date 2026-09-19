@@ -369,9 +369,15 @@ def _no_match(db: Session, request: EvidenceRequest) -> EvidenceUnavailable:
     if active and not unmet:
         unmet = list(active)
 
+    unmet_labels = {
+        "barrierFree": "장애인·이동약자(무장애)",
+        "petAllowed": "반려동물 동반",
+        "lang": "한국어 안내",
+    }
     if unmet:
         message = (
-            "조건을 만족하는 장소가 없습니다. 완화해 볼 조건: " + ", ".join(unmet)
+            "선택한 필수 조건을 만족하는 장소가 없습니다. "
+            "완화해 볼 조건: " + ", ".join(unmet_labels.get(name, name) for name in unmet)
         )
     elif _count_candidate_places(db, request) > 0:
         # 필터는 통과했는데 검색 단계에서 0건 — 질의가 너무 좁다

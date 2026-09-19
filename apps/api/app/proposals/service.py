@@ -497,6 +497,29 @@ def _operational_package(
         logger.info("RAG 근거 없음(%s) — 카탈로그 폴백", result.reason)
 
     package = _validate_evidence_package(build_catalog_package(db, conditions, region))
+    required_places = 3 * conditions.days + 1
+    if len(package.places) < required_places:
+        strict_conditions = []
+        if conditions.flags.pet:
+            strict_conditions.append("반려동물 동반")
+        if conditions.flags.barrierFree:
+            strict_conditions.append("장애인·이동약자")
+        relax_hint = (
+            "완화해 볼 조건: " + ", ".join(strict_conditions) + "."
+            if strict_conditions
+            else "지역이나 테마 조건을 완화해 주세요."
+        )
+        raise ValidationFailed(
+            f"선택한 조건을 만족하는 장소가 {len(package.places)}곳뿐이라 "
+            f"{conditions.days}일 일정에 필요한 장소 {required_places}곳을 채울 수 없습니다. "
+            + relax_hint,
+            field="conditions",
+            details={
+                "noMatch": True,
+                "availablePlaces": len(package.places),
+                "requiredPlaces": required_places,
+            },
+        )
     return package.model_copy(
         update={
             "relaxedConditions": [*package.relaxedConditions, CATALOG_SOURCE_MARK],

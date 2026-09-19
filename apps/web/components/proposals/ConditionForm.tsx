@@ -289,6 +289,7 @@ export function ConditionForm({
             onChange={(v) => setC({ ...c, days: v })}
           />
         </span>
+        <span className="text-xs text-fg-subtle">숙박 없는 당일 일정은 0박 1일로 입력해 주세요.</span>
       </Field>
 
       <Field label="선호 테마 (선택)">
