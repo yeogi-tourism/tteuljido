@@ -164,6 +164,12 @@ export function CourseEditor({
     setDraggedItemId(null);
   }
 
+  function supports(item: CourseItem, keyword: string, sourceKeyword: string) {
+    return item.evidence.themeFit?.some((fit) => fit.theme === keyword && fit.ok === true)
+      || item.evidence.sourceApi.includes(sourceKeyword)
+      || item.evidence.reason?.includes(keyword) === true;
+  }
+
   function remove(item: CourseItem) {
     const acknowledged = !item.isPinned || window.confirm(
       `${item.placeName}은(는) 필수 또는 사용자 고정 장소입니다. 그래도 제외할까요?`,
@@ -405,14 +411,12 @@ export function CourseEditor({
                       <span className="activity-tag" data-kind={activityLabel(item)}>
                         {activityLabel(item)}
                       </span>
-                      {item.evidence.themeFit?.filter((fit) => fit.ok === true && (fit.theme === "반려동물" || fit.theme === "무장애")).map((fit) => (
-                        <span
-                          key={fit.theme}
-                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${fit.theme === "반려동물" ? "bg-orange-100 text-orange-800" : "bg-blue-100 text-blue-800"}`}
-                        >
-                          {fit.theme === "반려동물" ? "반려동물 동반" : "장애인·이동약자"}
-                        </span>
-                      ))}
+                      {supports(item, "반려동물", "반려동물") && (
+                        <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-800">반려동물 동반 가능</span>
+                      )}
+                      {supports(item, "무장애", "무장애") && (
+                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">장애인·이동약자</span>
+                      )}
                       {item.isPinned && (
                         <span className="rounded-full bg-primary-subtle px-2 py-0.5 text-xs text-primary">
                           고정
