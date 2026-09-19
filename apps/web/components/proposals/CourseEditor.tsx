@@ -78,6 +78,8 @@ export function CourseEditor({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [validationOpen, setValidationOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmVisibility, setConfirmVisibility] = useState<"private" | "public">("private");
   const [saving, setSaving] = useState(false);
   const [mutating, setMutating] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
@@ -248,6 +250,7 @@ export function CourseEditor({
           size="sm"
           disabled={saving}
           onClick={async () => {
+            if (!confirmOpen) { setConfirmOpen(true); return; }
             setSaving(true);
             try {
               await onManualSave();
@@ -291,7 +294,7 @@ export function CourseEditor({
             onBusyChange(true);
             setConfirmError(null);
             try {
-              const saved = await confirmProposal(proposalId, acknowledgedWarningIds);
+              const saved = await confirmProposal(proposalId, acknowledgedWarningIds, confirmVisibility);
               onProposalResult(saved);
               if (saved.status !== "confirmed") throw new Error("서버에서 확정되지 않았습니다. 일정 검증 내용을 확인해 주세요.");
               router.push(`/promo/${proposalId}?confirmed=1`);
@@ -321,6 +324,15 @@ export function CourseEditor({
           {confirmError}
         </p>
       )}
+
+      <Modal open={confirmOpen} title="기획 공개 여부" onClose={() => setConfirmOpen(false)}>
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-fg-muted">확정 후 조직원에게 공개할지 선택해 주세요.</p>
+          <label className="flex items-center gap-2 text-sm"><input type="radio" checked={confirmVisibility === "private"} onChange={() => setConfirmVisibility("private")} /> 비공개</label>
+          <label className="flex items-center gap-2 text-sm"><input type="radio" checked={confirmVisibility === "public"} onChange={() => setConfirmVisibility("public")} /> 공개</label>
+          <Button variant="primary" onClick={() => setConfirmOpen(false)}>선택 완료</Button>
+        </div>
+      </Modal>
 
       <div className="grid gap-4 lg:grid-cols-[1.4fr_0.6fr]">
         <section className="flex flex-col gap-5">

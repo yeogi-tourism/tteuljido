@@ -137,12 +137,13 @@ export async function restoreProposalVersion(id: string, versionNo: number): Pro
  * 호출부는 반드시 await 하고 실패를 화면에 드러내야 한다 — 던지고 바로 이동하면
  * 확정되지 않은 기획을 확정된 것처럼 보여주게 된다.
  */
-export async function confirmProposal(id: string, acknowledgedWarningIds: string[] = []): Promise<ProposalDetail> {
+export async function confirmProposal(id: string, acknowledgedWarningIds: string[] = [], visibility: "private" | "public" = "private"): Promise<ProposalDetail> {
   const result = await fetchJson<{ proposal: ProposalDetail }>(`/api/proposals/${id}`, {
     method: "PATCH",
     body: JSON.stringify({
       status: "confirmed",
       acknowledgedWarningIds,
+      visibility,
       saveMode: "edit",
       summary: "상품 확정",
     }),
