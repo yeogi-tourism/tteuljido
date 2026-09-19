@@ -92,12 +92,13 @@ function PromoView({ proposalId }: { proposalId: string }) {
         <span className="ml-auto flex items-center gap-2">
           <Button size="sm" onClick={() => window.print()}>
             <PrinterIcon size={16} aria-hidden />
-            인쇄 · PDF 저장
+            PDF 저장
           </Button>
         </span>
       </div>
 
       <ResultHeader proposalId={proposalId} />
+
 
       <nav
         className="flex flex-wrap gap-1 border-b border-line pb-2 print:hidden"
@@ -230,5 +231,3 @@ function Row({
     </div>
   );
 }
-
-

@@ -61,10 +61,11 @@ def parse_proposal_request(
 @proposals_router.get("", response_model=ProposalListResponse)
 def list_proposals(
     ctx: CurrentUser, db: DbSession,
+    scope: Literal["mine", "organization"] = "mine",
     status: Literal["draft", "selected", "editing", "confirmed"] | None = None,
     limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
 ) -> ProposalListResponse:
-    items, total = service.list_proposals(db, ctx.org_id, status=status, limit=limit, offset=offset)
+    items, total = service.list_proposals(db, ctx.org_id, ctx.user.id, scope=scope, status=status, limit=limit, offset=offset)
     return ProposalListResponse(items=items, total=total)
 
 

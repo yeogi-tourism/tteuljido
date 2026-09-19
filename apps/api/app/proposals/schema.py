@@ -350,6 +350,7 @@ class ProposalCreateRequest(StrictModel):
         default=None,
         description="기회 카드에서 시작한 경우 원본 카드 ID",
     )
+    visibility: Literal["private", "public"] = "private"
 
 
 class ProposalCreateResponse(StrictModel):
@@ -600,6 +601,7 @@ class ProposalDetail(StrictModel):
     docNo: str
     title: str
     status: ProposalStatus
+    visibility: Literal["private", "public"] = "private"
     conditions: Conditions
     candidates: list[Candidate] = Field(default_factory=list)
     selectedCandidateId: str | None = None
@@ -632,6 +634,7 @@ class ProposalListItem(StrictModel):
     owner: str
     createdAt: datetime
     updatedAt: datetime
+    visibility: Literal["private", "public"] = "private"
 
 
 class ProposalListResponse(StrictModel):
@@ -642,6 +645,7 @@ class ProposalListResponse(StrictModel):
 class ProposalUpdateRequest(StrictModel):
     selectedCandidateId: str | None = None
     status: ProposalStatus | None = None
+    visibility: Literal["private", "public"] | None = None
     conditions: Conditions | None = None
     course: list[CourseItem] | None = Field(default=None, max_length=120)
     validation: ProposalValidation | None = None

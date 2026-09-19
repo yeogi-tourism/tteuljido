@@ -7,7 +7,6 @@ import { formatDate } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import type { DocumentType } from "@/types/proposalDetail";
-import { exportDocumentPptx } from "@/lib/exportPptx";
 import { CourseStory } from "./CourseStory";
 import { Button } from "@/components/ui/Button";
 
@@ -28,7 +27,6 @@ export function ProposalDocument({
   const { status, data, error, slow, retry } = useAsync(() =>
     getDocument(proposalId, type, outline),
   );
-  // 개조식 보고서는 □ ○ - 계층으로 그린다
   const isReport = type === "report";
 
   if (status === "loading")
@@ -44,8 +42,8 @@ export function ProposalDocument({
   return (
     <article className="flex flex-col gap-6 rounded-xl border border-line bg-surface p-6 md:p-8">
       <div className="flex items-center justify-between border-b border-line pb-4 print:hidden">
-        <p className="text-xs text-fg-subtle">행정 검토용 초안 · 확정 기획 및 공식 데이터 기준</p>
-        <Button size="sm" variant="secondary" onClick={() => void exportDocumentPptx(data.sections[0]?.bullets[0]?.text ?? "관광상품 기획서", data)}>PPTX 내보내기</Button>
+        <p className="text-xs text-fg-subtle">행정 검토용 초안 · 확정 상품 및 공식 데이터 기준</p>
+        <Button size="sm" variant="secondary" onClick={() => window.print()}>PDF 저장</Button>
       </div>
       <header className="border-b-2 border-primary pb-6"><span className="studio-eyebrow">TOURISM PRODUCT PROPOSAL</span><h2 className="mt-3 text-3xl font-extrabold leading-tight tracking-tight text-fg">{data.sections.find(s => s.heading === "상품 개요")?.bullets[0]?.text ?? "관광상품 운영 기획서"}</h2><p className="mt-3 text-sm text-fg-muted">코스 구성 · 장소별 선정 근거 · 운영 검토</p></header>
       {data.sections.map((section, index) => (
@@ -55,8 +53,7 @@ export function ProposalDocument({
             {section.bullets.map((b) => (
               <li key={b.text} className="flex flex-col gap-1">
                 <span className="text-md leading-relaxed text-fg">
-                  {isReport && "○ "}
-                  {b.text}
+                  {isReport && "○ "}{b.text}
                 </span>
                 {b.sub?.map((s) => (
                   <span
@@ -80,13 +77,7 @@ export function ProposalDocument({
 }
 
 /** 말미 "데이터 출처" 부록 — 데이터 이름과 조회일만 적는다. 근거 ID·API 코드는 넣지 않는다 */
-function SourceAppendix({
-  proposalId,
-  isReport,
-}: {
-  proposalId: string;
-  isReport: boolean;
-}) {
+function SourceAppendix({ proposalId, isReport }: { proposalId: string; isReport: boolean }) {
   const { status, data } = useAsync(() => getProposal(proposalId));
   if (status !== "ready") return null;
   const summary = summarizeSources(data.course);
@@ -94,12 +85,9 @@ function SourceAppendix({
 
   return (
     <section className="flex flex-col gap-2 border-t border-line pt-4">
-      <h2 className="text-base font-bold text-fg">
-        {isReport && "□ "}데이터 출처
-      </h2>
+      <h2 className="text-base font-bold text-fg">{isReport && "□ "}데이터 출처</h2>
       <p className="text-sm leading-relaxed text-fg-muted">
-        {isReport && "○ "}
-        {summary.names.join(" · ")}
+        {isReport && "○ "}{summary.names.join(" · ")}
         {summary.latestFetchedAt && ` (조회일 ${formatDate(summary.latestFetchedAt)})`}
       </p>
     </section>

@@ -7,7 +7,6 @@ import { PlacePickerModal } from "@/components/proposals/PlacePickerModal";
 import { getThemeAvailability } from "@/lib/api/places";
 import type { Conditions, ParsedConditions } from "@/types/proposalDetail";
 import {
-  COMPANION_OPTIONS,
   CONDITION_FLAG_KEYS,
   CONDITION_FLAG_LABELS,
   PROPOSAL_THEME_OPTIONS,
@@ -313,6 +312,7 @@ export function ConditionForm({
             </span>
           )}
         </span>
+        <span className="text-xs text-fg-subtle">숙박 없는 당일 일정은 0박 1일로 입력해 주세요.</span>
       </Field>
 
       <Field label="선호 테마 (선택)">
@@ -366,25 +366,6 @@ export function ConditionForm({
             </label>
           </span>
           <span className="text-xs text-fg-subtle">선호 테마는 선택하지 않아도 됩니다. 장소가 부족하면 결과에서 적용·완화 내용을 확인할 수 있습니다.</span>
-        </div>
-      </Field>
-
-      <Field label="대상">
-        <div className="flex flex-col gap-2">
-          <span className="flex flex-wrap gap-1.5">
-            <ToggleChip active={companion === null} onClick={() => setCompanion(null)}>
-              전체
-            </ToggleChip>
-            {COMPANION_OPTIONS.map((type) => (
-              <ToggleChip
-                key={type}
-                active={companion === type}
-                onClick={() => setCompanion(companion === type ? null : type)}
-              >
-                {type}
-              </ToggleChip>
-            ))}
-          </span>
         </div>
       </Field>
 

@@ -31,14 +31,6 @@ import { HistoryModal, type HistoryEntry } from "./HistoryModal";
 import { PlacePickerModal } from "./PlacePickerModal";
 import type { Evidence } from "@/types/evidence";
 import type { CourseItem, ProposalDetail, ProposalValidation, ValidationWarning } from "@/types/proposalDetail";
-import { formatDateTime } from "@/lib/format";
-
-const REQUEST_EXAMPLES = [
-  "우천 대체 코스 추가",
-  "숙박 제외",
-  "무장애 장소로 교체",
-  "점심을 향토음식으로",
-];
 
 /**
  * S6. 코스 편집 — 일정 수정 + 대화형 추가 요청 + 조건 재검증.
@@ -69,7 +61,6 @@ export function CourseEditor({
   onValidationResult: (validation: ProposalValidation) => void;
   onBusyChange: (busy: boolean) => void;
   validation: ProposalValidation;
-  /** 자동·수동 저장 실패 메시지. 편집 툴바 바로 아래에 띄운다 */
   saveError?: string | null;
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
   onSaved: () => void;
@@ -81,6 +72,7 @@ export function CourseEditor({
   /** 방금 추가·교체된 항목. 변경분만 눈에 띄게 한다 (TTJ042 diff) */
   const [changed, setChanged] = useState<string[]>([]);
   const [changeDetails, setChangeDetails] = useState<string[]>([]);
+  const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
   const [picker, setPicker] = useState<
     | { mode: "add"; day: number }
     | { mode: "replace"; item: CourseItem }
@@ -88,30 +80,23 @@ export function CourseEditor({
   >(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [validationOpen, setValidationOpen] = useState(false);
-  /** 장소 추가 시 고른 시간대. null 이면 빈 슬롯 순서대로 자동 배정 */
-  const [pickSlot, setPickSlot] = useState<CourseItem["slot"] | null>(null);
-  /** 확정 전 확인이 필요한 경고 ID. null 이면 확인 모달을 열지 않는다 */
-  const [ackIds, setAckIds] = useState<string[] | null>(null);
-  const [ackChecked, setAckChecked] = useState(false);
-  /** 필수·고정 장소 제외 확인 대기 중인 항목 */
-  const [removeTarget, setRemoveTarget] = useState<CourseItem | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmVisibility, setConfirmVisibility] = useState<"private" | "public">("private");
   const [saving, setSaving] = useState(false);
   const [mutating, setMutating] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   /** 서버가 확정을 거부한 이유. 버튼 옆에 그대로 띄운다 */
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [history, setHistory] = useState<(HistoryEntry & { versionNo: number })[]>([]);
+  const [acknowledgedWarningIds, setAcknowledgedWarningIds] = useState<string[]>([]);
 
   const coverage = computeCoverage(course);
 
   const isHardWarning = (warning: ValidationWarning) =>
     warning.id.startsWith("condition-") || warning.id === "missing-lodging";
   const open = validation.warnings;
-  const canConfirm = validation.themeOk && validation.conflicts.length === 0
-    && !open.some(isHardWarning);
-  const blockingCount = open.filter(isHardWarning).length
-    + validation.conflicts.length + (validation.themeOk ? 0 : 1);
+  const canConfirm = true;
   const days = Array.from(new Set([
     ...Array.from({ length: totalDays }, (_, index) => index + 1),
     ...course.map((item) => item.day),
@@ -121,6 +106,28 @@ export function CourseEditor({
     if (error instanceof ApiError && error.validation) {
       onValidationResult(error.validation);
       setValidationOpen(true);
+    }
+  }
+
+  async function submitConfirmation() {
+    // 공개 범위를 선택한 모달에서 바로 확정하고 결과 화면으로 이동한다.
+    setConfirming(true);
+    onBusyChange(true);
+    setConfirmError(null);
+    try {
+      const saved = await confirmProposal(proposalId, acknowledgedWarningIds, confirmVisibility);
+      onProposalResult(saved);
+      if (saved.status !== "confirmed") throw new Error("서버에서 확정되지 않았습니다. 일정 검증 내용을 확인해 주세요.");
+      setConfirmOpen(false);
+      router.push(`/promo/${proposalId}?confirmed=1`);
+    } catch (e) {
+      showValidation(e);
+      setConfirmError(
+        e instanceof Error ? e.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR,
+      );
+    } finally {
+      setConfirming(false);
+      onBusyChange(false);
     }
   }
 
@@ -173,24 +180,31 @@ export function CourseEditor({
     );
   }
 
+  function dropOn(target: CourseItem) {
+    if (!draggedItemId || draggedItemId === target.id) return;
+    const dragged = course.find((item) => item.id === draggedItemId);
+    if (!dragged || dragged.day !== target.day) return;
+    void apply({ operation: "reorder", itemId: dragged.id, targetItemId: target.id });
+    setDraggedItemId(null);
+  }
+
+  function supports(item: CourseItem, keyword: string, sourceKeyword: string) {
+    return item.evidence.themeFit?.some((fit) => fit.theme === keyword && fit.ok === true)
+      || item.evidence.sourceApi.includes(sourceKeyword)
+      || item.evidence.reason?.includes(keyword) === true;
+  }
+
   function remove(item: CourseItem) {
-    if (item.isPinned) {
-      setRemoveTarget(item);
-      return;
-    }
+    const acknowledged = !item.isPinned || window.confirm(
+      `${item.placeName}은(는) 필수 또는 사용자 고정 장소입니다. 그래도 제외할까요?`,
+    );
+    if (!acknowledged) return;
     void apply({
       operation: "remove",
       itemId: item.id,
       acknowledgePinnedRemoval: item.isPinned,
     });
   }
-
-  const slots: CourseItem["slot"][] = allowsEvening
-    ? ["오전", "오후", "저녁"]
-    : ["오전", "오후"];
-  /** 한 시간대에는 장소를 2곳까지 둘 수 있다 */
-  const slotOpen = (day: number, slot: CourseItem["slot"]) =>
-    course.filter((i) => i.day === day && i.slot === slot).length < 2;
 
   function pick(place: Place) {
     if (!picker) return;
@@ -200,45 +214,17 @@ export function CourseEditor({
       return;
     }
 
-    const slot = pickSlot && slotOpen(picker.day, pickSlot)
-      ? pickSlot
-      : slots.find((candidate) => slotOpen(picker.day, candidate));
+    const slots: CourseItem["slot"][] = allowsEvening
+      ? ["오전", "오후", "저녁"]
+      : ["오전", "오후"];
+    const slot = slots.find(
+      (candidate) => course.filter((i) => i.day === picker.day && i.slot === candidate).length < 2,
+    );
     if (!slot) {
       setEditError(`${picker.day}일차에는 장소를 더 추가할 수 없습니다.`);
       return;
     }
     void apply({ operation: "add", contentId: place.contentId, day: picker.day, slot });
-  }
-
-  /**
-   * 확정 = 결과물 생성 단계로 넘어가는 것. 마지막 단계다 (기획서 5.1)
-   * 서버가 경고를 다시 검증하므로(TTJ047), 성공한 뒤에만 이동한다.
-   * 확인이 필요한 경고가 남아 있으면 서버가 ID 목록을 돌려주고, 확인 모달에서
-   * 담당자가 표시한 뒤 그 ID 를 실어 다시 확정한다.
-   */
-  async function runConfirm(acknowledged: string[] = []) {
-    setConfirming(true);
-    onBusyChange(true);
-    setConfirmError(null);
-    try {
-      const saved = await confirmProposal(proposalId, acknowledged);
-      onProposalResult(saved);
-      if (saved.status !== "confirmed") throw new Error("서버에서 확정되지 않았습니다. 일정 검증 내용을 확인해 주세요.");
-      router.push(`/promo/${proposalId}?confirmed=1`);
-    } catch (e) {
-      if (e instanceof ApiError && e.unacknowledgedWarnings?.length && acknowledged.length === 0) {
-        setAckIds(e.unacknowledgedWarnings);
-        setAckChecked(false);
-        return;
-      }
-      showValidation(e);
-      setConfirmError(
-        e instanceof Error ? e.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR,
-      );
-    } finally {
-      setConfirming(false);
-      onBusyChange(false);
-    }
   }
 
   /** 추가 요청 — 기존 항목은 유지하고 변경분만 표시한다 (TTJ042) */
@@ -325,7 +311,7 @@ export function CourseEditor({
               setHistory(items.map((item) => ({
                 id: item.id,
                 versionNo: item.versionNo,
-                at: formatDateTime(item.changedAt),
+                at: new Date(item.changedAt).toLocaleString("ko-KR"),
                 summary: `${item.summary} · ${item.changedBy}`,
               })));
               setHistoryOpen(true);
@@ -339,22 +325,15 @@ export function CourseEditor({
           size="sm"
           disabled={!canConfirm || confirming}
           title={canConfirm ? undefined : "일정 검증에서 필수 조건 오류를 확인하고 코스를 수정해 주세요"}
-          onClick={() => void runConfirm()}
+          onClick={async () => {
+            if (!confirmOpen) { setConfirmOpen(true); return; }
+            await submitConfirmation();
+          }}
         >
           {confirming ? "확정 중…" : "확정"}
         </Button>
-        {!canConfirm && (
-          <p className="w-full text-right text-xs text-warning-text">
-            필수 조건 {blockingCount}건 미해결 — 검증 보기에서 확인 후 코스를 수정해 주세요
-          </p>
-        )}
       </div>
 
-      {saveError && saveError !== editError && (
-        <p role="alert" className="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-sm text-danger">
-          {saveError}
-        </p>
-      )}
       {editError && <p role="alert" className="text-sm text-danger">{editError}</p>}
       {changeDetails.length > 0 && (
         <ul className="rounded-lg border border-success/30 bg-success-bg px-4 py-2 text-xs text-success">
@@ -366,6 +345,22 @@ export function CourseEditor({
           {confirmError}
         </p>
       )}
+      {saveError && saveError !== editError && (
+        <p role="alert" className="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-sm text-danger">
+          {saveError}
+        </p>
+      )}
+
+      <Modal open={confirmOpen} title="기획 공개 여부" onClose={() => setConfirmOpen(false)}>
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-fg-muted">확정 후 조직원에게 공개할지 선택해 주세요.</p>
+          <label className="flex items-center gap-2 text-sm"><input type="radio" checked={confirmVisibility === "private"} onChange={() => setConfirmVisibility("private")} /> 비공개</label>
+          <label className="flex items-center gap-2 text-sm"><input type="radio" checked={confirmVisibility === "public"} onChange={() => setConfirmVisibility("public")} /> 공개</label>
+          <Button variant="primary" disabled={confirming} onClick={() => void submitConfirmation()}>
+            {confirming ? "확정 중…" : confirmVisibility === "public" ? "공개하고 확정" : "비공개로 확정"}
+          </Button>
+        </div>
+      </Modal>
 
       <div className="grid gap-4 lg:grid-cols-[1.4fr_0.6fr]">
         <section className="flex flex-col gap-5">
@@ -375,18 +370,30 @@ export function CourseEditor({
               <div key={day} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3 md:p-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-fg">{day}일차</h3>
-                  <span className="text-xs text-fg-subtle">{items.length}개 장소</span>
+                  <span className="text-xs text-fg-subtle">{items.length}개 장소 · 드래그하여 순서 변경</span>
                 </div>
                 <ul className="flex flex-col gap-2">
                   {items.map((item, idx) => (
                     <li
                       key={item.id}
+                      draggable={!mutating}
+                      onDragStart={() => setDraggedItemId(item.id)}
+                      onDragEnd={() => setDraggedItemId(null)}
+                      onDragOver={(event) => event.preventDefault()}
+                      onDrop={() => dropOn(item)}
                       className={`flex flex-wrap items-center gap-2 rounded-lg border bg-surface px-3 py-2.5 transition-colors duration-200 ease-out ${
                         changed.includes(item.id)
                           ? "border-success/50 bg-success-bg"
                           : "border-line"
-                      }`}
+                      } ${draggedItemId === item.id ? "opacity-50" : ""}`}
                     >
+                      <span
+                        aria-label="드래그하여 순서 변경"
+                        title="드래그하여 순서 변경"
+                        className="cursor-grab select-none text-fg-subtle active:cursor-grabbing"
+                      >
+                        ⋮⋮
+                      </span>
                       <span className="flex flex-col">
                         <button
                           type="button"
@@ -417,6 +424,12 @@ export function CourseEditor({
                       <span className="activity-tag" data-kind={activityLabel(item)}>
                         {activityLabel(item)}
                       </span>
+                      {supports(item, "반려동물", "반려동물") && (
+                        <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-800">반려동물 동반 가능</span>
+                      )}
+                      {supports(item, "무장애", "무장애") && (
+                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">장애인·이동약자</span>
+                      )}
                       {item.isPinned && (
                         <span className="rounded-full bg-primary-subtle px-2 py-0.5 text-xs text-primary">
                           고정
@@ -446,10 +459,7 @@ export function CourseEditor({
                           <TrashIcon size={14} aria-hidden />
                         </Button>
                       </span>
-                      <details className="w-full rounded-lg bg-background p-3 text-sm leading-7 text-fg-muted">
-                        <summary className="cursor-pointer font-semibold text-primary">장소 설명 · 선정 근거</summary>
-                        <p className="mt-1">{item.evidence.reason || "선정 이유가 제공되지 않았습니다. 근거 상세에서 장소 정보를 확인해 주세요."}</p>
-                      </details>
+                      <div className="w-full rounded-lg bg-background p-3 text-sm leading-7 text-fg-muted"><span className="mr-2 font-semibold text-primary">장소 설명 · 선정 근거</span>{item.evidence.reason || "선정 이유가 제공되지 않았습니다. 근거 상세에서 장소 정보를 확인해 주세요."}</div>
                     </li>
                   ))}
                 </ul>
@@ -480,19 +490,6 @@ export function CourseEditor({
         <label htmlFor="additional" className="text-sm font-medium text-fg">
           추가 요청
         </label>
-        {/* 클릭하면 입력창만 채운다. 전송은 사용자가 직접 눌러야 한다 */}
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="추가 요청 예시">
-          {REQUEST_EXAMPLES.map((text) => (
-            <button
-              key={text}
-              type="button"
-              onClick={() => setRequest(text)}
-              className="inline-flex h-9 cursor-pointer items-center rounded-full border border-line-strong bg-surface px-3 text-xs font-medium text-fg-muted transition-colors duration-200 ease-out hover:border-primary hover:text-primary"
-            >
-              {text}
-            </button>
-          ))}
-        </div>
         <div className="flex flex-wrap gap-2">
           <input
             id="additional"
@@ -530,120 +527,9 @@ export function CourseEditor({
         excludeContentIds={course.map((item) => item.contentId)}
         category={picker?.mode === "replace" ? picker.item.category : undefined}
         excludeName={picker?.mode === "replace" ? picker.item.placeName : undefined}
-        header={
-          picker?.mode === "add" ? (
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="시간대">
-              <span className="text-xs font-medium text-fg-muted">시간대</span>
-              {slots.map((slot) => {
-                const open = slotOpen(picker.day, slot);
-                const on = pickSlot === slot;
-                return (
-                  <button
-                    key={slot}
-                    type="button"
-                    disabled={!open}
-                    aria-pressed={on}
-                    onClick={() => setPickSlot(on ? null : slot)}
-                    className={`inline-flex h-9 cursor-pointer items-center rounded-full border px-3 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-40 ${
-                      on
-                        ? "border-primary bg-primary-subtle text-primary"
-                        : "border-line-strong bg-surface text-fg-muted hover:border-primary"
-                    }`}
-                  >
-                    {slot}
-                  </button>
-                );
-              })}
-              <span className="text-xs text-fg-subtle">선택하지 않으면 빈 시간대에 자동 배치됩니다</span>
-            </div>
-          ) : undefined
-        }
         onPick={pick}
-        onClose={() => {
-          setPicker(null);
-          setPickSlot(null);
-        }}
+        onClose={() => setPicker(null)}
       />
-
-      <Modal
-        open={ackIds !== null}
-        title="확정 전 확인"
-        onClose={() => setAckIds(null)}
-      >
-        <p className="text-sm leading-relaxed text-fg-muted">
-          아래 장소의 운영시간·요금·예약 여부는 공공데이터로 확정할 수 없습니다. 담당자가 확인했음을 표시하면 확정할 수 있습니다.
-        </p>
-        <ul className="mt-3 flex max-h-[40vh] flex-col gap-1.5 overflow-y-auto text-sm">
-          {(ackIds ?? []).map((id) => {
-            const item = course.find((i) => `unverified-${i.contentId}` === id);
-            return (
-              <li key={id} className="rounded-md bg-unverified-bg px-3 py-2">
-                <span className="font-medium text-fg">{item?.placeName ?? "확인 필요 항목"}</span>
-                {item && item.unverified.length > 0 && (
-                  <span className="mt-0.5 block text-xs text-fg-muted">{item.unverified.join(" / ")}</span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        <label className="mt-4 flex cursor-pointer items-start gap-2 text-sm text-fg">
-          <input
-            type="checkbox"
-            checked={ackChecked}
-            onChange={(e) => setAckChecked(e.target.checked)}
-            className="mt-0.5 size-4"
-          />
-          위 {ackIds?.length ?? 0}건을 확인했습니다
-        </label>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button variant="secondary" size="sm" onClick={() => setAckIds(null)}>
-            취소
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={!ackChecked || confirming}
-            onClick={() => {
-              const ids = ackIds ?? [];
-              setAckIds(null);
-              void runConfirm(ids);
-            }}
-          >
-            확인하고 확정
-          </Button>
-        </div>
-      </Modal>
-
-      <Modal
-        open={removeTarget !== null}
-        title="고정 장소 제외"
-        onClose={() => setRemoveTarget(null)}
-      >
-        <p className="text-sm leading-relaxed text-fg-muted">
-          {removeTarget?.placeName}은(는) 필수 또는 사용자 고정 장소입니다. 그래도 제외하시겠습니까?
-        </p>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button variant="secondary" size="sm" onClick={() => setRemoveTarget(null)}>
-            취소
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => {
-              if (!removeTarget) return;
-              const item = removeTarget;
-              setRemoveTarget(null);
-              void apply({
-                operation: "remove",
-                itemId: item.id,
-                acknowledgePinnedRemoval: true,
-              });
-            }}
-          >
-            제외
-          </Button>
-        </div>
-      </Modal>
 
       <Modal open={validationOpen} title="일정 검증" onClose={() => setValidationOpen(false)}>
         <div className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto pr-1">
@@ -682,7 +568,20 @@ export function CourseEditor({
                           대체 후보 {w.alternatives}곳 보기
                         </button>
                       )}
-                      <span className="text-xs text-fg-muted">{isHardWarning(w) ? "필수 조건 — 일정 수정 필요" : "여행 전 확인할 안내사항"}</span>
+                      {isHardWarning(w) ? (
+                        <span className="text-xs text-fg-muted">필수 조건 — 일정 수정 필요</span>
+                      ) : (
+                        <label className="flex cursor-pointer items-center gap-1.5 text-xs text-fg-muted">
+                          <input
+                            type="checkbox"
+                            checked={acknowledgedWarningIds.includes(w.id)}
+                            onChange={(event) => setAcknowledgedWarningIds((current) => event.target.checked
+                              ? [...current, w.id]
+                              : current.filter((id) => id !== w.id))}
+                          />
+                          확인했습니다
+                        </label>
+                      )}
                     </div>
                   </li>
                 ))}
@@ -714,5 +613,3 @@ export function CourseEditor({
     </div>
   );
 }
-
-

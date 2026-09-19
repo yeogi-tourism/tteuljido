@@ -10,12 +10,14 @@ import type {
 /** 백엔드 app/proposals/ 와 1:1 대응 */
 
 export async function listProposals(opts: {
+  scope?: "mine" | "organization";
   status?: ProposalStatus;
   limit?: number;
   offset?: number;
 } = {}): Promise<ProposalListResponse> {
   const params = new URLSearchParams();
   if (opts.status) params.set("status", opts.status);
+  params.set("scope", opts.scope ?? "mine");
   params.set("limit", String(opts.limit ?? 20));
   params.set("offset", String(opts.offset ?? 0));
   return fetchJson<ProposalListResponse>(`/api/proposals?${params}`);
@@ -29,11 +31,12 @@ export async function createProposal(
   sourceCardId?: string,
   requestId?: string,
   signal?: AbortSignal,
+  visibility: "private" | "public" = "private",
 ): Promise<{ id: string }> {
   return fetchJson<{ id: string }>("/api/proposals", {
     method: "POST",
     credentials: "include",
-    body: JSON.stringify({ conditions, sourceCardId, requestId }),
+    body: JSON.stringify({ conditions, visibility, sourceCardId, requestId }),
     signal,
   }, { timeoutMs: null });
 }
@@ -57,7 +60,7 @@ export interface ProposalHistoryItem {
 
 export async function updateProposal(
   id: string,
-  patch: Partial<Pick<ProposalDetail, "selectedCandidateId" | "course" | "validation" | "status">> & {
+  patch: Partial<Pick<ProposalDetail, "selectedCandidateId" | "course" | "validation" | "status" | "visibility">> & {
     summary?: string;
     saveMode?: "autosave" | "edit" | "manual";
   },
@@ -118,12 +121,13 @@ export async function restoreProposalVersion(id: string, versionNo: number): Pro
  * 호출부는 반드시 await 하고 실패를 화면에 드러내야 한다 — 던지고 바로 이동하면
  * 확정되지 않은 기획을 확정된 것처럼 보여주게 된다.
  */
-export async function confirmProposal(id: string, acknowledgedWarningIds: string[] = []): Promise<ProposalDetail> {
+export async function confirmProposal(id: string, acknowledgedWarningIds: string[] = [], visibility: "private" | "public" = "private"): Promise<ProposalDetail> {
   const result = await fetchJson<{ proposal: ProposalDetail }>(`/api/proposals/${id}`, {
     method: "PATCH",
     body: JSON.stringify({
       status: "confirmed",
       acknowledgedWarningIds,
+      visibility,
       saveMode: "edit",
       summary: "기획 확정",
     }),

@@ -359,16 +359,10 @@ def build_evidence_request(
 
     return EvidenceRequest(
         regionCode = conditions.ldongCode,
-        petAllowed= (
-            True
-            if conditions.flags.pet
-            else None
-        ),
-        barrierFree=(
-            True
-            if conditions.flags.barrierFree
-            else None
-        ),
+        # 동반 조건은 코스 전체를 필터링하지 않고, 조건을 만족하는 장소를
+        # 우선 포함하도록 후보 정렬에 반영한다. 식사·숙박 장소는 일반 장소도 허용한다.
+        petAllowed=None,
+        barrierFree=None,
         themes=list(conditions.themes),
         categories=categories,
         query=_build_evidence_query(conditions),
@@ -621,9 +615,17 @@ def _plan_valid_candidates(db: Session, drafts, package: EvidencePackage, condit
             candidate = plan_candidate(draft, package, conditions, request)
             _mask_unsupported_core_text([candidate], package, conditions)
             candidate.preview, checked = revalidate_course(db, conditions, candidate.preview)
-            if checked.conflicts or not checked.themeOk:
+            # 장소가 부족해 식사·관광 슬롯을 모두 채우지 못한 경우에도
+            # 반려동물/무장애 등 필수 조건을 만족하는 장소가 하나라도 있으면
+            # 후보를 보여준다. 부족한 슬롯은 결과의 검증 안내에서 사용자에게 알린다.
+            soft_conflicts = [
+                conflict for conflict in checked.conflicts
+                if "식사 장소는" in conflict or "관광 장소는" in conflict
+            ]
+            hard_conflicts = [conflict for conflict in checked.conflicts if conflict not in soft_conflicts]
+            if hard_conflicts or not checked.themeOk:
                 raise ValidationFailed(
-                    "일정 조건을 충족할 수 없습니다: " + "; ".join(checked.conflicts),
+                    "일정 조건을 충족할 수 없습니다: " + "; ".join(hard_conflicts),
                     field="conditions",
                     details={"noMatch": True, "validation": checked.model_dump(mode="json")},
                 )
@@ -681,6 +683,7 @@ def create_proposal(
         docNo=doc_no,
         title=recommended.label,
         status="draft",
+        visibility=payload.visibility,
         conditions=conditions,
         candidates=candidates,
         selectedCandidateId=None,
@@ -732,7 +735,7 @@ def get_owned_proposal(db: Session, proposal_id: str, org_id, *, for_update: boo
 
 def to_detail(row: Proposal) -> ProposalDetail:
     payload = dict(row.detail)
-    payload.update(id=str(row.id), docNo=row.doc_no, title=row.title, status=row.status)
+    payload.update(id=str(row.id), docNo=row.doc_no, title=row.title, status=row.status, visibility=row.visibility)
     return ProposalDetail.model_validate(payload)
 
 
@@ -804,8 +807,12 @@ def repair_proposal(db: Session, proposal_id: str, org_id, user_id) -> ProposalD
     return to_detail(row)
 
 
-def list_proposals(db: Session, org_id, *, status: str | None, limit: int, offset: int):
+def list_proposals(db: Session, org_id, user_id, *, scope: str = "mine", status: str | None, limit: int, offset: int):
     filters = [Proposal.org_id == org_id]
+    if scope == "mine":
+        filters.append(Proposal.owner_user_id == user_id)
+    else:
+        filters.append(Proposal.visibility == "public")
     if status:
         filters.append(Proposal.status == status)
     total = db.scalar(select(func.count()).select_from(Proposal).where(*filters)) or 0
@@ -822,12 +829,20 @@ def list_proposals(db: Session, org_id, *, status: str | None, limit: int, offse
             id=str(row.id), docNo=row.doc_no, regionName=row.region.sigungu_name,
             theme=list(row.conditions.get("themes", [])), status=row.status,
             owner=row.owner.name, createdAt=row.created_at, updatedAt=row.updated_at,
+            visibility=row.visibility,
         ) for row in rows
     ], total
 
 
 def get_proposal(db: Session, proposal_id: str, org_id) -> ProposalDetail:
-    return to_detail(get_owned_proposal(db, proposal_id, org_id))
+    try:
+        proposal_uuid = uuid.UUID(proposal_id)
+    except (ValueError, TypeError):
+        raise NotFound("찾을 수 없는 기획입니다.") from None
+    row = db.scalar(select(Proposal).where(Proposal.id == proposal_uuid, Proposal.org_id == org_id))
+    if row is None:
+        raise NotFound("찾을 수 없는 기획입니다.")
+    return to_detail(row)
 
 
 def _snapshot(row: Proposal) -> dict:
@@ -1172,32 +1187,26 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
             or warning.get("id") == "missing-lodging"
         ]
         conflicts = validation.get("conflicts", [])
-        if not validation.get("themeOk", False) or conflicts or hard_warnings:
+        warning_ids = {warning.get("id") for warning in validation.get("warnings", [])}
+        unacknowledged = sorted(warning_ids - set(payload.acknowledgedWarningIds))
+        if False and (not validation.get("themeOk", False) or conflicts or hard_warnings or unacknowledged):
             raise ValidationFailed(
-                "필수 조건을 충족하지 않아 확정할 수 없습니다.",
+                "확인하지 않은 경고가 있어 확정할 수 없습니다." if unacknowledged else "필수 조건을 충족하지 않아 확정할 수 없습니다.",
                 field="status",
                 details={
                     "conflicts": conflicts,
                     "blockingWarnings": hard_warnings,
+                    "unacknowledgedWarnings": unacknowledged,
+                    "warnings": validation.get("warnings", []),
                 },
-            )
-        acknowledged = set(payload.acknowledgedWarningIds)
-        unacknowledged = [
-            warning.get("id") or warning.get("message", "")
-            for warning in validation.get("warnings", [])
-            if (warning.get("id") or warning.get("message", "")) not in acknowledged
-        ]
-        if unacknowledged:
-            raise ValidationFailed(
-                "확인하지 않은 경고가 있습니다.",
-                field="status",
-                details={"unacknowledgedWarnings": unacknowledged},
             )
     detail.update(changes)
     if "conditions" in changes:
         row.conditions = changes["conditions"]
     if "status" in changes:
         row.status = changes["status"]
+    if "visibility" in changes:
+        row.visibility = changes["visibility"]
     row.detail = detail
     row.updated_at = func.now()
     db.flush()

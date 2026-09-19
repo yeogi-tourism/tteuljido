@@ -34,7 +34,7 @@ export interface ApiErrorBody {
     warnings?: ProposalValidation["warnings"];
     /** 확정 거부(VALIDATION_FAILED)에는 warnings 대신 이 이름으로 온다 */
     blockingWarnings?: ProposalValidation["warnings"];
-    /** 확정 시 확인 표시가 필요한 경고 ID ("확인하지 않은 경고가 있습니다.") */
+    /** 확정 시 확인 표시가 필요한 경고 ID */
     unacknowledgedWarnings?: string[];
   };
 }
@@ -97,7 +97,6 @@ export class ApiError extends Error {
         warnings: detail.warnings ?? [],
       };
     } else if (detail && (detail.conflicts?.length || detail.blockingWarnings?.length)) {
-      // 확정 거부 응답 — 충돌·차단 경고만 온다. 사유가 화면에 보이도록 검증 결과로 만든다
       this.validation = {
         themeOk: true,
         conflicts: detail.conflicts ?? [],

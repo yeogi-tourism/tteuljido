@@ -1,7 +1,8 @@
 import logging
+import re
 from collections import defaultdict
 from app.proposals import service as proposals
-from .promo import card_body, card_title, channel_specs, first_clause, fit, name_set_mismatch
+from .promo import card_body, card_title, channel_specs, fit, name_set_mismatch
 from .schema import DocumentResponse, DocumentValidation, DocumentSection, DocumentBullet, ItineraryResponse, ItineraryDay, ItineraryItem, PromoResponse, PromoChannel
 
 logger = logging.getLogger(__name__)
@@ -86,6 +87,72 @@ def itinerary(db, proposal_id, org_id):
         grouped[x.day].append(ItineraryItem(slot=x.slot, placeName=x.placeName, kind=kind, note=x.evidence.reason or f"{_place_kind(x)} · {x.evidence.sourceApi} 근거", unverified=x.unverified))
     return ItineraryResponse(days=[ItineraryDay(day=day, items=items) for day, items in sorted(grouped.items())])
 
+def _place_overviews(db, content_ids: list[str]) -> dict[str, str]:
+    """카드뉴스에 점수 대신 공식 관광정보의 장소 소개문을 사용한다."""
+    if not content_ids:
+        return {}
+    try:
+        from sqlalchemy import select
+        from app.rag.models import PlaceChunk
+
+        rows = db.execute(
+            select(PlaceChunk.content_id, PlaceChunk.content)
+            .where(
+                PlaceChunk.content_id.in_(content_ids),
+                PlaceChunk.chunk_type == "overview",
+                PlaceChunk.lang == "ko",
+                PlaceChunk.deleted_at.is_(None),
+            )
+            .order_by(PlaceChunk.content_id, PlaceChunk.chunk_index)
+        ).all()
+    except Exception:
+        return {}
+
+    grouped: dict[str, list[str]] = defaultdict(list)
+    for content_id, content in rows:
+        if content and len(grouped[content_id]) < 2:
+            grouped[content_id].append(" ".join(str(content).split()))
+    return {content_id: " ".join(parts) for content_id, parts in grouped.items()}
+
+
+def _card_description(item, overview: str | None) -> str:
+    """주소·분류 코드·점수는 빼고 카드뉴스에 쓸 장소 설명만 만든다."""
+    if overview:
+        parts = [part.strip(" .") for part in re.split(r"[.!?]\s*", overview) if part.strip(" .")]
+        meaningful = []
+        for part in parts:
+            if re.match(r"^(관광\s*분류|분류)\b", part):
+                continue
+            if re.fullmatch(r"[A-Z]{1,4}(?:\s+[A-Z0-9]{2,})+", part):
+                continue
+            if re.search(r"(광역시|특별시|자치도|시|군|구).*(로|길|번길)\s*\d+", part):
+                continue
+            if part not in {"관광지", "음식점", "숙박", "체험", item.placeName}:
+                meaningful.append(part)
+        if meaningful:
+            return " ".join(meaningful[:2])
+
+    name = item.placeName
+    kind = _place_kind(item)
+    if "해수욕장" in name or "해변" in name:
+        return "해변 풍경을 감상하며 산책과 휴식을 즐길 수 있는 해변 관광지입니다."
+    if "테마거리" in name:
+        return "거리의 분위기와 주변 볼거리를 걸으며 둘러볼 수 있는 관광지입니다."
+    if "공원" in name:
+        return "주변 풍경을 감상하며 산책과 휴식을 즐길 수 있는 공원입니다."
+    if "마켓" in name or "시장" in name:
+        return "지역 먹거리와 상점을 둘러보며 여행을 즐길 수 있는 공간입니다."
+    if "활어" in name or "횟" in name:
+        return "활어와 해산물 메뉴를 즐길 수 있는 음식점입니다."
+    if any(word in name.lower() for word in ("요가", "스포츠", "체험", "움직임")):
+        return "몸을 움직이며 직접 체험하고 즐길 수 있는 공간입니다."
+    return {
+        "식사": "여행 중 식사와 휴식을 즐길 수 있는 음식점입니다.",
+        "카페·휴식": "여행 중 잠시 쉬며 음료와 간단한 메뉴를 즐길 수 있는 곳입니다.",
+        "숙박": "하루 일정을 마친 뒤 머물기 좋은 숙박 장소입니다.",
+        "체험": "여행 중 직접 체험하고 즐길 수 있는 장소입니다.",
+    }.get(kind, "여행 동선에서 둘러보기 좋은 관광 장소입니다.")
+
 # Channel-specific editorial composition using only selected course facts.
 def promo(db, proposal_id, org_id):
     d = _detail(db, proposal_id, org_id)
@@ -138,10 +205,12 @@ def promo(db, proposal_id, org_id):
             body, truncated = fit([f'{region} {period} 여행 코스입니다. 자세한 일정은 일정표에서 확인해 주세요.', f'{region} {period} 여행 코스'], limit)
             original = None
         channels.append(PromoChannel(key=key, label=spec['label'], body=body, charCount=len(body), charLimit=limit, truncated=truncated, originalCharCount=original, fallback=fallback, hashtags=[f'#{region.replace(" ", "")}', f'#{period.replace(" ", "")}', '#국내여행', '#여행코스'] if key == 'instagram' else []))
+    overviews = _place_overviews(db, [x.contentId for x in d.course])
     cards = [{'title':card_title(f'{region},\n다음 여행은 여기.'), 'body':card_body(f'{period} · {theme}', f'{len(names)}곳을 연결하는 여행 노트')}]
     for x in d.course:
-        reason = first_clause(x.evidence.reason or f'{x.day}일차 {x.slot}에 만나는 {_place_kind(x)} 구간')
-        cards.append({'title':card_title(x.placeName),'body':card_body(f'DAY {x.day} · {x.slot} · {_place_kind(x)}', reason)})
+        kind = _place_kind(x)
+        description = _card_description(x, overviews.get(x.contentId))
+        cards.append({'title':card_title(x.placeName),'body':card_body(f'{kind} 장소', description)})
     cards.append({'title':card_title('함께 갈 사람에게\n이 여행을 보내세요.'), 'body':card_body(f'{region} {period} 여행', '운영시간·요금·예약은 방문 전 확인해 주세요.')})
     return PromoResponse(intro=intro, channels=channels, cardNews=cards, photos=_photos(db, d.course), languages=_languages(db, d.course))
 

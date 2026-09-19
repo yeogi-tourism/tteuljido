@@ -33,10 +33,8 @@ def visit_role(place):
 def eligible(place, conditions, themes):
     if place.content_id in conditions.excludePlaces or place.name in conditions.excludePlaces:
         return False
-    if conditions.flags.pet and "반려동물" not in themes:
-        return False
-    if conditions.flags.barrierFree and "무장애" not in themes:
-        return False
+    # 반려동물·무장애 조건은 코스 전체의 장소를 배제하지 않는다.
+    # 해당 장소를 우선 포함하고, 식사·숙박 등 나머지 일정은 일반 장소로 채운다.
     return True
 
 

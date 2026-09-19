@@ -35,12 +35,6 @@ def _matches_required_conditions(
     region = getattr(place, "regionCode", None) or getattr(place, "ldongCode", None)
     if region is not None and region != conditions.ldongCode:
         return False
-    if conditions.flags.pet and "반려동물" not in place.themes:
-        return False
-
-    if conditions.flags.barrierFree and "무장애" not in place.themes:
-        return False
-
     if (
         place.name in conditions.excludePlaces
         or place.contentId in conditions.excludePlaces
@@ -154,6 +148,15 @@ def select_places_for_candidate(
             eligible_places,
             key=_dispersion_sort_key,
         )
+
+    # 필수 동반 조건을 만족하는 장소를 먼저 배치하되, 나머지 장소도
+    # 식사·숙박·관광 일정에 사용할 수 있도록 후보 풀에는 남겨 둔다.
+    ordered.sort(
+        key=lambda place: -int(
+            (not conditions.flags.pet or "반려동물" in place.themes)
+            and (not conditions.flags.barrierFree or "무장애" in place.themes)
+        )
+    )
 
     must_places = [place for place in ordered if _is_must_place(place, conditions)]
     missing_must_places = [

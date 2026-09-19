@@ -36,8 +36,8 @@ const ITEMS = [
   },
   {
     href: "/proposals",
-    label: "내 기획",
-    desc: "저장한 기획 목록",
+    label: "기획",
+    desc: "내 기획·조직 기획",
     Icon: FolderOpenIcon,
   },
   {
