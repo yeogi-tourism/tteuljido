@@ -25,8 +25,22 @@ export default function ProposalsPage() {
       </div>
 
       <div className="flex gap-2 border-b border-line">
-        <button onClick={() => setScope("mine")} className="px-3 py-2 text-sm font-semibold">내 기획</button>
-        <button onClick={() => setScope("organization")} className="px-3 py-2 text-sm font-semibold">조직 기획</button>
+        <button
+          type="button"
+          aria-pressed={scope === "mine"}
+          onClick={() => setScope("mine")}
+          className={`border-b-2 px-3 py-2 text-sm font-semibold transition-colors ${scope === "mine" ? "border-primary text-primary" : "border-transparent text-fg-muted hover:text-fg"}`}
+        >
+          내 기획
+        </button>
+        <button
+          type="button"
+          aria-pressed={scope === "organization"}
+          onClick={() => setScope("organization")}
+          className={`border-b-2 px-3 py-2 text-sm font-semibold transition-colors ${scope === "organization" ? "border-primary text-primary" : "border-transparent text-fg-muted hover:text-fg"}`}
+        >
+          조직 기획
+        </button>
       </div>
       <ProposalTable key={scope} searchable scope={scope} />
     </div>
