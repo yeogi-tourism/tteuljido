@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { ArrowClockwiseIcon, TrayIcon } from "@phosphor-icons/react/dist/ssr";
 import { Button } from "./Button";
 
@@ -32,7 +33,7 @@ export function LoadingRegion({
       {children}
       {slow && (
         <div className="mt-3 rounded-lg border border-line bg-surface px-3 py-3 text-xs text-fg-muted">
-          <p className="font-semibold text-fg">처리가 예상보다 오래 걸리고 있어요</p>
+          <p className="font-semibold text-fg">처리가 예상보다 오래 걸리고 있습니다</p>
           <ol className="mt-2 grid gap-1 sm:grid-cols-3" aria-label="처리 과정 안내">
             <li>1. 요청 확인</li>
             <li>2. 관광데이터·AI 처리</li>
@@ -65,25 +66,40 @@ export function EmptyState({
   );
 }
 
-/** 에러 — 문구 + 재시도. 문구는 fetchJson 의 API_ERROR_MESSAGE 에서 온다 */
+/**
+ * 에러 — 문구 + 재시도. 문구는 fetchJson 의 API_ERROR_MESSAGE 에서 온다.
+ * NOT_FOUND·FORBIDDEN 은 다시 시도해도 같은 결과라 홈으로 보낸다.
+ */
 export function ErrorState({
   message,
+  code,
   onRetry,
 }: {
   message: string;
+  code?: string;
   onRetry?: () => void;
 }) {
+  const dead = code === "NOT_FOUND" || code === "FORBIDDEN";
   return (
     <div
       role="alert"
       className="flex flex-col items-start gap-3 rounded-lg border border-line bg-danger-bg px-4 py-4"
     >
       <p className="text-sm text-fg">{message}</p>
-      {onRetry && (
-        <Button size="sm" onClick={onRetry}>
-          <ArrowClockwiseIcon size={16} aria-hidden />
-          다시 시도
-        </Button>
+      {dead ? (
+        <Link
+          href="/home"
+          className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-[13px] font-medium text-on-primary transition-colors duration-200 ease-out hover:bg-primary-hover"
+        >
+          홈으로
+        </Link>
+      ) : (
+        onRetry && (
+          <Button size="sm" onClick={onRetry}>
+            <ArrowClockwiseIcon size={16} aria-hidden />
+            다시 시도
+          </Button>
+        )
       )}
     </div>
   );

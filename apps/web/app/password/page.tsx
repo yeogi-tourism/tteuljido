@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircleIcon } from "@phosphor-icons/react/dist/ssr";
+import { CheckCircleIcon, EyeIcon, EyeSlashIcon } from "@phosphor-icons/react/dist/ssr";
 import { Button } from "@/components/ui/Button";
 import { changePassword } from "@/lib/api/auth";
 import { useSession } from "@/lib/sessionContext";
@@ -174,19 +174,32 @@ function Field({
   autoComplete?: string;
   hint?: string;
 }) {
+  const [shown, setShown] = useState(false);
+
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-sm font-semibold text-fg">
         {label}
       </label>
-      <input
-        id={id}
-        type="password"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        autoComplete={autoComplete}
-        className="h-11 rounded-md border border-line-strong bg-surface px-3 text-md text-fg focus:border-primary focus:outline focus:outline-2 focus:outline-offset-1 focus:outline-primary"
-      />
+      <div className="relative flex flex-col">
+        <input
+          id={id}
+          type={shown ? "text" : "password"}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          autoComplete={autoComplete}
+          className="h-11 rounded-md border border-line-strong bg-surface px-3 pr-12 text-md text-fg focus:border-primary focus:outline focus:outline-2 focus:outline-offset-1 focus:outline-primary"
+        />
+        <button
+          type="button"
+          onClick={() => setShown((v) => !v)}
+          aria-label={shown ? "비밀번호 숨기기" : "비밀번호 표시"}
+          aria-pressed={shown}
+          className="absolute right-1 top-1/2 inline-flex size-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-fg-muted hover:text-fg"
+        >
+          {shown ? <EyeSlashIcon size={18} aria-hidden /> : <EyeIcon size={18} aria-hidden />}
+        </button>
+      </div>
       {hint && <p className="text-xs text-fg-subtle">{hint}</p>}
     </div>
   );

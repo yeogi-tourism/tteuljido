@@ -31,6 +31,15 @@ export function sourceApiLabel(code: string | null): string {
   return SOURCE_API_LABEL[code] ?? code;
 }
 
+/** reason 이 지역명 접두("유성구 — ")로 시작하면 떼어 낸다. 카드에 지역명이 따로 있어 중복이다 */
+export function reasonWithoutRegion(card: OpportunityCard): string {
+  const m = card.reason.match(/^(.+?)\s*[—–-]\s+/);
+  if (m && m[1].trim() === card.regionName) {
+    return card.reason.slice(m[0].length);
+  }
+  return card.reason;
+}
+
 /** F-O3(분산) 카드는 theme 이 null 이다 — "미분류"로 적지 않고 상품 형식으로 부른다 */
 export function cardTitle(card: OpportunityCard): string {
   return card.theme ?? card.productFormat;
@@ -49,12 +58,12 @@ export function cardEvidence(card: OpportunityCard): Evidence {
       ? sources.map(sourceApiLabel).join(" · ")
       : "공공 관광데이터",
     // 규칙 기반 reason 만 인용한다. LLM 이 만든 pitch 는 근거가 아니다 (TTJ022)
-    reason: card.reason,
+    reason: reasonWithoutRegion(card),
     role: first?.role,
     fetchedAt: card.computedAt,
     note:
       card.evidencePlaces.some((p) => p.placeId === null)
-        ? "일부 근거 장소는 국문 관광정보(A1)와 이름이 매칭되지 않아 상세 정보를 붙이지 못했습니다."
+        ? "일부 근거 장소는 국문 관광정보와 이름이 매칭되지 않아 상세 정보를 붙이지 못했습니다."
         : undefined,
   };
 }

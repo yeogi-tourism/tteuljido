@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { getTrends } from "@/lib/api/trends";
+import { getTrends, getTrendsCompare } from "@/lib/api/trends";
 import { getRegions } from "@/lib/api/regions";
 import { useRegion } from "@/lib/regionContext";
 import { useAsync } from "@/lib/useAsync";
@@ -164,6 +164,12 @@ function TrendCards({
   const { status, data, error, slow, retry } = useAsync(() =>
     getTrends(ldongCode),
   );
+  // 카드 안 백분위 막대용. 실패해도 카드는 그대로 보이고 막대만 빠진다
+  const compare = useAsync(() => getTrendsCompare([ldongCode]));
+  const compareRow =
+    compare.status === "ready"
+      ? compare.data.regions.find((r) => r.region.ldongCode === ldongCode)
+      : undefined;
 
   const asOf =
     status === "ready"
@@ -207,12 +213,14 @@ function TrendCards({
 
       {status === "ready" && (
         <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
-          <div className="grid h-fit gap-3 sm:grid-cols-2">
-            {TREND_METRIC_KEYS.map((key) => (
+          <div className="stagger grid h-fit gap-3 sm:grid-cols-2">
+            {TREND_METRIC_KEYS.map((key, i) => (
               <TrendCard
                 key={key}
+                index={i}
                 metricKey={key}
                 metric={data[key]}
+                percentile={compareRow?.[key].normalized ?? null}
                 regionCode={data.region.ldongCode}
                 onOpenEvidence={onOpenEvidence}
               />

@@ -9,7 +9,6 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import { OpportunityAlerts } from "@/components/dashboard/OpportunityAlerts";
 import { KoreaMap } from "@/components/dashboard/KoreaMap";
-import Link2 from "next/link";
 import { ProposalTable } from "@/components/proposals/ProposalTable";
 
 /**
@@ -29,12 +28,12 @@ export default function HomePage() {
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-baseline gap-2">
             <h2 className="text-sm font-semibold text-fg">최근 기획</h2>
-            <Link2
+            <Link
               href="/proposals"
               className="ml-auto text-xs font-medium text-primary underline underline-offset-2"
             >
               전체 보기
-            </Link2>
+            </Link>
           </div>
           <ProposalTable limit={5} />
         </section>

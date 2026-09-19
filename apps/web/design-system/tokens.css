@@ -13,24 +13,29 @@
   --tj-on-primary: #FFFFFF;
   --tj-secondary: #0891B2;
 
+  /* ── Accent — 따뜻한 포인트. 점수 칩·추천 뱃지·랜딩 태그에만 (화면당 1~2곳) ── */
+  --tj-accent: #E8894A;            /* 테두리·아이콘용 */
+  --tj-accent-ink: #9A4A1E;        /* 텍스트용. accent-bg 위 5.26:1 */
+  --tj-accent-bg: #FBE9D7;
+
   /* ── Surface / Text ────────────────────────────────── */
-  --tj-background: #F7FCFD;
+  --tj-background: #EEF5F8;
   --tj-surface: #FFFFFF;
   --tj-surface-raised: #FFFFFF;
   --tj-foreground: #0B2530;        /* 본문. 17:1 */
   --tj-foreground-muted: #43616E;  /* 보조 텍스트. 7.4:1 */
   --tj-foreground-subtle: #55707C; /* 최소 등급. 4.76:1 */
-  --tj-border: #E1EEF3;
-  --tj-border-strong: #C3DEE7;
+  --tj-border: #D3E3EA;
+  --tj-border-strong: #A9C7D3;
   --tj-ring: #0E7490;              /* focus ring */
 
   /* ── Status ────────────────────────────────────────── */
-  --tj-success: #15803D;           /* 5.02:1 */
+  --tj-success: #1A7F5A;           /* 틸과 같은 온도의 녹색 */
   --tj-success-bg: #F0FDF4;
   --tj-warning: #D97706;           /* 3.19:1 — 아이콘/보더/큰글자 전용 */
   --tj-warning-text: #B45309;      /* 5.02:1 — 작은 글자는 반드시 이것 */
   --tj-warning-bg: #FFFBEB;
-  --tj-danger: #DC2626;            /* 4.83:1 */
+  --tj-danger: #D02020;            /* 5.37:1 (danger-bg 위 4.91:1 — 옛 #DC2626 은 4.41:1 로 AA 미달) */
   --tj-danger-bg: #FEF2F2;
   --tj-info: #0E7490;
   --tj-info-bg: #E4F6FA;
@@ -38,15 +43,15 @@
   /* ── 도메인 전용 (screen-design.md 공통규칙) ──────────
    * EvidenceBadge / "확인 필요" / asOf 기준일 — 화면설계서가
    * 전역 컴포넌트로 못박은 3종. 의미 고정, 재사용 금지.        */
-  --tj-evidence: #0E7490;          /* EvidenceBadge 전경 */
-  --tj-evidence-bg: #E4F6FA;
+  --tj-evidence: #3B4FD8;          /* EvidenceBadge 전경. 인디고 — 링크·버튼(틸)과 구별. 흰 배경 6.37:1 */
+  --tj-evidence-bg: #EAEDFF;       /* 자기 배경 위 5.48:1 */
   --tj-unverified: #43616E;        /* "확인 필요" 텍스트. 회색 고정 */
   --tj-unverified-bg: #EDF4F7;
   --tj-asof: #55707C;              /* 기준일 표기. 4.58:1 on bg */
 
   /* ── Chart (색만으로 구분 금지 — 패턴/라벨 병행) ────── */
   --tj-chart-1: #0E7490;
-  --tj-chart-2: #B45309;
+  --tj-chart-2: #7C8DB5;   /* 비교 지역. 경고색과 겹치지 않는 청회색 */
   --tj-chart-3: #15803D;
   --tj-chart-4: #7E22CE;
   --tj-chart-5: #BE123C;
@@ -126,70 +131,6 @@
   --tj-z-modal: 100;
   --tj-z-toast: 1000;
 }
-
-/* ── Dark mode ────────────────────────────────────────
- * 반전이 아니라 별도 톤. 채도 낮추고 명도 올린 변형 사용.     */
-:root[data-theme='dark'] {
-  --tj-primary: #67E8F9;
-  --tj-primary-hover: #A5F3FC;
-  --tj-primary-subtle: #0B3A47;
-  --tj-on-primary: #06202A;
-  --tj-secondary: #22D3EE;
-
-  --tj-background: #0E1B21;
-  --tj-surface: #14242C;
-  --tj-surface-raised: #1B303A;
-  --tj-foreground: #E6F2F5;
-  --tj-foreground-muted: #A7C2CC;   /* 다크에서 #475569 는 안 보임 */
-  --tj-foreground-subtle: #86A5B1;
-  --tj-border: #243B45;
-  --tj-border-strong: #35525E;
-  --tj-ring: #67E8F9;
-
-  --tj-success: #4ADE80;
-  --tj-success-bg: #0D2A18;
-  --tj-warning: #FBBF24;
-  --tj-warning-text: #FBBF24;
-  --tj-warning-bg: #2C1D05;
-  --tj-danger: #F87171;
-  --tj-danger-bg: #2C1113;
-  --tj-info: #67E8F9;
-  --tj-info-bg: #0B3A47;
-
-  --tj-evidence: #67E8F9;
-  --tj-evidence-bg: #0B3A47;
-  --tj-unverified: #A7C2CC;
-  --tj-unverified-bg: #1B303A;
-  --tj-asof: #86A5B1;
-
-  --tj-chart-1: #67E8F9;
-  --tj-chart-2: #FBBF24;
-  --tj-chart-3: #4ADE80;
-  --tj-chart-4: #C084FC;
-  --tj-chart-5: #FB7185;
-  --tj-chart-6: #93C5FD;
-  --tj-chart-grid: #243B45;
-
-  --tj-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-  --tj-shadow-md: 0 2px 8px rgb(0 0 0 / 0.45);
-  --tj-shadow-lg: 0 8px 24px rgb(0 0 0 / 0.55);
-  --tj-scrim: rgb(0 0 0 / 0.6);
-
-  --tj-sky-100: #0F2A33;
-  --tj-sky-200: #123642;
-  --tj-aqua-100: #0B3A47;
-  --tj-aqua-200: #0E4A5A;
-  --tj-aqua-300: #1B6D82;
-  --tj-aqua-400: #22D3EE;
-  --tj-sand-100: #2B2519;
-  --tj-sand-200: #3A3122;
-  --tj-sand-ink: #E8C89A;
-}
-
-/* 다크 모드는 OS 설정을 자동으로 따라가지 않는다.
- * 이 제품의 첫인상은 밝고 산뜻한 쪽이어야 해서 라이트를 기본으로 고정하고,
- * 다크는 사용자가 명시적으로 켤 때만(data-theme="dark") 적용한다.
- * 토글 UI 는 아직 없음 — 붙이면 이 주석을 지울 것. */
 
 /* ── 전역 기본값 ──────────────────────────────────── */
 body {

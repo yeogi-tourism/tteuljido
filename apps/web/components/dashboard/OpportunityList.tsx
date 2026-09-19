@@ -17,6 +17,7 @@ import {
   cardEvidence,
   cardTitle,
   evidenceSummary,
+  reasonWithoutRegion,
 } from "@/lib/opportunityCard";
 import type { Evidence } from "@/types/evidence";
 import type {
@@ -165,9 +166,6 @@ function Cards({
         (cards.length === 0 ? (
           <EmptyState
             title={hasFilters ? "현재 필터에 맞는 기회 카드가 없습니다" : "선택한 지역에 표시할 기회 카드가 없습니다"}
-            hint={hasFilters
-              ? "테마·최소 점수 조건에 맞는 결과가 없습니다. 필터를 초기화해 이 지역의 전체 카드를 확인해 보세요."
-              : "현재 조회 결과가 비어 있습니다. 이 응답만으로는 데이터 부족, 카드 미생성, 감지 조건 미충족 중 어떤 이유인지 확인할 수 없습니다. 관광 수요나 사업 기회가 없다는 뜻은 아닙니다."}
             action={hasFilters ? (
               <Button variant="secondary" size="sm" onClick={() => { onTheme(""); onMinScore(0); }}>
                 필터 초기화
@@ -179,9 +177,9 @@ function Cards({
             )}
           />
         ) : (
-          <ul className="grid gap-3 lg:grid-cols-2">
-            {cards.map((card) => (
-              <Card key={card.id} card={card} onOpenEvidence={onOpenEvidence} />
+          <ul className="stagger grid gap-3 lg:grid-cols-2">
+            {cards.map((card, i) => (
+              <Card key={card.id} card={card} index={i} onOpenEvidence={onOpenEvidence} />
             ))}
           </ul>
         ))}
@@ -191,9 +189,11 @@ function Cards({
 
 function Card({
   card,
+  index,
   onOpenEvidence,
 }: {
   card: OpportunityCard;
+  index: number;
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
 }) {
   const title = cardTitle(card);
@@ -201,6 +201,7 @@ function Card({
   return (
     <li
       id={card.id}
+      style={{ "--i": index } as React.CSSProperties}
       className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 transition-colors duration-200 ease-out hover:border-line-strong"
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -211,7 +212,7 @@ function Card({
           </span>
         )}
         <span
-          className="tabular rounded-full bg-sand-200 px-2 py-0.5 text-xs font-semibold text-sand-ink"
+          className="tabular rounded-full bg-accent-bg px-2 py-0.5 text-xs font-semibold text-accent-ink"
           data-numeric
         >
           점수 {card.score.toFixed(1)}
@@ -229,7 +230,7 @@ function Card({
 
       <p className="text-sm text-fg-muted">
         <span className="font-medium text-fg">{card.regionName}</span> —{" "}
-        {card.reason}
+        {reasonWithoutRegion(card)}
       </p>
 
       {/* 검증된 reason 과 구분해서 보여준다. pitchStatus !== "ok" 면 서버가 null 을 준다 */}
@@ -259,7 +260,7 @@ function Card({
           href={`/proposals/new?from=${card.id}`}
           className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-md bg-primary px-3 text-[13px] font-medium text-on-primary transition-colors duration-200 ease-out hover:bg-primary-hover"
         >
-          이 아이디어로 상품
+          이 아이디어로 기획하기
           <ArrowRightIcon size={14} weight="bold" aria-hidden />
         </Link>
       </div>

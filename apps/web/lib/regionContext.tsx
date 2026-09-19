@@ -32,7 +32,7 @@ import { areaCodeOf, type Region } from "@/types/regions";
  * 안에서 마지막으로 고른 값을 기억한다.
  */
 const STORAGE_KEY = "tj:region";
-const DEFAULT_LDONG = "51110"; // 강원특별자치도 춘천시 — 조직 정보를 아직 모를 때만 쓰는 임시값
+const DEFAULT_LDONG = "30200"; // 대전광역시 유성구 — 조직 정보를 아직 모를 때만 쓰는 임시값. 기회 카드가 있는 지역으로 둔다
 
 function storageKey(orgCode: string | null): string {
   return orgCode ? `${STORAGE_KEY}:${orgCode}` : STORAGE_KEY;

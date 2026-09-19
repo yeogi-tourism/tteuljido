@@ -17,16 +17,19 @@ import { ErrorState, LoadingRegion } from "@/components/ui/States";
  */
 export function KoreaMap() {
   const router = useRouter();
-  const { status, data, error, slow, retry } = useAsync(() =>
-    getOpportunities().catch((error: unknown) => {
+  const { status, data, error, slow, retry } = useAsync(async () => {
+    try {
+      const res = await getOpportunities();
+      return { cards: res.cards, unauthenticated: false };
+    } catch (error: unknown) {
       // 첫 화면의 지도는 공개 현황판이다. 기회 API가 인증을 요구해도
       // 로그인 안내로 지도를 가리지 않고 빈 지도부터 보여준다.
       if (error instanceof ApiError && error.code === "UNAUTHENTICATED") {
-        return { cards: [] };
+        return { cards: [], unauthenticated: true };
       }
       throw error;
-    }),
-  );
+    }
+  });
   const [hover, setHover] = useState<string | null>(null);
 
   const countByArea = new Map<string, number>();
@@ -135,6 +138,11 @@ export function KoreaMap() {
         {/* 지도를 못 쓰는 환경·키보드 사용자를 위한 동일 기능 목록.
             기회 카드가 없는 공개 랜딩(로그인 전)에서는 active 가 비어 있어
             아무것도 안 뜬다 — 클릭할 지역 자체가 없으니 이동도 필요 없다. */}
+        {status === "ready" && data.unauthenticated && (
+          <p className="text-center text-xs text-fg-subtle">
+            로그인하면 기회 감지 지역이 표시됩니다
+          </p>
+        )}
         {status === "ready" && (
           <figcaption className="flex w-full flex-wrap justify-center gap-1.5" aria-label="기회 감지 지역">
             {active.map((p) => (

@@ -48,12 +48,6 @@ export interface ParsedConditions {
   flags: Record<string, boolean>;
 }
 
-export interface ParseResponse {
-  conditions: ParsedConditions;
-  /** 임의 확정값을 채우지 않은 필드. 노란 테두리 + "확인 못 했어요" (TTJ035) */
-  unresolvedFields: string[];
-}
-
 /** S5 후보 — 비교 축 5개는 TTJ041 명시 항목 그대로. 임의 축 추가 금지 */
 export interface Candidate {
   id: string;

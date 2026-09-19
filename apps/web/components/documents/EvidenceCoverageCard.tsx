@@ -10,6 +10,20 @@ export function EvidenceCoverageCard({
 }: {
   coverage: EvidenceCoverage;
 }) {
+  if (coverage.percent === null) {
+    return (
+      <div className="flex flex-col gap-1.5 rounded-lg border border-line bg-page px-3 py-2.5">
+        <span className="flex items-center gap-1.5 text-sm font-semibold text-fg-muted">
+          <SealCheckIcon size={16} aria-hidden />
+          근거 완전성
+        </span>
+        <span className="text-xs leading-relaxed text-fg-muted">
+          평가 대상 장소 없음
+        </span>
+      </div>
+    );
+  }
+
   const complete = coverage.percent === 100;
 
   return (

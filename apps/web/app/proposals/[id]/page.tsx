@@ -8,11 +8,13 @@ import { ApiError } from "@/lib/fetchJson";
 import { PROPOSAL_STATUS_LABEL } from "@/types/proposals";
 import { useAsync } from "@/lib/useAsync";
 import { useAutosave } from "@/lib/useAutosave";
+import { useToast } from "@/components/ui/Toast";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import { EvidenceModal } from "@/components/dashboard/EvidenceModal";
 import { CandidateCompare } from "@/components/proposals/CandidateCompare";
 import { CourseEditor } from "@/components/proposals/CourseEditor";
 import { QualityCard } from "@/components/proposals/QualityCard";
+import { SourceTrustChip } from "@/components/proposals/SourceTrust";
 import type { Evidence } from "@/types/evidence";
 import type { ProposalDetail } from "@/types/proposalDetail";
 
@@ -23,7 +25,7 @@ export default function ProposalDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const { status, data, error, slow, retry } = useAsync(() => getProposal(id));
+  const { status, data, error, code, slow, retry } = useAsync(() => getProposal(id));
 
   if (status === "loading")
     return (
@@ -37,7 +39,7 @@ export default function ProposalDetailPage({
   if (status === "error")
     return (
       <Wrapper>
-        <ErrorState message={error} onRetry={retry} />
+        <ErrorState message={error} code={code} onRetry={retry} />
       </Wrapper>
     );
 
@@ -54,6 +56,7 @@ function Workspace({ proposal: initialProposal }: { proposal: ProposalDetail }) 
     subject: string;
   } | null>(null);
   const autosave = useAutosave();
+  const toast = useToast();
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savePending, setSavePending] = useState(false);
@@ -67,6 +70,7 @@ function Workspace({ proposal: initialProposal }: { proposal: ProposalDetail }) 
         const saved = await updateProposal(proposal.id, { saveMode: "edit", ...patch });
         setProposal(saved);
         autosave.markSaved();
+        toast.show("저장했습니다");
       })
       .catch((error) => {
         setSaveError(error instanceof ApiError ? error.message : "저장에 실패했습니다. 다시 시도해 주세요.");
@@ -89,13 +93,13 @@ function Workspace({ proposal: initialProposal }: { proposal: ProposalDetail }) 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-primary-subtle px-2.5 py-1 text-xs font-semibold text-primary">{PROPOSAL_STATUS_LABEL[proposal.status]}</span>
+              <SourceTrustChip course={course} />
               <span className="tabular text-xs text-fg-subtle" data-numeric>{proposal.docNo}</span>
               <span className="text-xs text-fg-subtle">{autosave.label}</span>
             </div>
             <h1 className="mt-3 text-xl font-bold tracking-tight text-fg md:text-2xl">{proposal.title}</h1>
             <p className="mt-1 text-sm text-fg-muted">후보를 고르고, 필요한 장소만 실제 관광 데이터로 다듬으세요.</p>
           </div>
-          {saveError && <span role="alert" className="text-xs text-danger">{saveError}</span>}
         </div>
 
         <nav className="mt-5 flex w-fit rounded-lg bg-page p-1" aria-label="기획 단계">
@@ -124,10 +128,14 @@ function Workspace({ proposal: initialProposal }: { proposal: ProposalDetail }) 
         </section>
       )}
 
-      <QualityCard
-        key={`${proposal.id}-${selectedId ?? "none"}-${course.length}`}
-        proposalId={proposal.id}
-      />
+      {selectedId && course.length > 0 ? (
+        <QualityCard
+          key={`${proposal.id}-${selectedId}-${course.length}`}
+          proposalId={proposal.id}
+        />
+      ) : (
+        <p className="text-sm text-fg-muted">후보를 선택하면 품질 점검이 시작됩니다</p>
+      )}
 
       {proposal.fallbackMessage && (
         <p
@@ -137,6 +145,10 @@ function Workspace({ proposal: initialProposal }: { proposal: ProposalDetail }) 
           <InfoIcon size={16} weight="fill" aria-hidden className="mt-0.5 shrink-0" />
           <span>{proposal.fallbackMessage}</span>
         </p>
+      )}
+
+      {saveError && tab === "compare" && (
+        <p role="alert" className="text-sm text-danger">{saveError}</p>
       )}
 
       <div inert={savePending} aria-busy={savePending}>
@@ -168,6 +180,7 @@ function Workspace({ proposal: initialProposal }: { proposal: ProposalDetail }) 
           onBusyChange={setSavePending}
           onValidationResult={(next) => setProposal((current) => ({ ...current, validation: next }))}
           validation={validation}
+          saveError={saveError}
           onOpenEvidence={openEvidence}
           onSaved={autosave.markSaved}
           onManualSave={() =>

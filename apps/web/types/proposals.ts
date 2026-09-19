@@ -24,7 +24,7 @@ export interface ProposalListResponse {
 
 export const PROPOSAL_STATUS_LABEL: Record<ProposalStatus, string> = {
   draft: "초안",
-  selected: "후보선택",
+  selected: "후보 선택됨",
   editing: "편집중",
   confirmed: "확정",
 };
