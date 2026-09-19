@@ -477,3 +477,33 @@
 
 - **대상:** (레포 외부, data.go.kr 신청 폼)
 - **사유:** 주최측이 "운영계정 신청 시 승인이 간헐적으로 보류되는 포털 오류가 있다"는 공지 메일을 보내와, 사용자가 운영계정이 API 호출량을 늘려주는지 문의했다. 확인 결과 **운영계정 전환은 심사와 무관한 선택 사항이며, 전환 안 하고 개발계정으로 심사 자료를 제출해도 불이익이 없다**(주최측 공지 원문 그대로) — 그래도 남은 수집·재현 작업이 트래픽 여유가 있으면 편해지므로 신청은 계속 진행. 서비스명·설명·기능설명·썸네일까지 입력했으나 최종 제출 여부는 이번 세션에서 확인 못 함 — 다음 세션에서 사용자에게 확인 필요.
+
+### 백엔드 점검 수정 ① — 확정 시 미확인 경고 차단(BUG-01) + 로그인 잠금 IP 단위화(SEC-01) (사용자=팀원1)
+
+- **대상:** `proposals/service.py::update_proposal`, `auth/{models,service,router}.py`, 마이그레이션 `20260919_1000`, `seeds.py`, `docker-compose.demo.yml`, `api-contract.md` 4장·PATCH 절, `functional-spec.md` F-A1
+- **사유:** ① 명세(F-E3·api-contract)는 "모든 경고를 확인해야 확정"인데 코드는 `acknowledgedWarningIds`를 버려 `unverified-*` 경고가 확인 없이 확정됐고, 테스트 1건이 빨간 채 남아 있었다 — 명세가 정답이라 코드를 고쳤다(하드 경고는 확인 무관 계속 차단). ② 잠금 키가 `(회사코드, 아이디)`뿐이라 회사코드와 `admin`만 알면 누구든 10회 실패로 시연 계정을 10분간 잠글 수 있었고 해제 수단이 없었다 → 키에 접속 IP를 추가(`client_ip`, 유니크 재정의)하고, 관리자 `POST /api/org/members/{id}/unlock`을 추가, 시연 시드 아이디를 `gs_ops`/`cc_ops`로 변경(기존 DB의 `admin`은 그대로 남고 시드 재실행 시 새 계정이 추가됨), demo uvicorn에 `--proxy-headers --forwarded-allow-ips=*`(api 포트가 외부에 안 열려 있고 Caddy가 클라이언트 XFF를 덮어써 위조 불가). 검증: pytest 전부 통과, IP A 11회 실패 후 IP B 로그인 200·A는 401, unlock(204) 후 A 로그인 200을 실제 uvicorn+curl로 확인.
+
+### 요청형 근거 경로 RAG 우선 + 카탈로그 폴백으로 복구(DOC-01, A안) (사용자=팀원1)
+
+- **대상:** `proposals/service.py::get_evidence_package`(+`_operational_package`, `_verify_generated_places`), `functional-spec.md` F-R6, `api-contract.md` 2장 머리말
+- **사유:** 2026-09-17 커밋 `3f0ca50`이 임베딩 무료 티어 쿼터(일 1,000건 — 6,274청크 중 49% 완료) 때문에 운영 경로를 `catalog_evidence`(지역 PLACE 전량 규칙 선별)로 우회했는데 문서·docstring은 계속 "RAG"라고 적혀 있어 코드 대조 시 불일치였다. RAG 단독 전환은 임베딩 미완이라 위험하므로 **RAG 우선 → 청크 없음/예외/일정 구성 불가면 카탈로그 폴백**(응답 `relaxedConditions=["evidenceSource:catalog"]`+`fallbackMessage`)으로 절충했다. **발견한 함정:** `build_evidence_request`가 식사·숙박 플래그를 `categories` 하드 필터로 바꿔 RAG 결과가 음식점뿐이 돼 항상 폴백됐다 — RAG 시도에서는 categories를 비운다(플래그는 선호). 생성 후 F-R7 검증도 실제 호출로 연결. 검증(복제 DB, mock LLM): 춘천 생성 시 `LLM_RUN_LOG.evidence_ids`에 `ev-chunk-*` 포함·`RERANK_LOG` +1, 청크를 지운 곡성은 폴백 메시지 반환. **실키 Gemini 임베딩 경로는 쿼터 소진으로 미검증.**
+
+### 추천 이유 규칙 기반 전환·근거 표시 정리(DOC-05+UX-01, TTJ058 1차) (사용자=팀원1)
+
+- **대상:** `proposals/candidate_planning.py`, `observability/quality.py`, `shared/llm/preamble.py`, `proposals/{schema,candidate_generation,course_editing}.py`, `documents/service.py`, `functional-spec.md` F-Q1
+- **사유:** 추천 이유가 Gemini 자유 문장이라 영어가 섞이고 근거 대조가 없었으며 기획서에 `place:…:fetch:<uuid>` 같은 내부 ID가 그대로 찍혔다. 이미 있던 `attribution.build_reasons()`를 연결해 이유를 검증 테마·중심/연관·순위·충족도로 조립한 한국어 문장으로 채웠고(카탈로그 폴백 패키지에는 순위 문장 생략 — 리랭킹을 안 거쳤으므로), 후보 title·concept의 근거 밖 수치는 "(수치 확인 필요)"로 치환, SP-CORE 8번(한국어)·라틴 문자 40% 초과 시 폴백 추가. `CourseEvidence.reason` 상한은 리포트의 300이 아니라 500 — 서버 조립 문장이 300자를 넘을 수 있어서다. `update_proposal`은 제목·콘셉트를 바꾸지 못하므로 치환은 create·repair에만 적용. 프론트(`CourseStory.tsx:22`, `EvidenceModal`)는 이 세션 범위 밖이라 미수정.
+
+### 문서·홍보물은 LLM 미사용으로 최종 확정 + 명세 최소 충족(DOC-02) (사용자=팀원1)
+
+- **대상:** `documents/{service,promo,schema}.py`, `config.py`(`PROMO_CHANNELS`·`SUMMARY_MAX_CHARS`), `api-contract.md` 3장 재작성, `prompt-spec.md` 1장(PRM-04~07 미사용 표기), `functional-spec.md` F-G1·F-G2
+- **사유:** 명세는 PRM-04~07 LLM 생성이었으나 구현은 규칙 기반이라 문서·코드가 어긋났다. 남은 기간에 프롬프트 품질·무료 티어 쿼터를 검증할 수 없고 규칙 기반이 재현 가능·환각 0이라 **LLM 미사용을 최종 결정**하고 문서를 맞췄다. 코드는 채널을 `PROMO_CHANNELS` 설정(기본 150/800/1000/45)으로 옮기고 정보량이 다른 변형 중 상한 안에 드는 가장 풍부한 것을 고르도록 했다(기존 2200/10000/3000/90 + `charLimit=max(limit,len)`은 초과가 절대 보고되지 않는 구조였다) — **그 결과 채널 카피가 이전보다 훨씬 짧아졌다**(예: 인스타 67자). 카드뉴스 제목 20·본문 80자, `photos`(A9·A12, 미검증은 자동 선택 안 함)·`languages`(A10) 연결, `document` 응답 `validation` 추가, 코스 밖 장소명이 든 채널은 고정 문구로 대체. 채널 키는 리포트의 `sms` 대신 기존 프론트 호환을 위해 `message` 유지.
+
+### 입력 상한(SEC-03)·demo API 문서 비공개(SEC-04)·기회 카드 재계산 배치(OPS-01) (사용자=팀원1)
+
+- **대상:** `proposals/schema.py`, `main.py`, `Caddyfile`, `jobs/opportunity.py`(신규), `deployment-spec.md` 7-2
+- **사유:** ① 필수/제외 장소·경고·코스 배열에 상한이 없어 프롬프트 토큰 폭증·JSONB 비대화가 가능했다(장소 20개·항목 100자, 코스 120 — 15일 일정의 정상 상한이 100을 넘어 리포트의 60 대신 120, 경고 100, 근거 이유 500) + Caddy `/api/*` 본문 1MB(양식 업로드 경로만 11MB 예외). ② demo에서 `/api/docs`·`/api/openapi.json`이 인증 없이 열려 있었다 → `APP_ENV != local`이면 404. ③ 기회 카드 재계산 호출부가 스모크 스크립트뿐이라 `review_by`가 지나도 갱신·재알림이 안 됐다 → `python -m app.jobs.opportunity`(JOB_RUN 기록, 03:30 cron). 검증: 복제 DB에서 실행해 `job_run` 성공 행·`opportunity_card.computed_at` 갱신 확인, demo 모드 uvicorn에서 docs 404·local 200, 상한 초과 요청 400.
+
+### Gemini 임베딩 재개 시도 — 일일 쿼터 소진으로 0건 진행 (사용자=팀원1)
+
+- **대상:** (코드 변경 없음) 로컬 DB `place_chunk`
+- **사유:** 사용자가 "이어서 하던 임베딩 작업 마저 해"라고 해 `docker exec tteuljido-api-1 python -m app.rag.collect_embeddings`를 실행했으나 `EmbedContentRequestsPerDayPerProject` 일일 1,000건이 이미 소진돼 41개 배치 전부 429, 신규 임베딩 0건(DB는 3,056/6,274 그대로, 남은 3,218). 한도는 UTC 자정(KST 09:00)에 리셋되므로 그 뒤 같은 명령을 재실행하면 남은 청크만 처리된다(해시 기준 idempotent). 실키는 컨테이너 환경(`LLM_API_KEY`)에 설정돼 있음을 확인했다(값은 열람하지 않음).

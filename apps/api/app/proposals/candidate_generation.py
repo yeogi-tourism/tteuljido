@@ -462,6 +462,16 @@ def _generate_one_candidate(
     )
 
 
+def _latin_ratio(text: str) -> float:
+    chars = [c for c in text if not c.isspace()]
+    return sum(("a" <= c.lower() <= "z") for c in chars) / len(chars) if chars else 0.0
+
+
+def _is_mostly_latin(candidate: GeneratedCandidateResult) -> bool:
+    """제목·콘셉트가 영어 위주면 한국어 강제 규칙 위반으로 본다 (라틴 문자 40% 초과)."""
+    return any(_latin_ratio(text) > 0.4 for text in (candidate.title, candidate.concept))
+
+
 def generate_candidate_set(
     db: Session,
     conditions: Conditions,
@@ -546,6 +556,8 @@ def generate_candidate_set(
 
     try:
         generated_set = GeneratedCandidateSet.model_validate(result.parsed)
+        if any(_is_mostly_latin(candidate) for candidate in generated_set.candidates):
+            return _grounded_fallback_candidate_set(conditions, places_by_type)
         for candidate in generated_set.candidates:
             allowed_places = places_by_type[candidate.type]
             _validate_grounding(

@@ -7,6 +7,32 @@ from app.places.models import Place
 from app.proposals.schema import ProposalDetail
 
 _NUMBER = re.compile(r"(?<![A-Za-z0-9])\d+(?:\.\d+)?(?:%|원|km|분|시간|명|점)?")
+_SENTENCE_BREAK = re.compile(r"(?<=[.!?。])\s+|\n+")
+NUMBER_UNVERIFIED = "(수치 확인 필요)"
+
+
+def conditions_text(conditions) -> str:
+    """조건에서 온 기간·숫자는 근거로 인정한다(예: '2박 3일')."""
+    return f"{conditions.nights}박 {conditions.days}일 {conditions.nights} {conditions.days}"
+
+
+def mask_unsupported_numbers(text: str, grounded_text: str, *, whole_sentence: bool = True) -> str:
+    """근거 텍스트에 없는 숫자가 든 문장을 «(수치 확인 필요)»로 바꾼다 (F-Q1 1차 규칙 기반).
+
+    `whole_sentence=False`면 문장 전체 대신 해당 숫자 토큰만 바꾼다(짧은 제목용).
+    """
+    if not any(token not in grounded_text for token in _NUMBER.findall(text)):
+        return text
+    if not whole_sentence:
+        return _NUMBER.sub(
+            lambda m: m.group(0) if m.group(0) in grounded_text else NUMBER_UNVERIFIED, text
+        )
+    sentences = [part for part in _SENTENCE_BREAK.split(text) if part]
+    masked = [
+        NUMBER_UNVERIFIED if any(t not in grounded_text for t in _NUMBER.findall(sentence)) else sentence
+        for sentence in sentences
+    ]
+    return " ".join(masked)
 
 
 def evaluate_proposal(db: Session, detail: ProposalDetail, *, proactive: bool) -> dict:
@@ -46,7 +72,11 @@ def evaluate_proposal(db: Session, detail: ProposalDetail, *, proactive: bool) -
         else "partial" if evidence_ratio > 0
         else "none"
     )
-    grounded_text = " ".join([item.placeName for item in course] + [item.evidence.reason or "" for item in course])
+    grounded_text = " ".join(
+        [item.placeName for item in course]
+        + [item.evidence.reason or "" for item in course]
+        + [conditions_text(detail.conditions)]
+    )
     core = [detail.title] + [candidate.concept for candidate in detail.candidates]
     unsupported = sorted({statement for statement in core if any(token not in grounded_text for token in _NUMBER.findall(statement))})
     return {

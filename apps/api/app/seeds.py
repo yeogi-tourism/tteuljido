@@ -34,7 +34,7 @@ SEED_ORGS = [
         # 소속 광역명·앞 2자리만 바뀐 것 (`team-conventions.md` 4장).
         "ldong_code": "12720",  # 전남광주통합특별시 곡성군
         "admin": {
-            "login_id": "admin",
+            "login_id": "gs_ops",
             "name": "곡성군청 관리자",
             "department": "관광진흥과",
             "title": "과장",
@@ -46,7 +46,7 @@ SEED_ORGS = [
         "org_type": "agency",
         "ldong_code": "51110",  # 강원특별자치도 춘천시
         "admin": {
-            "login_id": "admin",
+            "login_id": "cc_ops",
             "name": "춘천투어 관리자",
             "department": "상품기획팀",
             "title": "팀장",

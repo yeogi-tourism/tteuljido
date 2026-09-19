@@ -12,7 +12,8 @@ from app.proposals.schema import (
     GeneratedCandidateResult,
     ThemeFit,
 )
-from app.rag.schema import EvidencePackage, EvidencePlace
+from app.rag.attribution import build_reasons
+from app.rag.schema import EvidencePackage, EvidencePlace, EvidenceRequest
 from app.shared.exceptions import ValidationFailed
 from app.proposals.candidate_rules import select_places_for_candidate, visit_role
 
@@ -169,16 +170,33 @@ def _dispersion(places: list[EvidencePlace]) -> tuple[str, int]:
     return level, min(100, round(spread / 15 * 100))
 
 
+def _reason_text(
+    place: EvidencePlace,
+    request: EvidenceRequest | None,
+    ranks: dict[str, int] | None,
+    total: int,
+) -> str:
+    """추천 이유는 LLM 문장이 아니라 규칙 기반 한국어 문장(F-R8)으로 채운다."""
+    rank = ranks.get(place.contentId) if ranks else None
+    return "; ".join(build_reasons(place, request=request, rank=rank, total=total))
+
+
 def plan_candidate(
     draft: GeneratedCandidateResult,
     package: EvidencePackage,
     conditions: Conditions,
+    request: EvidenceRequest | None = None,
 ) -> Candidate:
     selected = select_places_for_candidate(
         package, conditions, draft.type,
         preferred_ids={place.contentId for place in draft.places},
     )
-    reasons = {generated.contentId: generated.reason for generated in draft.places}
+    # 카탈로그 폴백 패키지는 리랭킹을 거치지 않았으므로 순위 문장을 쓰지 않는다
+    ranks = (
+        None
+        if "evidenceSource:catalog" in package.relaxedConditions
+        else {place.contentId: rank for rank, place in enumerate(package.places, start=1)}
+    )
     assignments = _assign_slots(selected, conditions)
     course: list[CourseItem] = []
     previous: EvidencePlace | None = None
@@ -188,7 +206,7 @@ def plan_candidate(
                 day,
                 slot,
                 place,
-                reasons.get(place.contentId) or "일정 배치 규칙을 충족하도록 근거 장소로 보완했습니다.",
+                _reason_text(place, request, ranks, len(package.places)),
                 conditions,
                 previous,
                 draft.checkPoints,
@@ -220,7 +238,8 @@ def plan_candidate_set(
     drafts: list[GeneratedCandidateResult],
     package: EvidencePackage,
     conditions: Conditions,
+    request: EvidenceRequest | None = None,
 ) -> list[Candidate]:
-    candidates = [plan_candidate(draft, package, conditions) for draft in drafts]
+    candidates = [plan_candidate(draft, package, conditions, request) for draft in drafts]
     recommended = max(candidates, key=lambda candidate: candidate.dataCoverage + candidate.dispersionScore)
     return [candidate.model_copy(update={"recommended": candidate.id == recommended.id}) for candidate in candidates]

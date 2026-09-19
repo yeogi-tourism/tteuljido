@@ -11,7 +11,7 @@
 """
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
@@ -152,12 +152,14 @@ class Conditions(StrictModel):
         max_length=100,
         description="여행 대상",
     )
-    mustPlaces: list[str] = Field(
+    mustPlaces: list[Annotated[str, Field(max_length=100)]] = Field(
         default_factory=list,
+        max_length=20,
         description="반드시 포함할 장소명",
     )
-    excludePlaces: list[str] = Field(
+    excludePlaces: list[Annotated[str, Field(max_length=100)]] = Field(
         default_factory=list,
+        max_length=20,
         description="제외할 장소명",
     )
     flags: ConditionFlags = Field(
@@ -255,7 +257,7 @@ class GeneratedPlace(StrictModel):
     reason: str = Field(
         min_length=1,
         max_length=300,
-        description="이 후보에 장소를 포함한 이유",
+        description="이 후보에 장소를 포함한 이유 (한국어로 작성)",
     )
 
 # LLM이 후보 유형 하나를 생성했을 때 반환하는 구조
@@ -263,12 +265,12 @@ class GeneratedCandidateDraft(StrictModel):
     title: str = Field(
         min_length=1,
         max_length=40,
-        description="상품 후보 제목",
+        description="상품 후보 제목 (한국어로 작성)",
     )
     concept: str = Field(
         min_length=1,
         max_length=300,
-        description="상품 후보의 핵심 콘셉트",
+        description="상품 후보의 핵심 콘셉트 (한국어로 작성)",
     )
     places: list[GeneratedPlace] = Field(
         min_length=1,
@@ -301,8 +303,8 @@ class GeneratedCandidateDraft(StrictModel):
 # 유형 정보까지 붙인 서버 내부 후보 구조
 class GeneratedCandidateResult(StrictModel):
     type: CandidateType
-    title: str
-    concept: str
+    title: str = Field(description="상품 후보 제목 (한국어로 작성)")
+    concept: str = Field(description="상품 후보의 핵심 콘셉트 (한국어로 작성)")
     places: list[GeneratedPlace]
     checkPoints: list[str] = Field(default_factory=list)
 
@@ -375,6 +377,7 @@ class CourseEvidence(StrictModel):
     )
     reason: str | None = Field(
         default=None,
+        max_length=500,  # 서버가 조립하는 규칙 기반 이유가 300자를 넘을 수 있다
         description="이 장소를 추천한 이유",
     )
     role: str | None = Field(
@@ -616,8 +619,8 @@ class ValidationWarning(StrictModel):
 
 class ProposalValidation(StrictModel):
     themeOk: bool = True
-    conflicts: list[str] = Field(default_factory=list)
-    warnings: list[ValidationWarning] = Field(default_factory=list)
+    conflicts: list[str] = Field(default_factory=list, max_length=100)
+    warnings: list[ValidationWarning] = Field(default_factory=list, max_length=100)
 
 
 class ProposalListItem(StrictModel):
@@ -640,9 +643,11 @@ class ProposalUpdateRequest(StrictModel):
     selectedCandidateId: str | None = None
     status: ProposalStatus | None = None
     conditions: Conditions | None = None
-    course: list[CourseItem] | None = None
+    course: list[CourseItem] | None = Field(default=None, max_length=120)
     validation: ProposalValidation | None = None
-    acknowledgedWarningIds: list[str] = Field(default_factory=list)
+    acknowledgedWarningIds: list[Annotated[str, Field(max_length=200)]] = Field(
+        default_factory=list, max_length=100
+    )
     saveMode: ProposalSaveMode = "edit"
     summary: str | None = Field(default=None, max_length=500)
     additionalRequest: str | None = Field(default=None, min_length=1, max_length=500)

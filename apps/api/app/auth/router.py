@@ -6,7 +6,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Response, status
+from fastapi import APIRouter, Cookie, Request, Response, status
 
 from app.auth import service
 from app.auth.deps import CurrentAdmin, CurrentSession, CurrentUser, DbSession
@@ -43,9 +43,18 @@ def _set_session_cookie(response: Response, token: str) -> None:
     )
 
 
+def _client_ip(request: Request) -> str:
+    """Caddy 뒤에서는 uvicorn `--proxy-headers`가 `X-Forwarded-For`를 `request.client`에 반영한다."""
+    return request.client.host if request.client else ""
+
+
 @auth_router.post("/login", response_model=SessionOut)
-def login(body: LoginRequest, response: Response, db: DbSession) -> SessionOut:
-    token, user, org = service.login(db, body.orgCode, body.loginId, body.password)
+def login(
+    body: LoginRequest, request: Request, response: Response, db: DbSession
+) -> SessionOut:
+    token, user, org = service.login(
+        db, body.orgCode, body.loginId, body.password, _client_ip(request)
+    )
     _set_session_cookie(response, token)
     # 본문에 토큰을 담지 않는다. 쿠키로만 다닌다
     return service.to_session_out(user, org)
@@ -70,6 +79,7 @@ def me(ctx: CurrentSession) -> SessionOut:
 @auth_router.post("/password", status_code=status.HTTP_204_NO_CONTENT)
 def change_password(
     body: ChangePasswordRequest,
+    request: Request,
     ctx: CurrentSession,
     response: Response,
     db: DbSession,
@@ -80,7 +90,9 @@ def change_password(
     """
     service.change_password(db, ctx.user, body.currentPassword, body.newPassword)
     # 비밀번호가 바뀌면 기존 세션을 전부 끊으므로 지금 쿠키도 무효다. 다시 발급한다
-    token, user, org = service.login(db, ctx.org.code, ctx.user.login_id, body.newPassword)
+    token, user, org = service.login(
+        db, ctx.org.code, ctx.user.login_id, body.newPassword, _client_ip(request)
+    )
     _set_session_cookie(response, token)
     _ = user, org
 
@@ -134,3 +146,9 @@ def reset_password(
 ) -> ResetPasswordResponse:
     temporary = service.reset_member_password(db, ctx.org_id, member_id)
     return ResetPasswordResponse(temporaryPassword=temporary)
+
+
+@org_router.post("/members/{member_id}/unlock", status_code=status.HTTP_204_NO_CONTENT)
+def unlock_member(member_id: uuid.UUID, ctx: CurrentAdmin, db: DbSession) -> None:
+    """로그인 실패 잠금 해제. 같은 회사 계정만 대상이다(타 회사는 404)."""
+    service.unlock_member(db, ctx.org, member_id)

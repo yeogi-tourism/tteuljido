@@ -5,7 +5,7 @@
 > 담당 구분의 근거는 `requirements.md` 1장 각 항목의 "담당" 표기다.
 >
 > 짝 문서: `checklist-team2.md` · 문서 전체 안내: `README.md`
-> 최종 갱신: 2026-09-12
+> 최종 갱신: 2026-09-19
 
 ---
 
@@ -118,6 +118,17 @@ app.rag.collect_chunks --regions 26350,26500,11110,27110,28125,12210,30200,31170
 COLLECT_TARGET_REGIONS`로 컨테이너 안 실제 값을 재확인하기 전엔 믿지 말 것** —
 이번에 두 번이나 반영 안 된 채로 "완료함" 응답을 받은 적이 있었다. 상세 근거는
 `change-log.md` 2026-09-16·17 항목 전부.
+
+**2026-09-19 세션 — 백엔드 점검 리포트(`../리포트/backend-report.md`) 수정 (작업 1·2·3·4·5 + SEC-03·SEC-04·OPS-01).**
+BUG-01(확정 시 미확인 경고 차단)·SEC-01(로그인 잠금 IP 단위 + 관리자 unlock + 시연 계정 `gs_ops`/`cc_ops`)·
+DOC-01(요청형 근거 RAG 우선 + 카탈로그 폴백 + F-R7 검증 연결)·DOC-02(홍보물 채널 설정화·사진·다국어·`validation`,
+문서·홍보물은 **LLM 미사용 최종 결정**)·DOC-05+UX-01(추천 이유 규칙 기반 한국어·근거 표시 정리)·SEC-03(입력 상한)·
+SEC-04(demo 문서 비공개)·OPS-01(`app.jobs.opportunity`). 마이그레이션 head `20260919_1000`(`login_attempt.client_ip`).
+로컬 DB 복제본(`tteuljido_verify`)으로 검증, 프론트(`apps/web`) 변경 필요분(`CourseStory.tsx:22`·`EvidenceModal`
+기술 정보 행)은 다른 세션 몫 — 상세는 `change-log.md` 2026-09-19 항목들. **미완: 임베딩 3,218청크(일일 1,000건 쿼터
+소진 — UTC 자정(KST 09:00) 이후 `docker exec tteuljido-api-1 python -m app.rag.collect_embeddings` 재실행)**,
+**Gemini 실키 생성 경로 미검증**(mock 으로만 확인), **로컬 개발 DB 는 마이그레이션 `20260915_1600`~`20260919_1000` 미적용**
+(검증 복제본에만 적용 — `alembic upgrade head` 필요).
 
 🎉 **P5~P7 전부 완료·머지됨**(PR #31·#33·#34).
 **P9 "근거 완전성 % 서버 이관" 완료·머지됨**(PR #38) — `app/rag/coverage.py` 신규,
@@ -1764,7 +1775,8 @@ P5의 13번째(`notification`)를 순서대로 이어붙여야 함 — 어느 �
       `POST /api/proposals`가 `sourceCardId`를 어떻게 받을지)는 여전히 미착수, 체크는 팀원1 범위 완료 기준으로
       처리했다. 상세는 `functional-spec.md` F-O4 "TTJ024 구현" 절 · `api-contract.md` 해당 절.
 - [ ] **TTJ047 · 테마 조건 재검증** — 검증 로직은 내 `PLACE_THEME`, 호출 시점은 팀원2의 코스 편집 화면
-- [ ] **TTJ058 · 근거 없는 문장 탐지** — 근거 ID 대조는 내 쪽, 문장 생성은 팀원2
+- [x] **TTJ058 · 근거 없는 문장 탐지** — 근거 ID 대조는 내 쪽, 문장 생성은 팀원2
+      **1차 규칙 기반 구현 완료 2026-09-19** — 추천 이유를 `attribution.build_reasons()`로 채우고 핵심 3필드 수치 검사(`quality.mask_unsupported_numbers`)를 적용. 문장 단위 3분류·고유명사 대조는 미구현(`functional-spec.md` F-Q1 참고)
 - [ ] **TTJ064 · AI 실행 로그** — `LLM_RUN_LOG`. **API 키·개인정보 마스킹 필수**
 - [x] **TTJ066 · 응답시간 기준** — 목표 응답시간을 정하고, 오래 걸리는 작업은 진행 상태를 보여줄 것
       **팀원1 몫 완료 2026-09-10** (브랜치 `feat/p8-ttj066-response-time`) — 대시보드

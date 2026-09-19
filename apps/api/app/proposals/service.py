@@ -1,10 +1,13 @@
-"""요청형 기획 서비스와 실제 RAG 근거 공급 경계.
+"""요청형 기획 서비스와 근거 공급 경계.
 
-운영 경로는 항상 ``build_evidence_package``를 사용한다. 공급자 주입은 외부 API와
-LLM 호출을 금지해야 하는 단위 테스트에서만 허용한다.
+운영 경로는 ``build_evidence_package``(RAG)를 먼저 시도하고, 청크 미적재·검색 실패·
+일정 구성 불가일 때만 ``catalog_evidence``(지역 PLACE 목록)로 폴백한다. 폴백은
+``EvidencePackage.relaxedConditions``에 표시한다. 공급자 주입은 외부 API와 LLM 호출을
+금지해야 하는 단위 테스트에서만 허용한다. 판단 근거는 docs/spec/functional-spec.md F-R6절.
 """
 
 from collections.abc import Callable
+import logging
 from datetime import date
 from html import escape
 import json
@@ -58,6 +61,8 @@ from app.shared.exceptions import (
 )
 from app.shared.exceptions import LlmGenerationFailed
 from app.shared.llm.base import LLMClient
+
+logger = logging.getLogger(__name__)
 from app.shared.llm.factory import get_llm_client
 from app.shared.llm.preamble import SP_CORE
 from app.shared.llm.security import contains_unsafe_output
@@ -451,6 +456,54 @@ def _validate_evidence_package(
 
     return package
 
+CATALOG_SOURCE_MARK = "evidenceSource:catalog"
+CATALOG_FALLBACK_MESSAGE = (
+    "정밀 검색 근거를 만들 수 없어 지역 관광정보 목록을 기준으로 구성했습니다."
+)
+
+
+def _operational_package(
+    db: Session,
+    conditions: Conditions,
+    evidence_request: EvidenceRequest,
+    region: Region,
+) -> EvidencePackage:
+    """RAG 우선 + 카탈로그 폴백 (functional-spec F-R6).
+
+    RAG 결과가 일정을 구성할 수 있는 패키지(3안 선별 규칙 통과)일 때만 쓴다.
+    """
+    from app.proposals.candidate_rules import select_places_for_candidate
+    from app.proposals.catalog_evidence import build_catalog_package
+
+    # 식사·숙박·체험 플래그는 선호일 뿐이다. category 하드 필터로 넘기면 일정에 필요한
+    # 관광지가 패키지에서 빠지므로 RAG 시도에서는 카테고리를 제한하지 않는다.
+    rag_request = evidence_request.model_copy(update={"categories": []})
+    try:
+        result = build_evidence_package(db, rag_request)
+    except Exception:
+        # 임베딩·DB 오류 등 RAG 실패는 폴백 사유일 뿐 생성 실패가 아니다
+        logger.warning("RAG 근거 조립 실패 — 카탈로그 폴백", exc_info=True)
+        db.rollback()
+        result = None
+
+    if isinstance(result, EvidencePackage) and len(result.places) >= 3 * conditions.days + 1:
+        try:
+            package = _validate_evidence_package(result)
+            select_places_for_candidate(package, conditions, "대표 관광지형")
+            return package
+        except (ValidationFailed, UpstreamApiError) as exc:
+            logger.info("RAG 패키지로 일정 구성 불가(%s) — 카탈로그 폴백", exc.message)
+    elif isinstance(result, EvidenceUnavailable):
+        logger.info("RAG 근거 없음(%s) — 카탈로그 폴백", result.reason)
+
+    package = _validate_evidence_package(build_catalog_package(db, conditions, region))
+    return package.model_copy(
+        update={
+            "relaxedConditions": [*package.relaxedConditions, CATALOG_SOURCE_MARK],
+            "fallbackMessage": package.fallbackMessage or CATALOG_FALLBACK_MESSAGE,
+        }
+    )
+
 # 5. 서비스의 단일 진입점
 def get_evidence_package(
         db: Session,
@@ -460,19 +513,16 @@ def get_evidence_package(
 ) -> EvidencePackage:
     """상품 생성에 사용할 검증된 근거 패키지를 반환한다.
 
-    provider를 생략하면 실제 RAG 진입점인
-    build_evidence_package()를 사용한다
-
-    provider 인자는 결정적인 장애·경계 테스트에서만 사용한다. 운영 호출부는 이
-    인자를 노출하지 않으며 항상 실제 RAG 진입점을 사용한다.
+    provider를 생략하면(운영 경로) RAG 진입점 build_evidence_package()를 먼저
+    시도하고, 실패하거나 일정을 구성할 수 없으면 카탈로그 근거로 폴백한다.
+    provider 인자는 결정적인 장애·경계 테스트에서만 사용한다.
     """
     evidence_request = build_evidence_request(conditions)
     if provider is None:
-        from app.proposals.catalog_evidence import build_catalog_package
         region = db.scalar(select(Region).where(Region.ldong_code == conditions.ldongCode))
         if region is None:
             raise ValidationFailed("존재하지 않는 지역입니다.", field="ldongCode")
-        return _validate_evidence_package(build_catalog_package(db, conditions, region))
+        return _operational_package(db, conditions, evidence_request, region)
     selected_provider = provider
 
     result = selected_provider(
@@ -519,6 +569,42 @@ def condition_summary(db: Session, conditions: Conditions, region: Region) -> di
     }
 
 
+def _mask_unsupported_core_text(candidates, package: EvidencePackage, conditions: Conditions) -> None:
+    """후보 제목·콘셉트의 근거 패키지 밖 수치를 «(수치 확인 필요)»로 치환한다 (F-Q1)."""
+    from app.observability.quality import conditions_text, mask_unsupported_numbers
+
+    grounded = " ".join(
+        [conditions_text(conditions)]
+        + [
+            " ".join([place.name, place.summary, *place.constraints, *(e.note or "" for e in place.evidences)])
+            for place in package.places
+        ]
+    )
+    for candidate in candidates:
+        candidate.label = mask_unsupported_numbers(candidate.label, grounded, whole_sentence=False)
+        candidate.concept = mask_unsupported_numbers(candidate.concept, grounded)
+
+def _verify_generated_places(db: Session, drafts, package: EvidencePackage, request: EvidenceRequest):
+    """F-R7: 생성 결과의 장소가 근거 패키지·PLACE에 실재하는지 확인하고 밖의 장소를 뺀다."""
+    from app.rag.schema import GeneratedPlaceRef
+    from app.rag.verification import verify_generated_places
+
+    verified = []
+    for draft in drafts:
+        result = verify_generated_places(
+            db,
+            [GeneratedPlaceRef(contentId=place.contentId, slotKey=place.contentId) for place in draft.places],
+            request=request,
+            package=package,
+            replace=False,
+        )
+        kept_ids = {verdict.contentId for verdict in result.kept}
+        verified.append(
+            draft.model_copy(update={"places": [p for p in draft.places if p.contentId in kept_ids]})
+        )
+    return verified
+
+
 def create_proposal(
     db: Session,
     payload: ProposalCreateRequest,
@@ -551,7 +637,10 @@ def create_proposal(
         db, conditions, package=package, org_id=org_id
     )
     report("planning")
-    candidates = plan_candidate_set(generated.candidates, package, conditions)
+    evidence_request = build_evidence_request(conditions)
+    drafts = _verify_generated_places(db, generated.candidates, package, evidence_request)
+    candidates = plan_candidate_set(drafts, package, conditions, request=evidence_request)
+    _mask_unsupported_core_text(candidates, package, conditions)
     from app.proposals.course_editing import revalidate_course
     for candidate in candidates:
         candidate.preview, checked = revalidate_course(db, conditions, candidate.preview)
@@ -637,7 +726,10 @@ def repair_proposal(db: Session, proposal_id: str, org_id, user_id) -> ProposalD
         for candidate_type in CANDIDATE_TYPES
     }
     drafts = _grounded_fallback_candidate_set(conditions, places_by_type).candidates
-    candidates = plan_candidate_set(drafts, package, conditions)
+    candidates = plan_candidate_set(
+        drafts, package, conditions, request=build_evidence_request(conditions)
+    )
+    _mask_unsupported_core_text(candidates, package, conditions)
 
     previous_selected = next(
         (
@@ -1020,6 +1112,18 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
                     "conflicts": conflicts,
                     "blockingWarnings": hard_warnings,
                 },
+            )
+        acknowledged = set(payload.acknowledgedWarningIds)
+        unacknowledged = [
+            warning.get("id") or warning.get("message", "")
+            for warning in validation.get("warnings", [])
+            if (warning.get("id") or warning.get("message", "")) not in acknowledged
+        ]
+        if unacknowledged:
+            raise ValidationFailed(
+                "확인하지 않은 경고가 있습니다.",
+                field="status",
+                details={"unacknowledgedWarnings": unacknowledged},
             )
     detail.update(changes)
     if "conditions" in changes:

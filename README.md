@@ -50,6 +50,12 @@ cp apps/web/.env.local.example apps/web/.env.local   # 프론트
 | `POSTGRES_PASSWORD` | 로컬 DB 비밀번호. `DATABASE_URL` 안의 비밀번호와 같아야 합니다 |
 | `SEED_ADMIN_PASSWORD` | 시드 관리자 계정의 초기 비밀번호 |
 
+시드 계정 아이디는 `admin` 이 아니라 **`gs_ops`(곡성군청, 회사코드 `GOKSEONG`)** ·
+**`cc_ops`(춘천투어, 회사코드 `CHUNCHEON`)** 입니다 — 회사코드와 `admin` 만 알면 남의 계정을
+잠글 수 있던 문제 때문에 추측하기 쉬운 값을 피했습니다. 비밀번호는 `SEED_ADMIN_PASSWORD` 이고
+첫 로그인 때 바꿔야 합니다. (이미 `admin` 계정이 만들어진 DB 에서 `python -m app.seeds` 를 다시 돌리면
+새 아이디 계정이 추가로 생깁니다 — 기존 `admin` 은 그대로입니다.)
+
 `TOUR_API_SERVICE_KEY` 와 `LLM_API_KEY` 는 비워둬도 기동됩니다
 (해당 기능을 쓸 때만 필요).
 

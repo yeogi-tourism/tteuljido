@@ -6,7 +6,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.auth import security
@@ -57,21 +57,34 @@ def to_session_out(user: AppUser, org: Organization) -> SessionOut:
 
 # ---------------------------------------------------------------- 로그인
 
-def _attempt_row(db: Session, org_code: str, login_id: str) -> LoginAttempt:
+def _attempt_row(db: Session, org_code: str, login_id: str, client_ip: str) -> LoginAttempt:
     row = db.scalar(
         select(LoginAttempt).where(
-            LoginAttempt.org_code == org_code, LoginAttempt.login_id == login_id
+            LoginAttempt.org_code == org_code,
+            LoginAttempt.login_id == login_id,
+            LoginAttempt.client_ip == client_ip,
         )
     )
     if row is None:
-        row = LoginAttempt(org_code=org_code, login_id=login_id, failed_count=0)
+        row = LoginAttempt(
+            org_code=org_code, login_id=login_id, client_ip=client_ip, failed_count=0
+        )
         db.add(row)
         db.flush()
     return row
 
 
-def login(db: Session, org_code_raw: str, login_id_raw: str, password: str) -> tuple[str, AppUser, Organization]:
+def login(
+    db: Session,
+    org_code_raw: str,
+    login_id_raw: str,
+    password: str,
+    client_ip: str = "",
+) -> tuple[str, AppUser, Organization]:
     """성공하면 (세션 토큰, 사용자, 회사)를 돌려준다.
+
+    잠금은 같은 `client_ip`의 연속 실패에만 걸린다 — 회사코드·아이디만 알면
+    남의 계정을 잠글 수 있던 구조를 막는다.
 
     실패는 전부 같은 예외·같은 문구다. 회사코드가 없는지 비밀번호가 틀린지
     구분해 알려주면 계정 존재 여부가 새어 나간다 (F-A1).
@@ -79,7 +92,7 @@ def login(db: Session, org_code_raw: str, login_id_raw: str, password: str) -> t
     org_code = security.normalize_org_code(org_code_raw)
     login_id = login_id_raw.strip()
 
-    attempt = _attempt_row(db, org_code, login_id)
+    attempt = _attempt_row(db, org_code, login_id, client_ip[:45])
     if attempt.locked_until and attempt.locked_until > _now():
         db.commit()
         raise Unauthenticated(
@@ -274,6 +287,18 @@ def update_member(
 
     db.commit()
     return user
+
+
+def unlock_member(db: Session, org: Organization, member_id: uuid.UUID) -> int:
+    """해당 계정의 로그인 실패 카운터·잠금을 모든 IP에 대해 초기화한다. 지운 행 수를 돌려준다."""
+    user = _get_member(db, org.id, member_id)
+    result = db.execute(
+        delete(LoginAttempt).where(
+            LoginAttempt.org_code == org.code, LoginAttempt.login_id == user.login_id
+        )
+    )
+    db.commit()
+    return result.rowcount
 
 
 def reset_member_password(

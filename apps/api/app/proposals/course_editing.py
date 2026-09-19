@@ -23,7 +23,7 @@ from app.proposals.schema import (
     ThemeFit,
     ValidationWarning,
 )
-from app.rag.evidence import api_category, get_replacement_candidates
+from app.rag.evidence import _source_label, api_category, get_replacement_candidates
 from app.rag.models import PlaceChunk
 from app.rag.schema import EvidenceRequest
 from app.regions.models import Region
@@ -36,14 +36,6 @@ _CATEGORY_TYPES = {
     "숙박": ("32",),
     "음식점": ("39",),
 }
-_SOURCE_LABELS = {
-    "A1": "국문 관광정보",
-    "A6": "무장애 여행 정보",
-    "A7": "고캠핑",
-    "A8": "두루누비 걷기여행",
-    "A11": "웰니스 관광정보",
-    "A16": "반려동물 동반여행 서비스",
-}
 _TRAVEL_NOTE = "직선거리 기준 — 실제 이동시간 확인 필요"
 _OPERATION_NOTE = "운영시간·휴무일·연락처 미확인 — 담당자 확인 필요"
 
@@ -51,11 +43,6 @@ _OPERATION_NOTE = "운영시간·휴무일·연락처 미확인 — 담당자 �
 def _slot_capacity(slot: str) -> int:
     # Lunch, one afternoon sight, a cafe and (on a day trip) dinner can coexist.
     return 4 if slot == "오후" else 2
-
-
-def _source_label(value: str) -> str:
-    prefix = value.split(":", 1)[0]
-    return _SOURCE_LABELS.get(prefix, value)
 
 
 def _themes_by_place(db: Session, place_ids: set) -> dict:
@@ -100,7 +87,7 @@ def _option(db: Session, place: Place, conditions: Conditions) -> PlaceOption | 
             evidenceId=evidence_id,
             sourceApi=_source_label(chunk.source_api),
             reason="실제 관광정보와 편집 조건을 기준으로 조회한 장소입니다.",
-            role="사용자 편집 장소",
+            role="직접 추가한 장소",
             themeFit=[
                 ThemeFit(theme=theme, ok=True if theme in themes else None)
                 for theme in conditions.themes
@@ -371,7 +358,7 @@ def alternatives_for_item(db: Session, row, item_id: str) -> list[PlaceOption]:
                 evidenceId=primary.evidenceId,
                 sourceApi=primary.sourceApi,
                 reason=place.summary,
-                role="RAG 대체 후보",
+                role="조건에 맞는 대체 장소",
                 themeFit=[
                     ThemeFit(theme=theme, ok=True if theme in place.themes else None)
                     for theme in conditions.themes

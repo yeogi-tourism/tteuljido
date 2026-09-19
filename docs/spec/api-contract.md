@@ -3,14 +3,16 @@
 > 이 문서는 팀원1(데이터·RAG·선제형 축)·팀원2(생성형AI·요청형·문서화 축)가 각자 개발 시작 전에 맞춰야 할 **공통 계약**이다.
 > 두 사람의 분담은 프론트/백엔드가 아니라 **도메인** 기준이다 — 각자 자기 도메인의 화면과 서버를 모두 만든다 (`requirements.md` 2장).
 >
-> **⚠️ 여기 적힌 엔드포인트 대부분은 아직 서버에 없다** [2026-09-01 갱신].
-> 실제로 도는 것은 **`GET /api/regions`(1장) · `GET /api/trends`·`GET /api/trends/compare`(1장,
-> TTJ017·TTJ018) · `GET /api/opportunities`·`POST /{id}/read`·`POST /{id}/to-proposal`
-> (1장, TTJ023·025·024, 아래 절 참고) · 4장 계정 엔드포인트 전부 · `GET /api/health`**
-> 다섯 묶음뿐이고(`app/opportunities/router.py`의 엔드포인트 3개 전부 구현 완료),
-> `app/proposals/` · `app/documents/`의 `router.py`는 여전히 **빈 파일**이다. 나머지는
-> "구현 전 합의된 설계"로 읽는다 — 진행 상태는 `checklist-team1.md` 0장 ·
-> `checklist-team2.md` 0장이 원본이다.
+> **⚠️ 이 문서의 일부 절은 구현보다 낡았다** [2026-09-19 갱신]. `app/proposals/` ·
+> `app/documents/` 라우터는 구현돼 있다(생성·조회·편집·이력·복원·문서·홍보물). 실제 응답 shape의
+> 정본은 서버의 `/api/openapi.json`(local 환경에서만 노출 — demo는 비공개)이며,
+> **3장(`/document`·`/promo`)은 2026-09-19에 실제 응답으로 다시 썼다.** 2장 나머지의 응답 예시는
+> 일부 초기 설계 그대로다(정정 예정). 진행 상태는 `checklist-team1.md` 0장 · `checklist-team2.md` 0장이 원본이다.
+>
+> **요청형 근거 경로 [2026-09-19]:** `POST /api/proposals`는 RAG(`build_evidence_package`, 하이브리드 검색 +
+> 리랭킹)를 먼저 시도하고, 청크 미적재·검색 실패·일정 구성 불가일 때만 지역 `PLACE` 목록(카탈로그)으로 폴백한다.
+> 폴백하면 응답 `relaxedConditions`에 `"evidenceSource:catalog"`가, `fallbackMessage`에 안내 문구가 실린다
+> (`functional-spec.md` F-R6).
 >
 > 근거: `docs/requirements.md` TTJ001~071, 권장 개발 순서(3장).
 
@@ -500,6 +502,8 @@
 { "error": { "code": "VALIDATION_FAILED", "message": "확인하지 않은 경고가 있습니다.", "field": "status",
              "unacknowledgedWarnings": ["반려동물 조건 미충족: 소양강스카이워크"] } }
 ```
+`details`는 오류 객체에 평탄화된다(`unacknowledgedWarnings`가 `error` 바로 아래). 사용자가 확인한 경고 ID는 요청의 `acknowledgedWarningIds: string[]`로 보낸다 — 재검증 후 `validation.warnings[].id` 전부가 여기 포함돼야 한다.
+지역·무장애·반려동물·필수 장소·숙박 규칙(`condition-*`, `missing-required-*`, `missing-lodging`)과 `conflicts`는 확인 여부와 무관하게 계속 차단되며 응답에 `conflicts`·`blockingWarnings`가 실린다.
 프론트의 버튼 비활성만으로 막지 않는다 — 요청이 직접 와도 서버가 거부한다.
 
 ### PATCH `/api/proposals/{id}/course`
@@ -543,44 +547,69 @@
 
 ## 3. 결과물 생성 (팀원 2)
 
-### GET `/api/proposals/{id}/document?type=full|summary|report`
+> **문서·홍보물은 규칙 기반이다 — LLM을 호출하지 않는다** [2026-09-19 확정]. 확정된 코스·근거로 템플릿을
+> 채워 재현 가능하고 환각이 없다. 판단 근거는 `functional-spec.md` F-G1·F-G2, `prompt-spec.md` 1장.
+
+### GET `/api/proposals/{id}/document?type=full|summary|report[&outline=...]`
 - `full`: **운영 기획서** 초안 (TTJ050) — 목차 7종은 `functional-spec.md` F-G1
 - `summary`: 상급자 1페이지 요약 (TTJ051)
 - `report`: 개조식 행정보고서 (TTJ052)
-
-응답: `{ "type": "summary", "sections": [{ "heading": "배경", "body": "..." }], "generatedAt": "..." }`
-(PDF는 프론트 `window.print()`로 처리 — 서버는 구조화 데이터만 반환, `nextjs-frontend-build` 결정사항 참고)
-
-### POST `/api/proposals/{id}/promo`
-채널별 홍보 카피 + 카드뉴스 문구. TTJ053, TTJ054.
-
-요청(선택): `{ "channels": ["instagram", "blog"] }` — 미지정 시 설정된 전체 채널 생성.
+- `outline`(선택, 5,000자 이하): 사용자 양식의 목차. 주면 그 제목 구조로 섹션을 만든다.
 
 응답:
 ```json
 {
-  "intro": "쉬운 소개문...",
-  "channels": [
-    {
-      "channel": "instagram",
-      "label": "인스타그램 캡션",
-      "copy": "...",
-      "hashtags": ["#곡성걷기", "#무장애여행"],
-      "charCount": 138,
-      "charLimit": 150
-    },
-    { "channel": "blog",  "label": "블로그 포스팅", "copy": "...", "charCount": 742, "charLimit": 800 },
-    { "channel": "press", "label": "보도자료",     "copy": "...", "charCount": 903, "charLimit": 1000 },
-    { "channel": "sms",   "label": "문자·알림톡",  "copy": "...", "charCount": 42,  "charLimit": 45 }
+  "type": "full",
+  "sections": [
+    { "heading": "코스 구성",
+      "bullets": [{ "text": "1일차 오전 · 의암공원 (관광지)", "sub": ["공식 출처: 무장애 여행 정보", "..."] }] }
   ],
-  "cardNews": [{ "order": 1, "title": "표지", "body": "..." }],
-  "photoCandidates": [{ "contentId": "...", "url": "...", "source": "관광사진", "location": "남이섬" }]
+  "unverified": ["운영시간", "요금", "예약 가능 여부"],
+  "generatedFrom": "확정 상품 및 공식 관광 데이터",
+  "validation": {
+    "missingSections": [], "charCount": 2310,
+    "charLimit": null, "exceedsLimit": false,
+    "hierarchyOk": true, "hierarchyViolations": []
+  }
+}
+```
+- `sections[].bullets[]`가 `□`(섹션) → `○`(bullet) → `-`(sub) 계층이다.
+- `validation`: `full`은 필수 7목차 누락(`missingSections`, `outline` 사용 시 검사 생략), `summary`는 글자수와
+  1,200자 초과 여부(`charLimit`/`exceedsLimit`), `report`는 계층 위반(`hierarchyViolations`)을 보고한다.
+- 장소별 근거 줄은 `출처: {API명} · {조회일} 조회 · 콘텐츠 #{contentId}` 형식이다(내부 근거 ID는 노출하지 않는다).
+(PDF는 프론트 `window.print()`로 처리 — 서버는 구조화 데이터만 반환, `nextjs-frontend-build` 결정사항 참고)
+
+### GET `/api/proposals/{id}/itinerary`
+일자별 일정표. 응답: `{ "days": [{ "day": 1, "items": [{ "slot": "오전", "placeName": "...", "kind": "관광지", "note": "...", "unverified": ["..."] }] }] }`
+
+### POST `/api/proposals/{id}/promo`
+채널별 홍보 카피 + 카드뉴스 문구 + 사진 후보 + 공식 다국어 콘텐츠. TTJ053, TTJ054, TTJ055, TTJ056.
+요청 본문 없음. 채널은 설정 `PROMO_CHANNELS`(JSON `[{key,label,charLimit}]`)로 정해진다.
+
+응답:
+```json
+{
+  "intro": "춘천, 당일치기의 여행을 한 편의 이야기로. ...",
+  "channels": [
+    { "key": "instagram", "label": "인스타그램", "body": "...", "charCount": 67, "charLimit": 150,
+      "hashtags": ["#춘천시", "#당일치기", "#국내여행", "#여행코스"],
+      "truncated": false, "originalCharCount": null, "fallback": false },
+    { "key": "blog", "label": "블로그", "body": "...", "charCount": 254, "charLimit": 800, "hashtags": [], "truncated": false, "originalCharCount": null, "fallback": false }
+  ],
+  "cardNews": [{ "title": "춘천시,\n다음 여행은 여기.", "body": "당일치기 · 지역 탐방\n5곳을 연결하는 여행 노트" }],
+  "photos": [{ "contentId": "2465230", "placeName": "공지천유원지", "title": "...", "url": "...", "thumbUrl": "...",
+               "sourceApi": "A9", "photographer": "...", "shotLocation": "...", "verified": false, "autoSelected": false, "note": "..." }],
+  "languages": [{ "lang": "en", "sourceApi": "A10", "availablePlaces": 2, "totalPlaces": 5,
+                  "items": [{ "contentId": "...", "placeName": "...", "available": true, "titleEn": "...", "overview": null, "url": null, "reason": "..." }] }]
 }
 ```
 
-- `channel` 값 집합은 설정(`PROMO_CHANNELS`)에서 관리 — 채널 추가가 코드 변경 없이 가능해야 함 (심사기준: 발전성, 요구사항 4.4)
-- `hashtags`는 `instagram` 채널에만 존재. 다른 채널은 필드 자체가 없음
-- `intro`(관광객용 소개문)는 채널 무관 공통 원문 — 채널 카피는 이걸 매체별로 재작성한 것
+- 채널 키는 설정에서 온다 — `PROMO_CHANNELS`에 항목을 추가하면 코드 변경 없이 응답에 나타난다(키가 `instagram`·`blog`·`press`·`message`가 아니면 범용 템플릿). 기본 상한 150/800/1000/45자.
+- 본문은 상한 안에 들도록 정보량이 다른 변형 중 가장 풍부한 것을 고르고, 그래도 넘으면 절삭(`truncated: true`, `originalCharCount`)한다. 장소명은 중간에서 자르지 않는다.
+- `fallback: true` — 본문에서 코스에 없는 지역 장소명이 발견돼 고정 문구로 대체한 채널(F-G2 장소명 집합 검사).
+- `hashtags`는 `instagram`에만 채워진다. 카드뉴스는 제목 ≤ 20자, 본문 ≤ 80자.
+- `photos`: 코스 장소의 관광사진(A9)·공모전 수상작(A12) 후보. **`verified: false`는 자동 선택하지 않는다**(`autoSelected`는 검증된 것만 `true`).
+- `languages`: 공식 다국어(A10 영문)만. 없는 장소는 `available: false`이며 번역을 만들지 않는다.
 - **범위 경계:** 채널별 카피 *생성*까지만. 각 채널로의 배포·예약발행·노출 성과 추적은 과제8 영역이므로 만들지 않음
 
 ---
@@ -673,6 +702,12 @@ TTJ067~071. 회사는 운영자가 DB에 시드하므로 **회사 생성 엔드�
 
 ### POST `/api/org/members/{id}/reset-password`
 비밀번호 초기화. **관리자 전용.** 응답: `{ "temporaryPassword": "..." }` (위와 동일 규칙)
+
+### POST `/api/org/members/{id}/unlock`
+로그인 실패 잠금 해제. **관리자 전용.** 같은 회사 계정만 대상(다른 회사는 `404`). 그 계정의 모든 IP 실패 카운터를 지운다.
+응답 `204`.
+
+로그인 잠금은 **`(회사코드, 아이디, 접속 IP)` 단위**다 — 같은 IP에서 10회 연속 실패하면 그 IP만 10분간 잠기고 다른 IP의 정상 로그인은 영향받지 않는다(`functional-spec.md` F-A1). demo는 Caddy 뒤라 uvicorn `--proxy-headers`로 `X-Forwarded-For`의 클라이언트 IP를 쓴다.
 
 ---
 
