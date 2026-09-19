@@ -250,7 +250,6 @@ export function CourseEditor({
           size="sm"
           disabled={saving}
           onClick={async () => {
-            if (!confirmOpen) { setConfirmOpen(true); return; }
             setSaving(true);
             try {
               await onManualSave();
@@ -288,6 +287,7 @@ export function CourseEditor({
           disabled={!canConfirm || confirming}
           title={canConfirm ? undefined : "일정 검증에서 필수 조건 오류를 확인하고 코스를 수정해 주세요"}
           onClick={async () => {
+            if (!confirmOpen) { setConfirmOpen(true); return; }
             // 확정 = 결과물 생성 단계로 넘어가는 것. 마지막 단계다 (기획서 5.1)
             // 서버가 경고를 다시 검증하므로(TTJ047), 성공한 뒤에만 이동한다.
             setConfirming(true);
