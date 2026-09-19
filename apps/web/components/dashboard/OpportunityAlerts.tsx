@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BellRingingIcon } from "@phosphor-icons/react/dist/ssr";
+import { BellRingingIcon, CheckIcon } from "@phosphor-icons/react/dist/ssr";
 import { getOpportunities, markOpportunityRead } from "@/lib/api/opportunities";
 import { useAsync } from "@/lib/useAsync";
 import { useRegion } from "@/lib/regionContext";
@@ -90,7 +90,7 @@ export function OpportunityAlerts() {
       count={cards.length}
       action={
         <Button variant="ghost" size="sm" onClick={markAllRead}>
-          모두 읽음
+          모두 읽음 처리
         </Button>
       }
     >
@@ -154,10 +154,13 @@ function AlertRow({
       <EvidenceBadge evidence={cardEvidence(card)} onOpen={onOpenEvidence} />
       <span className="ml-auto flex items-center gap-1">
         <Button variant="ghost" size="sm" onClick={onRead}>
-          읽음
+          <CheckIcon size={14} weight="bold" aria-hidden />
+          읽음 처리
         </Button>
+        {/* 상세로 이동하면 본 알림이므로 함께 읽음 처리한다 */}
         <Link
           href={`/dashboard?region=${card.regionCode}#${card.id}`}
+          onClick={onRead}
           className="inline-flex h-9 cursor-pointer items-center rounded-md border border-line-strong px-3 text-[13px] font-medium text-fg transition-colors duration-200 ease-out hover:border-primary hover:bg-primary-subtle"
         >
           보기

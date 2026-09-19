@@ -192,10 +192,10 @@ def build_theme_card(
         else "PLACE_HUB 매칭 없음 — 목록 순서상 첫 장소로 대체"
     )
 
+    # 사용자에게 보이는 문장이라 내부 점수·임계치 숫자는 싣지 않는다 (수치는 score_inputs 에 남는다)
     reason = (
-        f"{region_label} — 지역 기회 점수 {opportunity_score:.2f}점"
-        f"(임계치 {score_threshold:.0f} 이상). "
-        f"확인된 {theme} 테마 근거 장소 {verified_count}곳."
+        f"{region_label} — {theme} 테마로 확인된 근거 장소가 {verified_count}곳 있어 "
+        f"기획 후보로 적합합니다."
     )
 
     score_inputs = {
@@ -320,19 +320,11 @@ def build_dispersion_card(
     places, merged_duplicate_related = _dedupe_related(places_raw)
     shown_unique_candidates = len(places) - len(shown)  # 중심 수만큼 뺀 나머지 = 연관 장소 수
 
-    coverage_note = (
-        f"(전체 중심 {len(hubs)}곳 중 {len(shown)}곳 표시, 서로 다른 분산 후보 {shown_unique_candidates}곳"
-        + (
-            f" — 전체 중심 기준 서로 다른 후보 {total_unique_candidates}곳 중 일부"
-            if shown_unique_candidates < total_unique_candidates
-            else ""
-        )
-        + ")"
-    )
+    # 사용자에게 보이는 문장이라 집중률 값·임계치는 싣지 않는다 (수치는 score_inputs 에 남는다)
     reason = (
-        f"{region_label} — 집중률 예측 {concentration_risk:.4f}"
-        f"(임계치 {concentration_threshold} 이상), 방문 분산 제안. "
-        f"근거: 관광공사 데이터로 확인된 중심 관광지 기준 {coverage_note}."
+        f"{region_label} — 일부 관광지에 방문이 몰릴 것으로 예측되어 방문 분산을 제안합니다. "
+        f"근거: 관광공사 데이터로 확인된 중심 관광지 {len(shown)}곳과 "
+        f"함께 둘러볼 분산 후보 {shown_unique_candidates}곳."
     )
 
     score_inputs = {
