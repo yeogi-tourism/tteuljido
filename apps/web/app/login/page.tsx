@@ -17,19 +17,29 @@ import { ApiError } from "@/lib/fetchJson";
 import type { LoginRequest, Session } from "@/types/auth";
 
 /**
- * S0 로그인 — 회사코드 + 아이디 + 비밀번호 (TTJ068).
+ * S0 로그인 — 아이디 + 비밀번호 (TTJ068).
  *
  * **회원가입 링크를 두지 않는다.** 계정은 항상 회사 관리자가 발급한다.
  * 가입 경로가 없으면 외부인 유입 경로도 없다 (requirements.md 5.3).
  *
- * 로그인 실패 시 무엇이 틀렸는지 구분해 알려주지 않는다 — 회사코드나 아이디가
- * 실재하는지를 알려주는 셈이 되기 때문이다 (functional-spec.md F-A1).
+ * 로그인 실패 시 무엇이 틀렸는지 구분해 알려주지 않는다 — 아이디가 실재하는지를
+ * 알려주는 셈이 되기 때문이다 (functional-spec.md F-A1).
  *
  * **[체험 계정] 버튼은 없다.** 백엔드가 붙으면서 그 버튼은 비밀번호를 프론트 번들에
  * 박아야 동작하는데, 그 값은 누구나 꺼내볼 수 있다. 심사 시연용 계정은
  * 서버 시드로 만들고 자격증명은 PT 자료로 전달한다 (requirements.md 5.4).
  */
-const ORG_CODE_KEY = "tj:org-code";
+
+/**
+ * 로그인 API 는 `orgCode` 를 필수로 받는다(`auth/schema.py::LoginRequest`, min_length=1).
+ * 조직은 시드로만 만들어지고(`app/seeds.py` 가 `Organization(` 의 유일한 호출부다) 현재
+ * 하나뿐이라, 화면에서 묻지 않고 여기서 채워 보낸다 — 입력 칸 하나가 줄어든다.
+ *
+ * **이 값은 `app/seeds.py` 의 조직 코드와 같아야 한다.** 어긋나면 로그인이 실패하는데,
+ * 서버가 실패 사유를 구분해 주지 않으므로(F-A1) 화면만 보고는 원인을 알 수 없다.
+ * 조직이 둘 이상 생기면 이 상수를 지우고 입력 칸을 되살린다.
+ */
+const ORG_CODE = "DEMO";
 
 export default function LoginPage() {
   return (
@@ -48,18 +58,12 @@ function LoginView() {
   const raw = params.get("next") ?? "/home";
   const next = raw.startsWith("/") && !raw.startsWith("//") ? raw : "/home";
 
-  const [orgCode, setOrgCode] = useState(() => {
-    if (typeof window === "undefined") return "";
-    return localStorage.getItem(ORG_CODE_KEY) ?? "";
-  });
-  const [remember, setRemember] = useState(true);
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const canSubmit =
-    orgCode.trim() !== "" && loginId.trim() !== "" && password !== "";
+  const canSubmit = loginId.trim() !== "" && password !== "";
 
   async function submit(credentials: LoginRequest) {
     setBusy(true);
@@ -82,11 +86,6 @@ function LoginView() {
   }
 
   function afterLogin(session: Session) {
-    if (remember) {
-      localStorage.setItem(ORG_CODE_KEY, session.org.code);
-    } else {
-      localStorage.removeItem(ORG_CODE_KEY);
-    }
     // 로그인 직후 화면이 그 회사 관할 지역을 가리키는 건 RegionProvider가
     // session.org를 보고 스스로 맞춘다(TTJ002) — 새로고침 후에도 같은 로직이
     // 적용돼야 해서 로그인 액션에만 있던 처리를 거기로 옮겼다.
@@ -107,7 +106,7 @@ function LoginView() {
           onSubmit={(e) => {
             e.preventDefault();
             if (!canSubmit || busy) return;
-            void submit({ orgCode, loginId, password });
+            void submit({ orgCode: ORG_CODE, loginId, password });
           }}
           className="mt-6 flex flex-col gap-4"
         >
@@ -116,16 +115,6 @@ function LoginView() {
             읽는다. 각 칸 위에 라벨이 있으므로 칸 안에 "아이디" 라고 또 쓰는 것도
             같은 말의 반복이다. 설명이 필요한 것만 칸 아래 도움말로 내린다.
           */}
-          <Field
-            id="orgCode"
-            label="회사코드"
-            value={orgCode}
-            onChange={setOrgCode}
-            autoComplete="organization"
-            hint="기관에서 발급받은 코드입니다. 대소문자는 구분하지 않습니다."
-            // 무엇을 입력하는 칸인지 형태로 보여준다
-            className="uppercase tracking-wide"
-          />
           <Field
             id="loginId"
             label="아이디"
@@ -141,16 +130,6 @@ function LoginView() {
             onChange={setPassword}
             autoComplete="current-password"
           />
-
-          <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-fg-muted">
-            <input
-              type="checkbox"
-              checked={remember}
-              onChange={(e) => setRemember(e.target.checked)}
-              className="size-4 accent-[var(--tj-color-primary)]"
-            />
-            회사코드 기억하기
-          </label>
 
           {error && (
             <p

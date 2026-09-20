@@ -156,12 +156,44 @@ export interface PromoResponse {
   intro: string;
   channels: PromoChannel[];
   cardNews: { title: string; body: string }[];
-  photos: { name: string; source: string; verified: boolean }[];
+  /**
+   * 코스 장소의 관광사진 후보 (A9·A12). 키 이름은 `app/documents/service.py::_photos`
+   * 가 만드는 dict 그대로다 — 응답이 `list[dict]` 라 스키마가 이름을 잡아 주지 않는다.
+   */
+  photos: {
+    contentId: string;
+    placeName: string;
+    title: string;
+    url: string | null;
+    thumbUrl: string | null;
+    sourceApi: string;
+    photographer: string | null;
+    shotLocation: string | null;
+    verified: boolean;
+    autoSelected: boolean;
+    note: string | null;
+  }[];
   /**
    * 공식 다국어 관광정보 기반 홍보 페이지 (기획서 기능 7).
    * 없는 언어는 감추지 않고 "미제공"으로 표시한다 (TTJ056).
+   * 키 이름은 `_languages` 가 만드는 dict 그대로다(위 `photos` 와 같은 이유).
    */
-  languages: { code: string; label: string; available: boolean; intro?: string }[];
+  languages: {
+    lang: string;
+    sourceApi: string;
+    availablePlaces: number;
+    totalPlaces: number;
+    items: {
+      contentId: string;
+      placeName: string;
+      available: boolean;
+      title: string | null;
+      titleEn: string | null;
+      overview: string | null;
+      url: string | null;
+      reason: string | null;
+    }[];
+  }[];
 }
 
 /** 관광객용 일정표 (기획서 기능 5 "상품 구성", 기능 7 "일정표") */

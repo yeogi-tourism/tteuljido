@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, CopyIcon, CheckIcon, InstagramLogoIcon, PencilSimpleIcon } from "@phosphor-icons/react/dist/ssr";
 import { getPromo } from "@/lib/api/documents";
+import { sourceApiLabel } from "@/lib/opportunityCard";
 import { useAsync } from "@/lib/useAsync";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import type { PromoResponse } from "@/types/proposalDetail";
@@ -10,6 +11,48 @@ import { useToast } from "@/components/ui/Toast";
 
 const PALETTES = ["lagoon", "paper", "night"] as const;
 type CardNewsItem = PromoResponse["cardNews"][number];
+
+/** 공식 다국어는 영문(A10)만 수집한다 — `app/places/lang_content.py::SUPPORTED_LANGS` */
+const LANG_LABEL: Record<string, string> = { en: "영문" };
+
+/**
+ * 사진 후보 한 장. 썸네일은 공공API 가 준 외부 URL 이라 `<img>` 로 직접 띄운다
+ * (`next/image` 를 쓰면 도메인을 `next.config.ts` 에 등록해야 한다). 링크가
+ * 깨졌을 때 빈 액자가 남지 않도록 `onError` 로 감춘다.
+ */
+function PhotoCandidate({ photo }: { photo: PromoResponse["photos"][number] }) {
+  const [broken, setBroken] = useState(false);
+  const thumb = photo.thumbUrl ?? photo.url;
+
+  return (
+    <figure className="flex flex-col gap-1.5">
+      {thumb && !broken ? (
+        <img
+          src={thumb}
+          alt={`${photo.placeName} — ${photo.title}`}
+          loading="lazy"
+          onError={() => setBroken(true)}
+          className="aspect-[4/3] w-full rounded-md border border-line object-cover"
+        />
+      ) : (
+        <div className="flex aspect-[4/3] w-full items-center justify-center rounded-md border border-line bg-background text-xs text-fg-subtle">
+          미리보기 없음
+        </div>
+      )}
+      <figcaption className="flex flex-col gap-0.5 text-xs leading-relaxed">
+        <strong className="font-semibold text-fg">{photo.placeName}</strong>
+        <span className="text-fg-muted">{photo.title}</span>
+        <span className="text-fg-subtle">
+          {sourceApiLabel(photo.sourceApi)}
+          {photo.photographer ? ` · ${photo.photographer}` : ""}
+        </span>
+        <span className={photo.verified ? "text-evidence" : "text-unverified"}>
+          {photo.verified ? "관련성 확인" : "관련성 확인 필요"}
+        </span>
+      </figcaption>
+    </figure>
+  );
+}
 
 function crc32(bytes: Uint8Array) {
   let crc = 0xffffffff;
@@ -180,7 +223,22 @@ export function PromoPanel({ proposalId }: { proposalId: string }) {
         <div className="publishing-note"><span className="studio-eyebrow">PUBLISHING NOTE</span><h4>{channel?.key === "blog" ? "여행 정보가 검색되는 글로" : "첫 장에서 시선을, 마지막 장에서 저장을"}</h4><p>{channel?.key === "blog" ? "지역과 여행 기간을 제목에, 방문 순서를 소제목에 담으세요. 장소별 경험과 방문 전 확인 정보를 함께 전달하면 여행 준비에 도움이 됩니다." : "카드뉴스를 순서대로 올리고 본문을 붙여 넣으세요. 마지막에는 ‘함께 갈 사람에게 공유하기’처럼 다음 행동을 한 가지 제안해 보세요."}</p></div>
       </section>
     </div>
-    {data.languages.length > 0 && <details className="studio-details"><summary>다국어 소개문 <span>{data.languages.filter(l=>l.available).length}개 언어 제공</span></summary><div className="grid gap-4 sm:grid-cols-2">{data.languages.map(l=><article key={l.code}><strong>{l.label} · {l.available ? "제공" : "미제공"}</strong><p>{l.intro ?? "공식 다국어 관광정보가 아직 없습니다."}</p></article>)}</div></details>}
-    {data.photos.length > 0 && <details className="studio-details"><summary>사진 출처와 사용 후보</summary>{data.photos.map((p,i)=><p key={i}>{p.name} · {p.source} · {p.verified ? "관련성 확인" : "관련성 확인 필요"}</p>)}</details>}
+    {data.languages.length > 0 && <details className="studio-details">
+      <summary>다국어 소개문 <span>{data.languages.reduce((n,l)=>n+l.availablePlaces,0)}곳 제공</span></summary>
+      {data.languages.map(l=><div key={l.lang} className="flex flex-col gap-3">
+        <strong className="text-sm">{LANG_LABEL[l.lang] ?? l.lang} · {l.totalPlaces}곳 중 {l.availablePlaces}곳 제공 <span className="font-normal text-fg-subtle">({sourceApiLabel(l.sourceApi)})</span></strong>
+        {l.availablePlaces === 0
+          ? <p>이 코스의 장소에는 공식 다국어 관광정보가 아직 없습니다. 임의로 번역하지 않습니다.</p>
+          : <div className="grid gap-4 sm:grid-cols-2">{l.items.filter(i=>i.available).map(i=><article key={i.contentId}>
+              <strong>{i.placeName}{i.titleEn ? ` · ${i.titleEn}` : ""}</strong>
+              <p>{i.overview ?? "공식 소개문이 비어 있습니다."}</p>
+            </article>)}</div>}
+      </div>)}
+    </details>}
+    {data.photos.length > 0 && <details className="studio-details">
+      <summary>사진 출처와 사용 후보 <span>{data.photos.length}장</span></summary>
+      <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4">{data.photos.map((p,i)=><PhotoCandidate key={`${p.contentId}-${i}`} photo={p} />)}</div>
+      <p className="mt-3 text-xs leading-relaxed text-fg-subtle">공공API 가 제공한 사진입니다. 저작권 조건은 원본 출처에서 확인해 주세요.</p>
+    </details>}
   </div>;
 }
