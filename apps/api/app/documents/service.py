@@ -296,7 +296,16 @@ def promo(db, proposal_id, org_id):
             original = None
         channels.append(PromoChannel(key=key, label=spec['label'], body=body, charCount=len(body), charLimit=limit, truncated=truncated, originalCharCount=original, fallback=fallback, hashtags=[region_tag, mood_tag, '#여행추천', *[f'#{x.placeName.replace(" ", "")}' for x in d.course[:3]]] if key == 'instagram' else []))
     photos = _photos(db, d.course)
-    photo_by_content = {p['contentId']: p for p in photos if p.get('autoSelected') and p.get('url')}
+    # 자동 선택 판정이 아직 없는 사진도 출처와 URL이 있으면 카드에 사용한다.
+    # 후보 순서는 관련성 판정/자동 선택 후보를 우선하고, 장소별 1장만 반영한다.
+    photo_by_content = {}
+    for photo in photos:
+        if not photo.get('url') or not photo.get('sourceApi'):
+            continue
+        content_id = photo['contentId']
+        current = photo_by_content.get(content_id)
+        if current is None or (photo.get('autoSelected') and not current.get('autoSelected')) or (photo.get('verified') and not current.get('verified')):
+            photo_by_content[content_id] = photo
     cards = [{'title':card_title(f'{region},\n다음 여행은 여기.'), 'body':card_body(f'{period} · {theme}', f'{len(names)}곳을 연결하는 여행 노트')}]
     for x in d.course:
         kind = _place_kind(x)

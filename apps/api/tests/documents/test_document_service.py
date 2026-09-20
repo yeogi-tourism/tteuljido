@@ -171,3 +171,14 @@ def test_place_explanation_separates_description_and_reason(monkeypatch):
     assert result["description"] == service._card_description(item, result["original"])
     assert "한국관광공사" in result["source"]
     assert result["original"] == "비누 만들기를 체험하는 공방이다."
+
+
+def test_promo_uses_sourced_photo_without_auto_selection(monkeypatch):
+    detail = _detail()
+    monkeypatch.setattr(service.proposals, "get_proposal", lambda *_: detail)
+    photo = {"contentId": detail.course[0].contentId, "placeName": detail.course[0].placeName, "title": "공식 사진", "mediaId": "m1", "url": "https://example.com/photo.jpg", "sourceApi": "A9", "verified": False, "autoSelected": False}
+    monkeypatch.setattr(service, "_photos", lambda *_: [photo])
+    monkeypatch.setattr(service, "_place_overviews", lambda *_: {})
+    result = service.promo(SimpleNamespace(), "p", "org")
+    assert result.cardNews[1].imageUrl == photo["url"]
+    assert result.cardNews[1].imageMediaId == "m1"
