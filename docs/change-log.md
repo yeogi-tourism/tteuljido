@@ -665,3 +665,9 @@
 - **홍보물 계약 불일치(버그):** `PromoResponse.photos`·`languages` 가 `list[dict]` 라 스키마가 키 이름을 잡아 주지 않는데, 프론트 타입이 백엔드가 실제로 만드는 키와 달랐다(`name`/`source` ↔ `placeName`/`sourceApi`, `code`/`label`/`available` ↔ `lang`/`sourceApi`/`availablePlaces`). 그래서 데이터가 있어도 화면에 `undefined` 가 찍혔고 다국어는 항상 "미제공"으로 보였다. 타입을 응답에 맞추고, 썸네일은 **`thumbUrl ?? url` 폴백**으로 띄운다 — A9 는 `thumb_url` 이 0%·`url` 이 100%라 폴백이 없으면 사진이 한 장도 안 뜬다(실측 7,059행). 외부 URL이라 `next/image` 대신 `<img>` 를 쓴다(도메인을 `next.config.ts` 에 등록하지 않아도 되고, 등록하면 공사 도메인이 설정에 남는다). 프론트 `SOURCE_API_LABEL` 에 A9·A10·A12 가 빠져 있어 코드(`"A9"`)가 그대로 노출되던 것도 백엔드 `API_LABEL` 과 맞췄다.
 - **검증:** `tsc --noEmit`·`eslint`·`next build` 통과(`<img>` 경고 1건은 위 사유로 의도한 것). 로컬 시드 2회 실행 — 이관·생성·삭제 모두 정상, 재실행 안전. 확정 기획안으로 `promo()` 직접 호출해 사진 2건·영문 1건 반환 확인, 썸네일 URL HTTP 200(319KB·403KB) 실측. 배포 산출물(`web-build/`)과 `.next/{static,server/app}` 금지어 전수 0건. **개발 기간 중 배포본(18:37)에는 `dashboard.html`·`home.html`·`org.html`·`proposals.html` 에 금지어가 pre-rendered 돼 있었다** — 재빌드로 교체했다.
 - **미확인:** EC2 반영(배포 후 `openapi` 실제 로그인, 옛 `kto_*` 삭제 결과). 사진·영문 커버리지는 코스 장소의 9%·2.6%로 낮다 — 사진은 A1(음식점·업소 위주)과 A9(관광명소 위주)가 다른 집합이라 구조적이고, 영문은 A10 수집이 대상 지역 2곳 시절(2026-08-19)에 멈춰 있어 재수집 대상이다.
+
+### 근거 모달 문구의 «한국관광공사» 제거 (`catalog_evidence.py`)
+
+- **대상:** `apps/api/app/proposals/catalog_evidence.py`
+- **사유:** 공지의 "개발 서비스 내 공사 지칭 단어 사용 금지"에 걸린다. 이 `note` 는 프론트 `EvidenceModal` 이 그대로 렌더링해 심사위원이 «근거 보기»를 열면 보인다. 직전 점검이 **프론트 소스·배포 HTML 만** 봐서 백엔드가 만들어 내려주는 문자열을 놓쳤다 — 화면 문자열은 백엔드 응답 안에도 있다. "공공 관광데이터"로 바꿨다.
+- **검증:** EC2 `evidence` 에 옛 문구 198행이 있으나 전부 삭제된 기획의 고아 행이다(`owner_type`이 다형이라 FK CASCADE 없음). 살아 있는 기획과 연결된 행은 0이라 화면에 나오지 않는다 — 지우지 않았다.
