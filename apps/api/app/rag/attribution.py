@@ -143,6 +143,7 @@ def build_reasons(
     request: EvidenceRequest | None = None,
     rank: int | None = None,
     total: int | None = None,
+    with_floor: bool = True,
 ) -> list[str]:
     """«추천 이유» 문장 목록 — 규칙 기반 조립만, 새 값을 계산하지 않는다. 이미
     있는 다섯 신호를 순서대로 문장으로 만들 뿐이라 재현성이 있다."""
@@ -173,7 +174,7 @@ def build_reasons(
         reasons.append("요청 조건과 특히 잘 맞는 상위 후보입니다.")
 
     # ⑤ 다른 이유가 없을 때의 바닥 — `reasons` 가 비지 않게 한다
-    if not reasons:
+    if not reasons and with_floor:
         reasons.append("공공 관광데이터에서 확인된 장소입니다.")
     return reasons
 
