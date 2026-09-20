@@ -701,6 +701,13 @@
 - **교훈:** 이 규칙은 코드가 아니라 **사람이 모르면 다시 깨진다.** `CLAUDE.md` 확정 사항에 하드룰로 올렸지만 팀원이 읽어야 효력이 있다 — 팀원에게 알린다. 배포 직전에는 소스가 아니라 **빌드 산출물과 실제 문서 생성 결과**를 검사한다.
 - **함께 배포된 팀원 변경(#84):** `documents/{service,router,schema,template_service}.py`(홍보 스튜디오·양식 업로드), `config.py`(`PROMO_CHANNELS` 글자 상한 인스타 150→1200·블로그 800→3000·보도자료 제거, `SUMMARY_MAX_CHARS` 삭제 — 참조처 없음 확인), `scripts/regional_readiness.py`, 프론트 `CourseStory`·`CourseEditor`·`PromoPanel` 등 22개. 나는 이 변경을 리뷰하지 않았다 — 홍보물 화면은 배포 뒤 직접 확인이 필요하다.
 
+### 장소별 «추천 이유»에서 내부 점수·순위 숫자 제거, 기회 카드 근거와 같은 평문으로 통일 (`rag/attribution.py`)
+
+- **대상:** `attribution.build_reasons`(추천 이유 조립), `proposals/candidate_planning._reason_text`(이음 문자 `; `→공백), 테스트 `tests/rag/test_attribution_reasons.py`(신규)·`test_candidate_generation.py`, 스모크 `place_attribution_smoke.py`
+- **사유:** 근거 모달 «추천 이유»에 «조건 적합도 5위 / 근거 후보 16곳 (리랭킹 점수 0.725); 데이터 충족도 0.71 — 주소·분류·이미지·좌표·소개문 기재 비율», «기초지자체 중심 관광지(A4)» 같은 내부 지표가 그대로 나갔다. **09-20 에 지운 것은 기회 카드(`cards.py`)의 `reason` 뿐이었고 장소별 추천 이유(`build_reasons`, TTJ058 1차)는 손대지 않았다** — 다시 들어온 게 아니라 처음부터 남아 있었다(그때 «내부 기준 숫자가 사용자에게 거부감»이라는 판단을 다른 생성 지점에 일반화하지 못한 내 누락). 테마·중심·분산 후보는 «…로 확인된 장소입니다.» 형태의 평문으로, 순위는 상위 5위 이내일 때만 숫자 없는 «요청 조건과 특히 잘 맞는 상위 후보입니다.»로 바꿨고, «데이터 충족도» 바닥 문장은 다른 이유가 없을 때만 «공공 관광데이터에서 확인된 장소입니다.»로 둔다. 순위·점수는 `rerankScore`·`dataCompleteness` 필드에 그대로 남아 추적성은 유지된다.
+- **프론트가 이 문장을 키워드로 검색한다**(`CandidateCompare`·`CourseEditor` 필터, `coursePresentation`) — 테마 이름은 문장에 그대로 남겼다.
+- **저장된 기획은 옛 문장 그대로다:** 추천 이유는 기획 생성 시점에 저장되므로 이미 만든 기획(스크린샷의 수영구 기획 등)은 옛 문장이 남는다. 새로 만든 기획부터 바뀐다 — 시연용 기획은 다시 만들어야 한다.
+
 ### 기획서 «장소별 관광 근거» 에서 장소 설명 중복 제거 (`documents/service.py`)
 
 - **대상:** `evidence_by_place`(운영 기획서 «장소별 관광 근거» 섹션)
