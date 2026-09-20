@@ -34,6 +34,7 @@
 from __future__ import annotations
 
 import argparse
+import time
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
@@ -93,7 +94,15 @@ def _embed_batch(db: Session, client: EmbeddingClient, chunks: list[PlaceChunk])
     )
 
 
-def run(ldong_codes: list[str], batch_size: int) -> None:
+def run(
+    ldong_codes: list[str],
+    batch_size: int,
+    *,
+    max_chunks: int | None = None,
+    gap_sec: float = 0.0,
+) -> None:
+    """`max_chunks`가 있으면 임베딩이 필요한 청크 중 앞에서 그만큼만 처리한다(일일 한도 보호).
+    `gap_sec`은 배치 사이 대기(분당 한도 회피) — 자동 배치에서만 쓰고 수동 실행은 0 이다."""
     client = get_embedding_client()
     db = SessionLocal()
     try:
@@ -125,6 +134,9 @@ def run(ldong_codes: list[str], batch_size: int) -> None:
         if not pending:
             print("[집계] 재임베딩 대상 없음 — 종료")
             return
+        if max_chunks is not None and len(pending) > max_chunks:
+            print(f"[상한] 이번 실행은 {max_chunks}건까지만 처리한다(남은 {len(pending) - max_chunks}건은 다음 실행에서 이어서)")
+            pending = pending[:max_chunks]
 
         failed_batches = 0
         failed_chunks = 0
@@ -135,6 +147,8 @@ def run(ldong_codes: list[str], batch_size: int) -> None:
             if msg.startswith("    ✗"):
                 failed_batches += 1
                 failed_chunks += len(batch)
+            elif gap_sec > 0 and i * batch_size < len(pending):
+                time.sleep(gap_sec)  # 분당 한도(100건)를 넘지 않게 다음 배치 전에 쉰다
 
         done = len(pending) - failed_chunks
         print(

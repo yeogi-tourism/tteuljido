@@ -605,6 +605,14 @@ docker compose logs -f api    # 기동 확인 후 Ctrl+C
 > `opportunity_card.computed_at` 갱신과 `job_run` 성공 행을 확인했다. 이전에는 호출부가 스크립트뿐이라
 > `review_by`(+30일)가 지나도 카드가 갱신되지 않았다. EC2 crontab 등록은 배포 시점 작업이다.
 
+> **[2026-09-20 변경] 카드 재계산과 청킹·임베딩 유지를 `app.jobs.collect` 안 job 으로 통합했다.** 수집 → `derive_metrics` →
+> `opportunity_cards`(기회 카드 재계산, 기준 미달 카드 삭제) → `cleanup_auth` → `embed_chunks`(새·변경 청크를 하루
+> `EMBEDDING_JOB_DAILY_CAP`(300)건까지 임베딩, 배치 사이 62초 대기) 순서로 한 번에 돈다. 그래서 **아래 두 번째 crontab 줄
+> (`app.jobs.opportunity`)은 등록하지 않는다**(중복 실행). 실제 EC2 crontab 은 `app.jobs.collect` 한 줄(`0 4 * * *`, 서버 시간
+> UTC = 13:00 KST)뿐이고 이 줄만으로 전부 돈다. `collect_demand`·`collect_places`는 `monthly`에서 `weekly`로 바꿨다 —
+> 공개 전에 돈 실행이 "성공(0건)"으로 기록돼 한 달 치를 영영 놓치던 문제 때문이다(수요 지표는 전달과 그 이전 달을 함께
+> 요청). 끄는 스위치: 서버 `.env`의 `OPPORTUNITY_JOB_ENABLED=false`(카드 자동 재계산), `EMBEDDING_JOB_DAILY_CAP=0`(자동 임베딩).
+
 ```cron
 0  3 * * * cd /home/ubuntu/tteuljido-api && /usr/bin/docker compose exec -T api python -m app.jobs.collect  >> /var/log/tteuljido-collect.log 2>&1
 30 3 * * * cd /home/ubuntu/tteuljido-api && /usr/bin/docker compose exec -T api python -m app.jobs.opportunity >> /var/log/tteuljido-opportunity.log 2>&1
@@ -614,7 +622,7 @@ docker compose logs -f api    # 기동 확인 후 Ctrl+C
 
 ### 7-2. 기회 카드 재계산
 
-요구사항 4.3 확정: **백그라운드 주기 갱신 + 캐시 읽기 전용.** 수집 배치 직후(03:30) 실행. 사용자 요청은 항상 캐시만 읽으므로 응답속도가 배치 타이밍에 좌우되지 않는다.
+요구사항 4.3 확정: **백그라운드 주기 갱신 + 캐시 읽기 전용.** 수집 배치 직후 실행(2026-09-20부터 `app.jobs.collect` 안 `opportunity_cards` job). 사용자 요청은 항상 캐시만 읽으므로 응답속도가 배치 타이밍에 좌우되지 않는다.
 
 ### 7-3. 로그 로테이션
 

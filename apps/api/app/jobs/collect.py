@@ -33,8 +33,10 @@ EC2 crontab 이 매일 03:00 에 이 한 줄을 부르는 것으로 6종 수집�
 
 **하지 않는 것 (범위 밖, 다음 단계 후보):**
 
-- 기회 카드 재계산(`app.jobs.opportunity`, TTJ019) — `deployment-spec.md`가 03:30 로
-  예약해 둔 cron 두 번째 줄이지만 TTJ019 자체가 아직 없다. 이 모듈은 03:00 줄만 채운다.
+- (2026-09-20 갱신) 기회 카드 재계산(`opportunity_cards`)과 청킹·임베딩 유지(`collect_chunks`·
+  `embed_chunks`)는 이제 이 모듈의 job 으로 들어와 있다 — 카드를 최신 지표로 매일 다시 계산하고
+  (기준 미달 카드는 지워진다), 새로 생기거나 바뀐 청크를 하루 상한(`EMBEDDING_JOB_DAILY_CAP`)
+  안에서 임베딩한다. 각각 `OPPORTUNITY_JOB_ENABLED`·`EMBEDDING_JOB_DAILY_CAP=0`으로 끌 수 있다.
 - A1 계열의 증분 갱신(`areaBasedSyncList2`, `data-model.md` 236행 각주)은 아직 안 썼다 —
   지금은 매번 전량 재수집이다. 도입하면 월간 주기를 더 짧게 당길 여지가 생기지만,
   응답 파싱 방식이 달라져 각 `collect_*.py` 내부를 고쳐야 하는 별도 작업이다.
@@ -58,6 +60,7 @@ from app.metrics.models import MetricSnapshot
 from app.places import collect_media, collect_places, collect_themes
 from app.places.collect_media import MEDIA_TYPE_BY_API
 from app.places.collect_themes import THEME_BY_API
+from app.rag import collect_chunks, collect_embeddings
 from app.shared.db import SessionLocal
 from app.shared.tour_api import AuthConfigError, QuotaExceededError, UnknownOperationError
 
@@ -68,15 +71,24 @@ from app.shared.tour_api import AuthConfigError, QuotaExceededError, UnknownOper
 # A3 를 최우선으로"가 그대로 실행 순서가 됐다. `derive_metrics` 를 맨 뒤에 두는 이유는
 # 그 앞의 여섯이 갱신한 `METRIC_SNAPSHOT`·`PLACE`·`PLACE_THEME` 를 읽어서 계산하기
 # 때문 — 먼저 돌리면 어제 값으로 파생지표를 계산하게 된다.
+# 월간 지표(`collect_demand`)·장소(`collect_places`)를 `weekly`로 둔 이유: 공사는 월말 2~3주 뒤에 그 달 치를
+# 공개하는데(2026-09-20 실측: 8월 치가 9/12에는 0건, 9/20에는 조회됨), `monthly`로 두면 공개 전에 돈 실행이
+# "성공(0건)"으로 기록돼 다음 달까지 재시도하지 않고, 다음 실행은 그다음 달 치를 요청해 **한 달 치를 영영 놓친다**.
+# 주 1회로 재시도하면 공개된 뒤 늦어도 일주일 안에 받는다(이미 받은 달은 각 수집기가 호출 없이 건너뛴다).
+# `opportunity_cards`는 `derive_metrics` 바로 뒤에 둔다 — 그 지표를 읽어서 점수를 계산하기 때문이다.
+# `embed_chunks`는 배치 사이 대기(분당 한도)로 오래 걸리므로 맨 뒤에 둬서 다른 job 을 막지 않는다.
 JOBS: list[tuple[str, str]] = [
     ("collect_concentration", "daily"),
     ("collect_visitor", "daily"),
-    ("collect_demand", "monthly"),
-    ("collect_places", "monthly"),
+    ("collect_demand", "weekly"),
+    ("collect_places", "weekly"),
     ("collect_themes", "weekly"),
     ("collect_media", "weekly"),
+    ("collect_chunks", "weekly"),
     ("derive_metrics", "daily"),
+    ("opportunity_cards", "daily"),
     ("cleanup_auth", "daily"),
+    ("embed_chunks", "daily"),
 ]
 
 # 테마·미디어는 데이터가 정적이라 매일 돌 이유가 없다(위 모듈 docstring 1번) — 다만
@@ -103,6 +115,18 @@ def _previous_month_ym(today: date) -> str:
     first_of_this_month = today.replace(day=1)
     last_month_end = first_of_this_month - timedelta(days=1)
     return f"{last_month_end:%Y%m}"
+
+
+def _demand_months(today: date) -> list[str]:
+    """`collect_demand`가 요청할 월 — 전달과 그 이전 달(최신 먼저).
+
+    전달 치가 아직 공개 전이면 0건이 오고, 그 달 치는 공개된 뒤 다음 실행에서 채워진다. 그 이전 달도
+    함께 요청해 두면 예전 실행이 놓친 달도 메워진다. 이미 받은 달은 `collect_demand`가 호출 없이 건너뛴다.
+    """
+    first_of_this_month = today.replace(day=1)
+    prev_end = first_of_this_month - timedelta(days=1)
+    prev2_end = prev_end.replace(day=1) - timedelta(days=1)
+    return [f"{prev_end:%Y%m}", f"{prev2_end:%Y%m}"]
 
 
 def _visitor_window(db: Session, today: date) -> tuple[date, date] | None:
@@ -201,7 +225,8 @@ async def _run_target(job_name: str, today: date, db: Session) -> None:
         start, end = window
         await collect_visitor.run(start, end)
     elif job_name == "collect_demand":
-        await collect_demand.run(_previous_month_ym(today))
+        for base_ym in _demand_months(today):
+            await collect_demand.run(base_ym)
     elif job_name == "collect_places":
         await collect_places.run(regions, _previous_month_ym(today))
     elif job_name == "collect_themes":
@@ -210,8 +235,35 @@ async def _run_target(job_name: str, today: date, db: Session) -> None:
     elif job_name == "collect_media":
         print(f"[참고] {_STATIC_SOURCE_FREQUENCY_NOTE}")
         await collect_media.run(regions, set(MEDIA_TYPE_BY_API), with_overview=False)
+    elif job_name == "collect_chunks":
+        # 상세 소개문(`--details`)은 장소당 API 1콜이라 자동 배치에서는 켜지 않는다 — 이미 받은 데이터로 만드는 청킹만
+        await collect_chunks.run(regions, include_details=False)
     elif job_name == "derive_metrics":
         derive_metrics.run(dry_run=False, as_of=today)
+    elif job_name == "opportunity_cards":
+        if not settings.OPPORTUNITY_JOB_ENABLED:
+            print("OPPORTUNITY_JOB_ENABLED=false — 카드 자동 재계산을 건너뜀")
+            return
+        from app.opportunities.service import generate_cards
+
+        summary = generate_cards(db, call_llm=settings.OPPORTUNITY_JOB_CALL_LLM, today=today)
+        print(
+            f"지역 {summary.regions_evaluated}곳 평가, 게이트 통과 {summary.regions_gated_in}곳 — "
+            f"카드 생성 {summary.cards_created} · 갱신 {summary.cards_updated} · "
+            f"오래된 카드 삭제 {summary.cards_deleted_stale} (총 {summary.cards_total}장), "
+            f"알림 {summary.notifications_created}건(중복 {summary.notifications_deduped})"
+        )
+    elif job_name == "embed_chunks":
+        cap = settings.EMBEDDING_JOB_DAILY_CAP
+        if cap <= 0:
+            print("EMBEDDING_JOB_DAILY_CAP=0 — 자동 임베딩을 건너뜀")
+            return
+        collect_embeddings.run(
+            regions,
+            settings.EMBEDDING_BATCH_SIZE,
+            max_chunks=cap,
+            gap_sec=settings.EMBEDDING_JOB_BATCH_GAP_SEC,
+        )
     elif job_name == "cleanup_auth":
         from app.auth.cleanup import purge
 
@@ -250,7 +302,7 @@ async def _run_job(bookkeeping_db: Session, job_name: str, frequency: str, today
             run.summary = buf.getvalue()[-4000:]
             print(f"❌ {job_name} — 재시도 불가 오류: {exc}")
             break
-        except Exception as exc:  # noqa: BLE001 — job 하나의 예기치 못한 실패로 나머지가 죽으면 안 된다
+        except (Exception, SystemExit) as exc:  # noqa: BLE001 — job 하나의 예기치 못한 실패로 나머지가 죽으면 안 된다(수집기 일부는 SystemExit 로 중단한다)
             run.status = "failed"
             run.error_message = str(exc)[:500]
             run.summary = buf.getvalue()[-4000:]
