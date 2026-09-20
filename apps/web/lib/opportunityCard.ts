@@ -66,7 +66,7 @@ export function cardEvidence(card: OpportunityCard): Evidence {
     fetchedAt: card.computedAt,
     note:
       card.evidencePlaces.some((p) => p.placeId === null)
-        ? "일부 근거 장소는 관광공사 장소 정보에서 같은 이름을 찾지 못해, 주소·분류 같은 상세 정보를 함께 보여 드리지 못했습니다."
+        ? "일부 근거 장소는 공공 관광데이터의 장소 정보에서 같은 이름을 찾지 못해, 주소·분류 같은 상세 정보를 함께 보여 드리지 못했습니다."
         : undefined,
   };
 }

@@ -178,7 +178,7 @@ def _reason_text(
 ) -> str:
     """추천 이유는 LLM 문장이 아니라 규칙 기반 한국어 문장(F-R8)으로 채운다."""
     rank = ranks.get(place.contentId) if ranks else None
-    return "; ".join(build_reasons(place, request=request, rank=rank, total=total))
+    return " ".join(build_reasons(place, request=request, rank=rank, total=total))
 
 
 def plan_candidate(

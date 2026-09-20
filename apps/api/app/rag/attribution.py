@@ -153,31 +153,28 @@ def build_reasons(
     # ① 요청 테마 충족 — 가장 직접적인 이유라 맨 앞
     for theme in requested:
         if theme in place_themes:
-            reasons.append(f"요청 테마 '{theme}' 충족 — 테마 관광정보에 등재된 장소")
+            reasons.append(f"요청하신 '{theme}' 테마로 확인된 장소입니다.")
 
     # ①-b 요청에는 없지만 이 장소가 가진 테마 (부가 근거)
     extras = [t for t in THEME_ORDER if t in place_themes and t not in requested]
     if extras:
-        reasons.append(f"'{'·'.join(extras)}' 테마 관광정보에 등재된 장소")
+        reasons.append(f"'{'·'.join(extras)}' 테마로도 확인된 장소입니다.")
 
     # ② A4 중심 관광지
     if place.isCentralPlace:
-        reasons.append("기초지자체 중심 관광지(A4)로 집계된 장소")
+        reasons.append("지역의 중심 관광지로 확인된 장소입니다.")
 
     # ③ F-O3 분산 후보
     if place.isDispersionCandidate:
-        reasons.append("방문 분산 후보 — 중심 관광지의 연관 장소이면서 아직 중심으로 집계되지 않음")
+        reasons.append("방문이 한곳에 몰리지 않도록 중심 관광지와 함께 둘러보기 좋은 분산 후보입니다.")
 
-    # ④ 리랭킹 상대 순위 (대체 후보처럼 패키지 밖 장소면 순위가 없다)
-    if rank is not None and total:
-        reasons.append(
-            f"조건 적합도 {rank}위 / 근거 후보 {total}곳 (리랭킹 점수 {place.rerankScore:.3f})"
-        )
+    # ④ 리랭킹 상위 후보 — 순위·점수 숫자는 사용자에게 뜻이 없어 문장에 넣지 않는다
+    if rank is not None and rank <= 5:
+        reasons.append("요청 조건과 특히 잘 맞는 상위 후보입니다.")
 
-    # ⑤ 데이터 충족도 — 임계값 없이 항상. `reasons` 가 비지 않게 하는 바닥이다
-    reasons.append(
-        f"데이터 충족도 {place.dataCompleteness:.2f} — 주소·분류·이미지·좌표·소개문 기재 비율"
-    )
+    # ⑤ 다른 이유가 없을 때의 바닥 — `reasons` 가 비지 않게 한다
+    if not reasons:
+        reasons.append("공공 관광데이터에서 확인된 장소입니다.")
     return reasons
 
 
