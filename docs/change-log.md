@@ -701,6 +701,12 @@
 - **교훈:** 이 규칙은 코드가 아니라 **사람이 모르면 다시 깨진다.** `CLAUDE.md` 확정 사항에 하드룰로 올렸지만 팀원이 읽어야 효력이 있다 — 팀원에게 알린다. 배포 직전에는 소스가 아니라 **빌드 산출물과 실제 문서 생성 결과**를 검사한다.
 - **함께 배포된 팀원 변경(#84):** `documents/{service,router,schema,template_service}.py`(홍보 스튜디오·양식 업로드), `config.py`(`PROMO_CHANNELS` 글자 상한 인스타 150→1200·블로그 800→3000·보도자료 제거, `SUMMARY_MAX_CHARS` 삭제 — 참조처 없음 확인), `scripts/regional_readiness.py`, 프론트 `CourseStory`·`CourseEditor`·`PromoPanel` 등 22개. 나는 이 변경을 리뷰하지 않았다 — 홍보물 화면은 배포 뒤 직접 확인이 필요하다.
 
+### 일정 미리보기 장소별 «확인 필요» 알약 제거, 근거 모달의 빈 «확인 필요» 행 숨김 (`CandidateCompare.tsx`, `EvidenceModal.tsx`)
+
+- **대상:** 기획 상세 일정 미리보기(`CandidateCompare`)의 장소별 `UnverifiedTag`, 근거 모달(`EvidenceModal`)의 «확인 필요: 이 근거에 별도 미확인 항목 없음» 행
+- **사유:** 모든 장소에 «▲ 확인 필요»가 똑같이 붙어(운영시간·요금·예약은 어느 장소든 공공데이터로 확정 못 하므로) 정보가 없는 반복 잡음이 됐다. 원칙(TTJ047·048 «단정하지 않는다»)은 유지하고 **표시 방식만** 바꿨다 — 장소별 알약은 없애고 목록 하단 한 줄 안내(«운영시간·요금·예약은 공공데이터로 확정할 수 없어 방문 전 확인이 필요합니다»)로 모았다. 모달은 실제 사유(`note`)가 있을 때만 «확인 필요» 행을 보이고, 하단 안내 문단은 그대로 둔다.
+- **그대로 둔 것:** 문서 하단 «확인 필요» 섹션(TTJ048 고정), [확정] 전 미확인 경고 체크(TTJ047), 사진 «확인 필요»·기획 품질 카드의 «근거 확인 필요» — 확정 차단 규칙과 문서 계약에 연결돼 있다.
+
 ### 장소별 «추천 이유»에서 내부 점수·순위 숫자 제거, 기회 카드 근거와 같은 평문으로 통일 (`rag/attribution.py`)
 
 - **대상:** `attribution.build_reasons`(추천 이유 조립), `proposals/candidate_planning._reason_text`(이음 문자 `; `→공백), 테스트 `tests/rag/test_attribution_reasons.py`(신규)·`test_candidate_generation.py`, 스모크 `place_attribution_smoke.py`
