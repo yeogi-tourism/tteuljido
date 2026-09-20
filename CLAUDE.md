@@ -113,7 +113,8 @@ Main도 그 판단을 못 좁히는 경우(여러 파일 설계가 서로 모순
 - 스택: Next.js(TypeScript) + FastAPI(Python), 별도 배포(프론트/백 분리)
 - LLM API: **Google Gemini 확정** — 무료 티어, 카드 등록 불필요. `app/shared/llm/` 추상화 인터페이스로 격리(교체 시 도메인 코드 무변경). 모델: `gemini-3.5-flash-lite`(프로필 3종 공통, `LLM_MODEL_STRICT/_BALANCED/_CREATIVE`, 2026-09-14 Flash-Lite로 전환 — 구 `gemini-3.7-flash`는 무료 티어 RPD 20건뿐이라 하루 한도 소진 시 복구 불가), 임베딩: `gemini-embedding-2`(768차원)
 - 공공API: 한국관광공사 TourAPI/데이터랩 (방문자수, 집중률예측, 국문관광정보) — 공모전 필수 요건
-- 지역코드: 법정동 시군구 5자리(구 TourAPI 코드 아님). 시연 기본 지역: 부산 수영구(`26500`, 조직 `KTO` 한국관광공사의 기본 지역). 수집·카드 대상은 `COLLECT_TARGET_REGIONS` 19개 지역(`app/config.py`)
+- **화면에 나가는 문자열에 공사 지칭 금지** — 공모전 공지: «개발 서비스 내 '한국관광공사'·'KTO' 등 공사를 지칭하는 단어/로고 사용 금지». 프론트 소스만 보지 말고 **백엔드가 내려주는 문자열**(근거 `note`, 사진 촬영자 등 공공API 원문)과 **DB 값**(조직명·부서명)까지 본다. 표기는 «공공 관광데이터». 정확한 API명은 제출 서류(기능설명서)에서만 쓴다. 배포 전 `web-build` 전수 grep 0건 확인(`deployment-spec.md` 6-2)
+- 지역코드: 법정동 시군구 5자리(구 TourAPI 코드 아님). 시연 기본 지역: 부산 수영구(`26500`, 시연 조직 `DEMO` 관광기획센터의 기본 지역). 수집·카드 대상은 `COLLECT_TARGET_REGIONS` 19개 지역(`app/config.py`)
 - 기획안 원본: `../공고문/과제7·9 서비스 기획안.docx`
 
 ## 변경 이력

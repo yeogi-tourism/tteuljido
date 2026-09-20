@@ -136,11 +136,11 @@ def login(
         # 계정을 못 찾았어도 해시 검증에 쓰는 시간만큼 흘려보낸다 (F-A1)
         security.waste_password_time()
         _record_failure(db, attempt)
-        raise Unauthenticated("회사코드, 아이디 또는 비밀번호가 올바르지 않습니다.")
+        raise Unauthenticated("아이디 또는 비밀번호가 올바르지 않습니다.")
 
     if not security.verify_password(password, user.password_hash) or user.status != "active":
         _record_failure(db, attempt)
-        raise Unauthenticated("회사코드, 아이디 또는 비밀번호가 올바르지 않습니다.")
+        raise Unauthenticated("아이디 또는 비밀번호가 올바르지 않습니다.")
 
     # 성공 — 실패 카운터를 지운다
     attempt.failed_count = 0

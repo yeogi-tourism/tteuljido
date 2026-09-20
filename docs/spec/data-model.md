@@ -86,10 +86,10 @@ TTJ067. **운영자가 시드로 등록한다. 생성 API 없음.**
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
 | `id` | PK | |
-| `code` | varchar UQ | **회사코드** (`KTO`). 로그인 시 대소문자 무시 → **저장·비교 모두 대문자로 정규화** |
+| `code` | varchar UQ | **회사코드** (`DEMO`). 로그인 시 대소문자 무시 → **저장·비교 모두 대문자로 정규화** |
 | `name` | varchar | 한국관광공사 |
 | `org_type` | enum | `gov` `dmo` `agency` `durae` — 산출물 기본 묶음이 갈린다 (`requirements.md` 4.2) |
-| `ldong_code` | varchar(5) | 관할 지역 — **법정동 시군구 5자리** (예: `26500` 수영구 — 시연 조직 `KTO`의 기본 지역). 로그인 직후 지역 셀렉터 **초기값일 뿐 제약 아님** — `REGION`은 공용 데이터라 `GET /api/regions`로 아무 지역이나 고를 수 있다 (TTJ002) |
+| `ldong_code` | varchar(5) | 관할 지역 — **법정동 시군구 5자리** (예: `26500` 수영구 — 시연 조직 `DEMO`의 기본 지역). 로그인 직후 지역 셀렉터 **초기값일 뿐 제약 아님** — `REGION`은 공용 데이터라 `GET /api/regions`로 아무 지역이나 고를 수 있다 (TTJ002) |
 | `status` | enum | `active` `suspended` |
 | `created_at` | timestamptz | |
 

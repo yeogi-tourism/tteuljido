@@ -50,11 +50,7 @@ cp apps/web/.env.local.example apps/web/.env.local   # 프론트
 | `POSTGRES_PASSWORD` | 로컬 DB 비밀번호. `DATABASE_URL` 안의 비밀번호와 같아야 합니다 |
 | `SEED_ADMIN_PASSWORD` | 시드 관리자 계정의 초기 비밀번호 |
 
-시드 계정은 회사코드 **`KTO`(한국관광공사)** 하나에 직위 6단계 직원입니다 — 부장(관리자) `kto_ops`, 본부장
-`kto_exec`, 차장 `kto_dep`, 과장 `kto_mgr`, 대리 `kto_asst`, 사원 `kto_staff`. 이름은 가상이고 부서명은 공개 인사
-기사에 나온 실제 팀 이름입니다(`app/seeds.py`). 기본 지역은 부산 수영구입니다. 아이디를 `admin` 처럼 추측하기 쉬운 값으로
-두지 않은 것은 회사코드와 `admin` 만 알면 남의 계정을 잠글 수 있었기 때문입니다. **모든 계정의 초기 비밀번호는
-`SEED_ADMIN_PASSWORD` 이고 첫 로그인 때 바꿔야 합니다.** 시드는 이미 있는 계정을 건드리지 않아 여러 번 돌려도 안전합니다.
+시드 조직은 코드 **`DEMO`(관광기획센터)** 하나이고 기본 지역은 부산 수영구입니다(`app/seeds.py`). **심사용 공개 계정 `openapi`**(관리자)는 공모전 공지가 지정한 형식(`ID: openapi / PW: 2026openapi!`)이며, **이 계정만** 별도 비밀번호(`DEMO_PASSWORD`)와 `must_change_password=False` 를 씁니다 — 임시 비밀번호 상태로 두면 첫 로그인이 변경 화면에서 막히고, 심사위원이 바꾸는 순간 제출 서류의 값이 무효가 되며 세션도 끊기는데 비밀번호 찾기가 없어 복구할 수 없습니다. 직원 계정 5개(`demo_exec`·`demo_dep`·`demo_mgr`·`demo_asst`·`demo_staff`)의 초기 비밀번호는 `SEED_ADMIN_PASSWORD` 이고 첫 로그인 때 바꿔야 합니다. **조직명·부서명에 공사를 지칭하는 말을 쓰지 않습니다**(공모전 공지의 사용 금지 조항, `CLAUDE.md` 확정 사항). **로그인 화면에는 회사코드 칸이 없고** 프론트가 `ORG_CODE` 상수(`app/login/page.tsx`)를 채워 보냅니다 — 조직이 늘면 상수를 지우고 칸을 되살립니다. 시드는 이미 있는 계정을 건드리지 않아 여러 번 돌려도 안전합니다(옛 `KTO` 조직은 `_migrate_legacy_org()` 가 `DEMO` 로 이관하고 옛 `kto_*` 계정은 `_drop_legacy_users()` 가 지웁니다 — 기획을 가진 계정은 건너뛰고 경고만 남깁니다).
 
 `TOUR_API_SERVICE_KEY` 와 `LLM_API_KEY` 는 비워둬도 기동됩니다
 (해당 기능을 쓸 때만 필요).
@@ -125,9 +121,9 @@ docker compose exec api python -m app.jobs.opportunity             # 기회 카�
   → 계정 세션 정리 → 임베딩(하루 300건까지, 배치 사이 62초 대기). 실행 기록은 `job_run` 테이블·서버 `~/collect.log`.
 - 끄는 스위치(서버 `apps/api/.env` 에 넣고 api 재시작): `OPPORTUNITY_JOB_ENABLED=false`(카드 자동 재계산),
   `EMBEDDING_JOB_DAILY_CAP=0`(자동 임베딩). 시연 중 카드가 바뀌면 곤란하면 시연 전에 끕니다.
-- **시연·테스트 뒤 초기화**: `python scripts/reset_demo_org.py KTO [--yes]` — 그 회사가 만든 기획과 알림 읽음 기록만 지웁니다
+- **시연·테스트 뒤 초기화**: `python scripts/reset_demo_org.py DEMO [--yes]` — 그 회사가 만든 기획과 알림 읽음 기록만 지웁니다
   (계정·수집 데이터·카드는 그대로, `--yes` 없이는 지울 건수만 보여 줍니다). EC2 이미지에는 `scripts/`가 없어 서버 폴더를 마운트해
-  실행합니다: `docker compose -f docker-compose.demo.yml run --rm --no-deps -v $PWD/apps/api/scripts:/app/scripts:ro api python scripts/reset_demo_org.py KTO`.
+  실행합니다: `docker compose -f docker-compose.demo.yml run --rm --no-deps -v $PWD/apps/api/scripts:/app/scripts:ro api python scripts/reset_demo_org.py DEMO`.
 - 배포·서버 작업의 세부와 함정은 `docs/spec/deployment-spec.md` 6·7장, 날짜별 이력은 `docs/change-log.md`.
 
 ## 문서

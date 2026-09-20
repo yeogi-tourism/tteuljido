@@ -482,7 +482,7 @@ export async function fetchJson<T>(path: string, init?: RequestInit): Promise<T>
 ⑫ https://<도메인>/       → 프론트 화면 확인
    https://<도메인>/api/health → 200 확인, 응답 `data`로 적재 건수 확인 (demo 는 `/api/docs`·`/api/openapi.json`을 끈다 — 404 가 정상)
 ⑬ DB 마이그레이션 + 프롬프트 시드 (prompt-spec 9-2)
-   + 회사·관리자 계정 시드 (TTJ067) — 시연 조직 `KTO`(한국관광공사) 직원 6명(직위 사원~본부장) 포함
+   + 회사·관리자 계정 시드 (TTJ067) — 시연 조직 `DEMO`(관광기획센터) — 심사용 공개 계정 `openapi` + 직원 5명 포함(옛 `KTO` 는 시드가 이관)
 ⑭ **로컬 pg_dump 백업을 EC2 DB로 restore** — 아래 6-1a. 로컬에서 이미
    청킹·임베딩까지 끝낸 지역은 이 한 단계로 끝난다
 ⑮ **로컬에 없던 지역만** 수집 배치 실행(증분) → 데이터 확인
@@ -563,6 +563,12 @@ docker compose logs -f api    # 기동 확인 후 Ctrl+C
 - **백엔드 배포 순서(마이그레이션 있는 경우, 2026-09-20 실행):** `pg_dump` 백업 → `docker compose -f docker-compose.demo.yml build api` → `run --rm --no-deps api alembic upgrade head` → `up -d api` → `/api/health`·`alembic current` 확인. 새 컬럼이 기본값이 있는 추가형이면 옛 api 가 도는 동안 적용해도 안전하다.
 - **`deploy-web.sh`는 로컬에서 `npm ci`+`next build`를 돌려 `apps/web/.next`를 운영 빌드로 덮어쓴다 — 로컬 `next dev`를 켜 둔 채 돌리면 개발 서버가 500 이 난다.** 배포 전에 개발 서버를 끄고, 끝난 뒤 `rm -rf apps/web/.next` 후 `npm run dev`를 다시 띄운다.
 - **로컬에서 만든 임베딩은 EC2 에서 다시 만들지 않고 병합한다.** 전체 덤프 복원은 EC2 에 쌓인 데이터(계정·기획·`job_run`)를 덮으므로, `place` id 집합이 같은지 해시로 확인한 뒤 `place_chunk`만 `COPY`로 내보내 EC2 에서 임시 테이블 → `INSERT ... ON CONFLICT DO NOTHING`(없는 청크) + `content_hash`가 같은 행만 `UPDATE`(임베딩)로 합친다(`change-log.md` 2026-09-19).
+
+- **[2026-09-20 밤 실행 기록] EC2 에서 `git fetch origin` 이 실패했는데 이어 쓴 `git reset --hard origin/develop` 가 성공해 낡은 로컬 ref(PR #57)로 후퇴했다.** fetch 실패가 reset 을 막지 않는다. reflog(`git reflog`)로 이전 커밋(`cfeecc6`)에 되돌렸고 컨테이너 재기동 전이라 서비스 영향은 없었다. **EC2 에서는 `git reset --hard origin/...` 를 쓰지 않는다 — 위 번들 절차만 쓴다**(`git bundle create x.bundle <서버 커밋>..develop` → `scp` → `git fetch ~/x.bundle develop:refs/bundle/x && git reset --hard refs/bundle/x`).
+- **api 는 코드가 이미지에 들어간다**(`Dockerfile` 의 `COPY . .`, 볼륨 마운트는 `.env` 뿐) — `restart api` 로는 새 코드가 안 올라간다. **`build api` → `up -d api`.** 웹은 `web-build/` 를 마운트하므로 `rsync` 후 `restart web` 이면 된다.
+- **배포 전 `web-build/` 전수 grep**: `grep -rl '한국관광공사\|한국관광데이터랩' web-build` 이 0건이어야 한다. 공사 지칭이 pre-rendered `.html`·`.rsc` 에 박히므로 소스만 고치고 옛 빌드를 두면 라이브에 남는다(2026-09-20 18:37 빌드가 그랬다). `apps/web/.next` 의 `*.map` 은 배포되지 않는다. `.dylib` 같은 바이너리 안의 우연한 바이트열(`KTO`)은 무시한다.
+- **시드 이관 실행 순서(실행함):** `pg_dump` 백업(`~/backup-pre-compliance-20260920-1235.sql.gz`, 41MB) → 코드 갱신 → `build api` → `up -d api` → `docker compose exec -T api python -m app.seeds`(`KTO`→`DEMO` 이관, `openapi` 생성, 옛 `kto_*` 삭제 — **기획을 가진 계정은 RESTRICT 라 건너뛴다**). `kto_ops` 는 확정 기획 2건이 있어 남았고, 사용자 승인 후 그 기획 2건(편집이력 6건은 CASCADE)과 계정을 SQL 로 삭제했다. 원격 DB 를 직접 수정하는 명령은 자동 권한 분류기가 막을 수 있어 사용자 확인을 받는다.
+- **`evidence` 는 다형 소유(`owner_type`+`owner_id`)라 FK CASCADE 가 없다** — 기획을 지워도 근거 행이 고아로 남는다(2026-09-20 삭제 뒤 198행). 화면에 나오지 않아 두었다.
 
 ### 6-3. 롤백
 
@@ -700,7 +706,7 @@ tteuljido.duckdns.org {
 }
 ```
 
-> **심사 시연용 계정은 시드에 포함한다** — 한국관광공사(`KTO`) 직원 6명(2026-09-20 갱신, 이전에는 곡성군청·춘천투어 각 1개). 초기 비밀번호는 `SEED_ADMIN_PASSWORD`, 첫 로그인 때 변경한다. PT 자료에 회사코드·아이디를 명시하고 비밀번호는 문서·저장소에 적지 않는다.
+> **심사 시연용 계정은 시드에 포함한다** — 조직 `DEMO`(관광기획센터)의 공개 계정 `openapi`(공지 지정 형식, `must_change_password=False`)와 직원 5명(2026-09-20 갱신, 이전에는 `KTO` 직원 6명·그 전엔 곡성군청·춘천투어). **직원 계정**의 초기 비밀번호는 `SEED_ADMIN_PASSWORD`, 첫 로그인 때 변경한다. `openapi` 의 값은 제출 서류에 공개되는 자격증명이라 코드(`DEMO_PASSWORD`)에 둔다 — 직원 계정과 비밀번호를 공유하지 않는다.
 >
 > ⚠️ **[체험 계정] 버튼은 만들지 않기로 뒤집혔다** [2026-08-19 코드 확인, `app/login/page.tsx`].
 > 원래 이 문단은 "버튼이 그 계정으로 실제 로그인시킨다"였는데, **그 버튼이 동작하려면 비밀번호를
@@ -830,7 +836,7 @@ find ~/backup -name 'db-*.sql.gz' -mtime +7 -delete
 **기능**
 - [ ] T-S 인젝션 회귀 세트 전량 통과 (T-S-01~13)
 - [ ] **T-A 계정·권한 필수 항목 통과 (T-A-01·02·05·07)**
-- [ ] **심사 시연 계정(`KTO` 직원)으로 실제 로그인 확인** — 시연에 쓸 계정은 미리 로그인해 비밀번호를 바꿔 둔다(첫 로그인 변경 화면이 시연 중에 뜨지 않게)
+- [ ] **심사용 공개 계정(`openapi`)으로 실제 로그인 확인** — 이 계정은 `must_change_password=False` 라 비밀번호 변경 화면이 뜨지 않아야 한다(뜨면 시드가 안 돈 것)
 - [ ] 로그인 화면에 **[체험 계정] 버튼이 없는지** 확인 (있으면 번들에 비밀번호가 박힌 것 — 8-3)
 - [ ] 로그에 `serviceKey`·비밀번호 평문 0건
 - [ ] PDF 인쇄가 Chrome·Edge·Safari에서 깨지지 않음 (TTJ057)
