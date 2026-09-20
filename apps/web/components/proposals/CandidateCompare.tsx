@@ -89,9 +89,20 @@ export function CandidateCompare({
                   </div>
                 </dl>
                 {proposalStatus === "confirmed" ? (
-                  <p className="mt-auto w-full rounded-md bg-success-bg px-3 py-2 text-center text-xs font-medium text-success">
-                    {active ? "확정된 코스" : "확정 후 변경 불가"}
-                  </p>
+                  active ? (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      className="mt-auto w-full"
+                      onClick={() => onSelect(candidate.id)}
+                    >
+                      확정된 코스 보기 <CaretRightIcon size={14} aria-hidden />
+                    </Button>
+                  ) : (
+                    <p className="mt-auto w-full rounded-md bg-success-bg px-3 py-2 text-center text-xs font-medium text-success">
+                      확정 후 변경 불가
+                    </p>
+                  )
                 ) : (
                   <Button
                     size="sm"
