@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BellRingingIcon, CheckIcon } from "@phosphor-icons/react/dist/ssr";
+import { BellRingingIcon } from "@phosphor-icons/react/dist/ssr";
 import { getOpportunities, markOpportunityRead } from "@/lib/api/opportunities";
 import { useAsync } from "@/lib/useAsync";
 import { useRegion } from "@/lib/regionContext";
@@ -156,11 +156,8 @@ function AlertRow({
       <span className="text-sm text-fg-muted">{reasonWithoutRegion(card)}</span>
       <EvidenceBadge evidence={cardEvidence(card)} onOpen={onOpenEvidence} />
       <span className="ml-auto flex items-center gap-1">
-        <Button variant="ghost" size="sm" onClick={onRead}>
-          <CheckIcon size={14} weight="bold" aria-hidden />
-          읽음 처리
-        </Button>
-        {/* 상세로 이동하면 본 알림이므로 함께 읽음 처리한다 */}
+        {/* 상세로 이동하면 본 알림이므로 함께 읽음 처리한다 — 행마다 버튼은 "보기" 하나만 둔다.
+            보지 않고 치우려면 상단의 "모두 읽음 처리"를 쓴다 */}
         <Link
           href={`/dashboard?region=${card.regionCode}#${card.id}`}
           onClick={onRead}

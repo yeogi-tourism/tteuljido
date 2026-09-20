@@ -53,13 +53,16 @@ const RegionContext = createContext<RegionState | null>(null);
 export function RegionProvider({ children }: { children: React.ReactNode }) {
   const [regions, setRegions] = useState<Region[]>([]);
   const [ldongCode, setLdongCode] = useState(DEFAULT_LDONG);
-  const { session } = useSession();
+  const { session, mustChangePassword } = useSession();
   const orgCode = session?.org.code ?? null;
   const orgLdongCode = session?.org.ldongCode ?? null;
   // 이 조직으로 이미 기본값을 확정했는지 — 조직이 바뀌면(로그아웃 후 다른
   // 계정 로그인) 다시 확정해야 하므로 "실행 여부"가 아니라 "어느 orgCode로
   // 실행했는지"를 기억한다.
   const appliedOrg = useRef<string | null>(null);
+  // 직전 렌더의 orgCode. "로그인돼 있다가 로그아웃됐다"는 전이만 잡으려고 든다 —
+  // orgCode 가 null 인 것만 보면 새로고침 직후(세션 확인 전)에도 걸려 저장된 선택이 지워진다.
+  const prevOrg = useRef<string | null>(null);
 
   useEffect(() => {
     // `/api/regions`는 로그인해야 응답한다 — `RegionProvider`는 공개 랜딩
@@ -67,7 +70,11 @@ export function RegionProvider({ children }: { children: React.ReactNode }) {
     // 호출하면 401(`UNAUTHENTICATED`)이 그대로 터져 로그인 화면 위에 런타임
     // 에러 화면이 뜬다 — 로그인 아이디를 바꿔 가며 테스트하던 중 재현됐다.
     // 조직이 확인된 뒤에만 부른다.
-    if (!orgCode) return;
+    // 임시 비밀번호 상태에서는 서버가 이 API를 403(PASSWORD_CHANGE_REQUIRED)으로
+    // 막는다 — 그때 부르면 처리되지 않은 에러가 런타임 에러 화면으로 뜨고, 비밀번호를
+    // 바꾼 뒤에도 orgCode 가 그대로라 지역 목록을 다시 안 불러 관할 지역 기본값이
+    // 적용되지 않았다. 변경이 끝나(mustChangePassword=false) 다시 실행되게 의존성에 둔다.
+    if (!orgCode || mustChangePassword) return;
     let alive = true;
     getRegions()
       .then((res) => {
@@ -77,12 +84,30 @@ export function RegionProvider({ children }: { children: React.ReactNode }) {
         // 요청 도중 세션이 끊겼을 수 있다 — 지역 목록 없이도 화면은
         // 정상 동작해야 한다(선택기가 "선택 가능한 지역이 없습니다"로
         // 빈 상태를 보여준다). 그 외 에러는 그대로 드러낸다.
-        if (error instanceof ApiError && error.code === "UNAUTHENTICATED") return;
+        if (
+          error instanceof ApiError &&
+          (error.code === "UNAUTHENTICATED" ||
+            error.code === "PASSWORD_CHANGE_REQUIRED")
+        )
+          return;
         throw error;
       });
     return () => {
       alive = false;
     };
+  }, [orgCode, mustChangePassword]);
+
+  // 로그아웃하면 저장된 지역 선택을 지운다 — 같은 탭에서 다시 로그인했을 때 이전에 고른 지역이
+  // 남아 있으면 시연·검수에서 첫 화면이 매번 달라진다. 다음 로그인은 조직 관할 지역(기본 지역)에서
+  // 시작한다. appliedOrg 를 비워야 같은 조직으로 다시 들어와도 기본값 적용 effect 가 다시 돈다.
+  useEffect(() => {
+    if (prevOrg.current && !orgCode) {
+      appliedOrg.current = null;
+      Object.keys(sessionStorage)
+        .filter((k) => k === STORAGE_KEY || k.startsWith(`${STORAGE_KEY}:`))
+        .forEach((k) => sessionStorage.removeItem(k));
+    }
+    prevOrg.current = orgCode;
   }, [orgCode]);
 
   useEffect(() => {

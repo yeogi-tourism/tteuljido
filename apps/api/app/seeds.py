@@ -53,18 +53,62 @@ SEED_ORGS = [
         },
     },
     {
-        "code": "SUYEONG",
-        "name": "수영구청",
-        "org_type": "gov",
+        # 전국 단위 기관이라 관할이 하나로 정해지지 않는다. `ldong_code`는 접근 제한이 아니라
+        # 처음 열 때의 기본 지역일 뿐이라(지역 선택기로 어디든 볼 수 있다) 시연 지역인
+        # 수영구를 둔다. 조직 유형은 관광재단·DMO(`dmo`)가 공공 관광기관에 가장 가깝다.
+        "code": "KTO",
+        "name": "한국관광공사",
+        "org_type": "dmo",
         "ldong_code": "26500",  # 부산광역시 수영구 (`region` 테이블 실측)
         "admin": {
-            "login_id": "sy_ops",
-            "name": "수영구청 관리자",
-            "department": "관광진흥과",
-            "title": "과장",
+            "login_id": "kto_ops",
+            "name": "이준호",
+            "department": "지역균형관광팀",
+            "title": "부장",
         },
+        # 직위는 사원 → 대리 → 과장 → 차장 → 부장 → 임원(본부장) 6단계를 모두 둔다.
+        # 부서명은 2025~2026년 공개 인사 발령 기사에 나온 실제 팀·본부 이름이고, 이름은 가상이다.
+        # 팀의 상위 실 소속은 확인하지 못해 "실" 단위는 적지 않았다. 3~5급 등 급수 호칭도 확인하지
+        # 못해 직함(표시값)만 쓴다 — 권한은 admin/member 두 개뿐이다.
+        "staff": [
+            {"login_id": "kto_exec", "name": "최수현", "department": "국민관광본부", "title": "본부장"},
+            {"login_id": "kto_dep", "name": "박서윤", "department": "관광데이터허브팀", "title": "차장"},
+            {"login_id": "kto_mgr", "name": "정민서", "department": "지역균형관광팀", "title": "과장"},
+            {"login_id": "kto_asst", "name": "강예린", "department": "관광데이터서비스팀", "title": "대리"},
+            {"login_id": "kto_staff", "name": "윤도현", "department": "국민관광전략팀", "title": "사원"},
+        ],
     },
 ]
+
+
+def _ensure_user(db, org: Organization, code: str, spec: dict, *, role: str) -> None:
+    """이미 있는 계정은 건드리지 않는다(비밀번호를 바꿨어도 그대로)."""
+    existing = db.scalar(
+        select(AppUser).where(AppUser.org_id == org.id, AppUser.login_id == spec["login_id"])
+    )
+    label = "관리자" if role == "admin" else "직원"
+    if existing is not None:
+        print(f"[seed] {label} 존재: {code}/{spec['login_id']} — 건너뜀")
+        return
+
+    db.add(
+        AppUser(
+            org_id=org.id,
+            login_id=spec["login_id"],
+            password_hash=security.hash_password(settings.SEED_ADMIN_PASSWORD),
+            name=spec["name"],
+            department=spec["department"],
+            title=spec["title"],
+            role=role,
+            status="active",
+            # 시드 계정도 예외가 아니다 — 첫 로그인 때 비밀번호를 바꿔야 한다
+            must_change_password=True,
+        )
+    )
+    print(
+        f"[seed] {label} 생성: {code}/{spec['login_id']} "
+        f"(초기 비밀번호는 SEED_ADMIN_PASSWORD, 첫 로그인 시 변경 필요)"
+    )
 
 
 def run() -> None:
@@ -100,35 +144,9 @@ def run() -> None:
             else:
                 print(f"[seed] 회사 존재: {code} — 건너뜀")
 
-            admin_spec = spec["admin"]
-            existing = db.scalar(
-                select(AppUser).where(
-                    AppUser.org_id == org.id,
-                    AppUser.login_id == admin_spec["login_id"],
-                )
-            )
-            if existing is not None:
-                print(f"[seed] 관리자 존재: {code}/{admin_spec['login_id']} — 건너뜀")
-                continue
-
-            db.add(
-                AppUser(
-                    org_id=org.id,
-                    login_id=admin_spec["login_id"],
-                    password_hash=security.hash_password(settings.SEED_ADMIN_PASSWORD),
-                    name=admin_spec["name"],
-                    department=admin_spec["department"],
-                    title=admin_spec["title"],
-                    role="admin",
-                    status="active",
-                    # 시드 계정도 예외가 아니다 — 첫 로그인 때 비밀번호를 바꿔야 한다
-                    must_change_password=True,
-                )
-            )
-            print(
-                f"[seed] 관리자 생성: {code}/{admin_spec['login_id']} "
-                f"(초기 비밀번호는 SEED_ADMIN_PASSWORD, 첫 로그인 시 변경 필요)"
-            )
+            _ensure_user(db, org, code, spec["admin"], role="admin")
+            for staff_spec in spec.get("staff", []):
+                _ensure_user(db, org, code, staff_spec, role="member")
 
         db.commit()
     finally:
