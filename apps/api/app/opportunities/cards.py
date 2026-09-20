@@ -323,7 +323,7 @@ def build_dispersion_card(
     # 사용자에게 보이는 문장이라 집중률 값·임계치는 싣지 않는다 (수치는 score_inputs 에 남는다)
     reason = (
         f"{region_label} — 일부 관광지에 방문이 몰릴 것으로 예측되어 방문 분산을 제안합니다. "
-        f"근거: 관광공사 데이터로 확인된 중심 관광지 {len(shown)}곳과 "
+        f"근거: 공공 관광데이터로 확인된 중심 관광지 {len(shown)}곳과 "
         f"함께 둘러볼 분산 후보 {shown_unique_candidates}곳."
     )
 
