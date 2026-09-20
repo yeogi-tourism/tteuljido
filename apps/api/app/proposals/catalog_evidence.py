@@ -7,6 +7,7 @@ from collections import defaultdict
 
 from sqlalchemy import select
 
+from app.places.roles import visit_role as _visit_role
 from app.places.models import Place, PlaceTheme
 from app.rag.evidence import api_category
 from app.rag.schema import EvidencePackage, EvidencePlace
@@ -42,9 +43,7 @@ def verified_themes(db, place_ids):
 
 
 def visit_role(place):
-    if place.content_type_id != "39":
-        return None
-    return "cafe" if (place.lcls_systm3 or "").startswith("FD05") else "meal"
+    return _visit_role(place)
 
 
 def eligible(place, conditions, themes):
