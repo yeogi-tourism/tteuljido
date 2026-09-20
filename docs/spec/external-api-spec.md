@@ -324,6 +324,9 @@ A1은 초기 적재 1회라 이틀에 나눠 받으면 증설 없이 끝난다.
 | `ldongCode2` | **`REGION` 마스터 적재** | `lDongRegnCd` `lDongListYn` | TTJ002, 012 |
 | `lclsSystmCode2` | 신분류체계 코드 | `lclsSystm1~3` `lclsSystmListYn` | TTJ010 |
 
+**`detailCommon2` 소개문(`overview`) 실측 (2026-09-21).** 소개문은 관광공사가 쓰는 글이 아니라 **장소 운영자·지자체가 등록한 정보**라 비어 있는 장소가 있다. 응답이 `no_data`(상세 자체 없음)이거나 `overview` 가 빈 값으로 오며, **재호출해도 나오지 않는다**(수집을 끝낸 7개 지역 3,000여 곳 중 8곳 — 숙박·캠핑·일부 음식점). 목록 조회(`areaBasedList2`)는 이름·주소·분류만 준다. 소개문 청크(`source_api = A1:detailCommon2`)와 목록 청크(`A1:areaBasedList2`)는 둘 다 `chunk_type = overview` 라서, **«overview 청크가 있으면 건너뛴다»로 판단하면 목록 청크만 있는 장소의 소개문을 영원히 못 받는다**(장소 5,296곳 중 소개문 보유 46% 였던 원인 — `collect_chunks.collect_overview_chunk_of_place` 가 `source_api`·`lang`·`deleted_at` 까지 봐야 한다).
+
+
 ⚠️ **v4.4에서 `areaCode2`·`categoryCode2`가 삭제됐다.** 이전 판 문서를 보고 만든 코드는 여기서 깨진다.
 지역은 `ldongCode2`(법정동), 분류는 `lclsSystmCode2`(신분류체계)로 대체됐다. 자세한 건 5장.
 
