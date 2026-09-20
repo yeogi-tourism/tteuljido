@@ -180,5 +180,5 @@ def test_promo_uses_sourced_photo_without_auto_selection(monkeypatch):
     monkeypatch.setattr(service, "_photos", lambda *_: [photo])
     monkeypatch.setattr(service, "_place_overviews", lambda *_: {})
     result = service.promo(SimpleNamespace(), "p", "org")
-    assert result.cardNews[1].imageUrl == photo["url"]
+    assert result.cardNews[1].imageUrl == "/api/proposals/p/promo-image/m1"
     assert result.cardNews[1].imageMediaId == "m1"
