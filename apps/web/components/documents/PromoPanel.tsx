@@ -12,9 +12,8 @@ import { useToast } from "@/components/ui/Toast";
 const PALETTES = ["lagoon", "paper", "night"] as const;
 type CardNewsItem = PromoResponse["cardNews"][number];
 
-function languageLabel(lang: string) {
-  return ({ en: "영어", ja: "일본어", zh: "중국어", "zh-CN": "중국어 간체", "zh-TW": "중국어 번체" } as Record<string, string>)[lang] ?? "공식 다국어";
-}
+/** 공식 다국어는 영문(A10)만 수집한다 — `app/places/lang_content.py::SUPPORTED_LANGS` */
+const LANG_LABEL: Record<string, string> = { en: "영문" };
 
 /**
  * 사진 후보 한 장. 썸네일은 공공API 가 준 외부 URL 이라 `<img>` 로 직접 띄운다
@@ -271,14 +270,16 @@ export function PromoPanel({ proposalId }: { proposalId: string }) {
       </section>
     </div>
     {data.languages.length > 0 && <details className="studio-details">
-      <summary>공식 다국어 관광정보 <span>{data.languages.reduce((sum, group) => sum + group.availablePlaces, 0)}개 장소 제공</span></summary>
-      <div className="grid gap-4 sm:grid-cols-2">{data.languages.map(group=><article key={group.lang}>
-        <strong>{languageLabel(group.lang)} · {group.availablePlaces}/{group.totalPlaces}곳 제공 <span className="font-normal text-fg-subtle">({sourceApiLabel(group.sourceApi)})</span></strong>
-        {group.items.map(item=><div key={item.contentId} className="mt-3">
-          <b>{item.placeName}{item.titleEn ? ` · ${item.titleEn}` : ""}</b>
-          <p>{item.available ? (item.overview || item.title || "공식 다국어 소개문이 없습니다.") : "이 장소의 공식 다국어 관광정보는 아직 제공되지 않습니다."}</p>
-        </div>)}
-      </article>)}</div>
+      <summary>다국어 소개문 <span>{data.languages.reduce((n,l)=>n+l.availablePlaces,0)}곳 제공</span></summary>
+      {data.languages.map(l=><div key={l.lang} className="flex flex-col gap-3">
+        <strong className="text-sm">{LANG_LABEL[l.lang] ?? l.lang} · {l.totalPlaces}곳 중 {l.availablePlaces}곳 제공 <span className="font-normal text-fg-subtle">({sourceApiLabel(l.sourceApi)})</span></strong>
+        {l.availablePlaces === 0
+          ? <p>이 코스의 장소에는 공식 다국어 관광정보가 아직 없습니다. 임의로 번역하지 않습니다.</p>
+          : <div className="grid gap-4 sm:grid-cols-2">{l.items.filter(i=>i.available).map(i=><article key={i.contentId}>
+              <strong>{i.placeName}{i.titleEn ? ` · ${i.titleEn}` : ""}</strong>
+              <p>{i.overview ?? "공식 소개문이 비어 있습니다."}</p>
+            </article>)}</div>}
+      </div>)}
     </details>}
     {data.photos.length > 0 && <details className="studio-details">
       <summary>사진 출처와 사용 후보 <span>{data.photos.length}장</span></summary>
