@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from html import unescape
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -183,9 +184,37 @@ _THEME_NARRATIVE_FIELDS: dict[str, list[tuple[str, str]]] = {
         ("operDeCl", "운영 요일"),
         ("manageSttus", "운영 상태"),
     ],
+    # A6·A16 은 목록 응답에 서술 필드가 없다 — `places/collect_theme_details.py` 가 상세 API
+    # (`detailWithTour2`·`detailPetTour2`)로 받아 `PLACE_THEME.detail` 에 채운 값을 쓴다.
+    "A6": [
+        ("parking", "주차"),
+        ("route", "출입 경로"),
+        ("wheelchair", "휠체어"),
+        ("elevator", "엘리베이터"),
+        ("restroom", "화장실"),
+        ("exit", "출입구"),
+        ("publictransport", "대중교통"),
+        ("ticketoffice", "매표소"),
+        ("helpdog", "보조견"),
+        ("guidehuman", "안내 인력"),
+        ("braileblock", "점자블록"),
+        ("audioguide", "오디오 안내"),
+        ("signguide", "수화 안내"),
+        ("stroller", "유모차"),
+        ("lactationroom", "수유실"),
+        ("handicapetc", "지체장애 기타"),
+        ("blindhandicapetc", "시각장애 기타"),
+        ("hearinghandicapetc", "청각장애 기타"),
+        ("infantsfamilyetc", "영유아 가족 기타"),
+    ],
     "A16": [
         ("acmpyPsblCpam", "동반 가능 범위"),
+        ("acmpyTypeCd", "동반 구분"),
         ("acmpyNeedMtr", "필요 준비물"),
+        ("relaPosesFclty", "반려동물 시설"),
+        ("relaFrnshPrdlst", "비치 품목"),
+        ("relaRntlPrdlst", "대여 품목"),
+        ("relaPurcPrdlst", "구매 품목"),
         ("etcAcmpyInfo", "기타 안내"),
     ],
     "A8": [
@@ -199,6 +228,16 @@ _THEME_NARRATIVE_FIELDS: dict[str, list[tuple[str, str]]] = {
 _THEME_LEAD_FIELD: dict[str, str] = {"A7": "lineIntro", "A8": "crsSummary"}
 
 
+_TAG = re.compile(r"<[^>]+>")
+_SPACES = re.compile(r"\s+")
+
+
+def _clean_value(value: Any) -> str:
+    """공공API 상세 값의 `<br />`·HTML 엔티티·겹친 공백을 걷어 읽을 수 있는 한 줄로 만든다."""
+    text = _TAG.sub(" ", unescape(str(value)))
+    return _SPACES.sub(" ", text).strip()
+
+
 def build_theme_detail_text(
     *,
     source_api: str,
@@ -206,9 +245,9 @@ def build_theme_detail_text(
     sub_theme_name: str | None,
     detail: dict[str, Any] | None,
 ) -> str:
-    """`PLACE_THEME` 1행 → 자연어 문장. A6·A11은 서술형 필드가 없어 테마·하위테마
-    사실만 담은 최소 문장 하나로 그친다. A7·A8·A16은 원문 필드를 재작성 없이 그대로
-    옮긴다(그래야 F-R1 "원본 복원"이 성립한다)."""
+    """`PLACE_THEME` 1행 → 자연어 문장. A11 은 서술형 필드가 없어 테마·하위테마 사실만 담은
+    최소 문장 하나로 그친다. A6·A16 은 상세 API 로 받은 필드가 있으면 테마 문장 뒤에 이어 붙이고
+    (없으면 최소 문장), A7·A8 은 원문 필드를 재작성 없이 그대로 옮긴다(그래야 F-R1 "원본 복원"이 성립한다)."""
     detail = detail or {}
     fields = _THEME_NARRATIVE_FIELDS.get(source_api, [])
     parts: list[str] = []
@@ -222,14 +261,17 @@ def build_theme_detail_text(
     for key, label in fields:
         if key == lead_key:
             continue
-        value = detail.get(key)
+        value = _clean_value(detail.get(key) or "")
         if not value:
             continue
         parts.append(f"{label}: {value}." if label else f"{value}.")
 
+    subtheme = f" ({sub_theme_name})" if sub_theme_name else ""
+    tag = f"이 장소는 '{theme}' 테마{subtheme}로 소개된 장소다."
     if not parts:
-        subtheme = f" ({sub_theme_name})" if sub_theme_name else ""
-        parts.append(f"이 장소는 '{theme}' 테마{subtheme}로 소개된 장소다.")
+        parts.append(tag)
+    elif source_api in ("A6", "A16"):
+        parts.insert(0, tag)  # 상세 조건 앞에 테마 이름을 남겨 검색이 테마로도 잡히게 한다
 
     return " ".join(parts)
 
