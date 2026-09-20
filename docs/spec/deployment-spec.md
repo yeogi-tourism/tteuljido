@@ -557,6 +557,10 @@ docker compose logs -f api    # 기동 확인 후 Ctrl+C
 - **DB 스키마가 바뀌면 배포 전에 `pg_dump` 백업**(`~/backup/db-pre-deploy-*.sql.gz`). demo compose 의 api 는 기동 시 `alembic upgrade head`를 먼저 실행하므로 `up -d api`만으로 마이그레이션이 적용된다.
 - **`Caddyfile`이 바뀌었으면 `docker compose exec caddy caddy reload`** — 컨테이너가 파일을 읽기 전용으로 마운트해 두므로 파일 교체만으로는 반영되지 않는다.
 - **프론트는 `deploy-web.sh` 전에 `web-build`를 `web-build.prev`로 복사**해 두면 즉시 롤백된다.
+- **작업 폴더에 커밋 안 된 수정이 있으면 `deploy-web.sh`가 그대로 빌드에 넣는다**(2026-09-20 실측 — 다른 세션이 편집 중인 파일 3개가 생겨 있었다). 그럴 땐 커밋된 상태만 깨끗한 사본에서 빌드한다: `git archive <커밋> apps/web | tar -x -C <임시폴더>` → 임시폴더의 `apps/web`에 `node_modules`를 `cp -Rc`로 복사 → 아래 두 환경변수를 지정해 `npm run build` → `.next/standalone` 조립·`rsync`. 끝나면 임시폴더를 지운다.
+- **스크립트를 쓰지 않고 수동으로 빌드·재시작할 때 두 가지를 빠뜨리지 말 것.** ① `NEXT_PUBLIC_API_BASE_URL=`(빈 문자열)과 `NEXT_PUBLIC_DATA_SOURCE=api`를 명령에 붙인다 — 안 붙이면 `.env.local`의 `localhost:8000`이 번들에 박혀 접속자 브라우저가 자기 PC로 요청한다(빌드 후 `grep -rl localhost:8000 .next/static`이 0개인지 확인). ② 서버의 compose 명령은 전부 `-f docker-compose.demo.yml`을 붙인다 — 기본 파일(`docker-compose.yml`)에는 `web`·`caddy`가 없어 `docker compose restart web`이 "no such service: web"으로 실패한다.
+- **서버 브랜치가 이미 `deploy-develop`에 체크아웃돼 있으면 `git fetch <bundle> develop:refs/heads/deploy-develop`가 거부된다.** `git bundle create x.bundle <서버 커밋>..develop` → `scp` → 서버에서 `git fetch /tmp/x.bundle develop && git merge --ff-only FETCH_HEAD`.
+- **백엔드 배포 순서(마이그레이션 있는 경우, 2026-09-20 실행):** `pg_dump` 백업 → `docker compose -f docker-compose.demo.yml build api` → `run --rm --no-deps api alembic upgrade head` → `up -d api` → `/api/health`·`alembic current` 확인. 새 컬럼이 기본값이 있는 추가형이면 옛 api 가 도는 동안 적용해도 안전하다.
 - **`deploy-web.sh`는 로컬에서 `npm ci`+`next build`를 돌려 `apps/web/.next`를 운영 빌드로 덮어쓴다 — 로컬 `next dev`를 켜 둔 채 돌리면 개발 서버가 500 이 난다.** 배포 전에 개발 서버를 끄고, 끝난 뒤 `rm -rf apps/web/.next` 후 `npm run dev`를 다시 띄운다.
 - **로컬에서 만든 임베딩은 EC2 에서 다시 만들지 않고 병합한다.** 전체 덤프 복원은 EC2 에 쌓인 데이터(계정·기획·`job_run`)를 덮으므로, `place` id 집합이 같은지 해시로 확인한 뒤 `place_chunk`만 `COPY`로 내보내 EC2 에서 임시 테이블 → `INSERT ... ON CONFLICT DO NOTHING`(없는 청크) + `content_hash`가 같은 행만 `UPDATE`(임베딩)로 합친다(`change-log.md` 2026-09-19).
 
