@@ -4,7 +4,8 @@ from fastapi import APIRouter, Query
 from sqlalchemy import func, select
 
 from app.auth.deps import CurrentUser, DbSession
-from app.places.models import PlaceTheme
+from app.places.models import Place, PlaceTheme
+from app.places.matching import normalize
 from app.proposals.course_editing import search_place_options
 from app.proposals.schema import (
     Conditions,
@@ -86,6 +87,26 @@ def theme_availability(
         .group_by(PlaceTheme.theme)
     ).all()
     counts = {theme: count for theme, count in rows}
+    # 캠핑(A7)·걷기(A8)는 PLACE와 다른 원천 ID를 써 place_id가 비어 있다.
+    # 지역과 정규화한 장소명이 일치하는 검증 테마도 선택지 개수에 포함한다.
+    place_names = {
+        normalize(name)
+        for name in db.scalars(select(Place.name).where(Place.region_id == region.id)).all()
+    }
+    matched_theme_names: dict[str, set[str]] = {theme: set() for theme in ("걷기", "캠핑")}
+    for theme_row in db.scalars(
+        select(PlaceTheme).where(
+            PlaceTheme.region_id == region.id,
+            PlaceTheme.place_id.is_(None),
+            PlaceTheme.verified.is_(True),
+            PlaceTheme.theme.in_(("걷기", "캠핑")),
+        )
+    ):
+        source_name = theme_row.source_name_normalized or ""
+        if source_name in place_names:
+            matched_theme_names[theme_row.theme].add(source_name)
+    for theme, names in matched_theme_names.items():
+        counts[theme] = counts.get(theme, 0) + len(names)
     return ThemeAvailabilityResponse(
         themes=[
             ThemeAvailability(theme=theme, count=counts.get(theme, 0))
