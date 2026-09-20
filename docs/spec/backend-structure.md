@@ -61,8 +61,12 @@ apps/api/
 │   │
 │   ├── jobs/                      # 팀원1 — 수집 작업 스케줄링 (TTJ016)
 │   │   ├── models.py              # JOB_RUN — job(=collect_*.run() 1회) 단위 실행 이력
-│   │   └── collect.py             # `python -m app.jobs.collect` — cron 03:00 진입점.
-│   │                               # 6개 수집기 + derive_metrics 를 주기별로 순서대로 호출
+│   │   ├── collect.py             # `python -m app.jobs.collect` — EC2 crontab 한 줄(매일 04:00 KST = 서버 UTC `0 19 * * *`).
+│   │   │                           # 수집기 6종 + 청킹(`collect_chunks`) + derive_metrics + **기회 카드 재계산(`opportunity_cards`)**
+│   │   │                           # + 세션 정리 + **임베딩(`embed_chunks`, 하루 300건 상한)** 을 주기별로 순서대로 호출.
+│   │   │                           # 월간 지표(`collect_demand`)·`collect_places`는 weekly(누락 방지), 끄는 스위치는
+│   │   │                           # `OPPORTUNITY_JOB_ENABLED`·`EMBEDDING_JOB_DAILY_CAP=0`
+│   │   └── opportunity.py         # `python -m app.jobs.opportunity` — 카드 재계산을 수동 1회 실행할 때(같은 `generate_cards()`)
 │   │
 │   ├── trends/                    # 팀원1 — 대시보드/비교지역 (TTJ017·18)
 │   │   ├── router.py              # GET /api/trends?regionCode=

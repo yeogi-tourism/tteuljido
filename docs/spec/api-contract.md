@@ -308,7 +308,7 @@
 - id가 UUID 형식이 아님 → `400 VALIDATION_FAILED`
 - 미로그인 → `401 UNAUTHENTICATED`
 - 이미 읽은 카드도 `204`(멱등) — 재호출해도 최초 읽은 시각을 덮어쓰지 않는다
-- **읽음은 회사별이다** [2026-09-19] — 카드는 전 회사 공용이지만 `opportunity_card_read(card_id, org_id)`가 회사마다 따로 기록한다. 곡성군청이 읽어도 춘천투어의 `unreadOnly` 목록·`read` 값은 그대로다. 재알림(F-O4)이 나면 모든 회사의 읽음이 풀린다.
+- **읽음은 사용자별이다** [2026-09-20] — 카드는 전 회사 공용이지만 `opportunity_card_read(card_id, user_id)`가 사용자마다 따로 기록한다(2026-09-19 에는 회사별이었다). 한 직원이 읽어도 같은 회사 다른 직원의 `unreadOnly` 목록·`read` 값은 그대로다. 재알림(F-O4)이 나면 모든 사용자의 읽음이 풀린다. 카드 배치는 카드를 제자리 갱신해 읽음이 유지된다.
 
 실측 검증(2026-08-29, 로컬 DB, `FastAPI TestClient` + `scripts/notification_smoke.py`):
 204/404/400/401 전부 기대대로, 같은 조건 중복 알림 방지(`dedup_key` UNIQUE), F-O4 ±10
@@ -618,19 +618,19 @@ TTJ067~071. 회사는 운영자가 DB에 시드하므로 **회사 생성 엔드�
 ### POST `/api/auth/login`
 회사코드 + 아이디 + 비밀번호. TTJ068.
 
-요청: `{ "orgCode": "GOKSEONG", "loginId": "kim", "password": "..." }`
+요청: `{ "orgCode": "KTO", "loginId": "kto_ops", "password": "..." }`
 
 응답 `200` — 세션 쿠키를 `Set-Cookie`로 내려준다. 본문에 토큰을 담지 않는다.
 ```json
 {
   "user": {
-    "id": "usr-001", "loginId": "kim", "name": "이○○",
-    "department": "관광진흥과", "title": "과장", "role": "admin",
+    "id": "usr-001", "loginId": "kto_ops", "name": "이○○",
+    "department": "지역균형관광팀", "title": "부장", "role": "admin",
     "mustChangePassword": false
   },
   "org": {
-    "code": "GOKSEONG", "name": "곡성군청", "orgType": "gov",
-    "ldongCode": "12720"
+    "code": "KTO", "name": "한국관광공사", "orgType": "dmo",
+    "ldongCode": "26500"
   }
 }
 ```

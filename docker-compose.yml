@@ -37,7 +37,7 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
-      # 로컬 개발 편의 — 코드를 고치면 --reload 가 잡아준다
+      # 로컬 개발 편의 — 소스를 마운트한다. uvicorn 에 --reload 가 없어 백엔드 코드를 고친 뒤에는 `docker compose restart api` 가 필요하다
       - ./apps/api:/app
     command: >
       sh -c "alembic upgrade head &&
