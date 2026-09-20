@@ -97,6 +97,12 @@ class Settings(BaseSettings):
     # 그보다 타이트하게 잡으면 정상 데이터도 상시 "stale"로 보인다 — 그 지연을 반영했다.
     METRIC_FRESHNESS_FRESH_DAYS: int = 14
     METRIC_FRESHNESS_STALE_DAYS: int = 45
+    # 월간 지표(방문자 변화·수요강도·다양성 보완도)는 며칠 지났는지가 아니라 "다음 달 치가 나올 때가 됐는데 못
+    # 받았나"로 본다. 기준일은 그 달 1일이고 공사는 월말 2~3주 뒤에 그 달 치를 공개한다(2026-09-20 실측: 8월
+    # 치가 9/12에는 0건, 9/20에는 조회됨). 그래서 기준월 M 의 값은 **M+1월 말일 + 이 값(일)** 까지 최신이다
+    # (7월 → 9/25, 8월 → 10/25, 9월 → 11/25). 그 뒤에도 최신값이면 한 달 치가 실제로 누락된 것이다.
+    # 실측이 두 번뿐이라 25일은 추정치다 — 다음 달 치가 실제로 나오는 시점을 보고 조정한다.
+    METRIC_MONTHLY_PUBLISH_GRACE_DAYS: int = 25
 
     # ---- LLM (TTJ031, `prompt-spec.md`) ----
     # 2026-08-18 확정: Google Gemini (무료 티어, 카드 등록 불필요 — 공모전 학생팀 적합).
@@ -180,7 +186,11 @@ class Settings(BaseSettings):
 
     # F-O1 카드 생성 임계치. TTJ019 는 점수만 산출하고(카드 생성은 TTJ022), 여기서는
     # 산출 결과에 `aboveThreshold` 로만 반영한다.
-    OPPORTUNITY_SCORE_THRESHOLD: float = 60.0
+    # 점수는 4개 지표 백분위의 가중평균이라 중앙값이 50 근처다(2026-09-20 실측 248곳, 중앙값 50.1).
+    # 처음엔 60(전국 상위 약 20%)이었는데, 카드 재료(장소 데이터)가 있는 19곳 중 통과 지역이
+    # 3곳뿐이라 사용자가 비교해 고를 폭이 없었다. 55는 전국 상위 약 3분의 1(83곳)이고 그 19곳 중
+    # 10곳이 통과한다. 근거·분포는 docs/change-log.md 2026-09-20 참고.
+    OPPORTUNITY_SCORE_THRESHOLD: float = 55.0
 
     @property
     def opportunity_weights(self) -> dict[str, float]:

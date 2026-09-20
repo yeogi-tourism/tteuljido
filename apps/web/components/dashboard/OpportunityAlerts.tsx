@@ -33,7 +33,7 @@ export function OpportunityAlerts() {
   );
   const [readIds, setReadIds] = useState<string[]>([]);
   const [expanded, setExpanded] = useState(false);
-  const { ldongCode } = useRegion();
+  const { ldongCode, regions } = useRegion();
   const toast = useToast();
   const [evidence, setEvidence] = useState<{
     evidence: Evidence;
@@ -76,6 +76,12 @@ export function OpportunityAlerts() {
   // 읽음 처리는 부가 동작이다 — 실패해도 화면이 깨지거나 "보기" 이동을 막으면 안 된다.
   // 낙관적으로 목록에서 빼고, 서버가 거부하면 되돌린 뒤 알린다(처리하지 않은 예외로 두면
   // 개발 화면에 런타임 에러 오버레이가 뜬다).
+  // 다른 광역에 같은 이름의 기초 지역이 있다(대구 중구·부산 중구·서울 중구…) — 광역까지 붙여야 어디인지 구분된다
+  function regionLabel(regionCode: string, fallback: string): string {
+    const r = regions.find((x) => x.ldongCode === regionCode);
+    return r ? `${r.areaName} ${r.sigunguName}` : fallback;
+  }
+
   async function markRead(id: string) {
     setReadIds((prev) => [...prev, id]);
     try {
@@ -114,9 +120,13 @@ export function OpportunityAlerts() {
           <AlertRow
             key={card.id}
             card={card}
+            regionLabel={regionLabel(card.regionCode, card.regionName)}
             onRead={() => markRead(card.id)}
             onOpenEvidence={(e) =>
-              setEvidence({ evidence: e, subject: `${card.regionName} ${cardTitle(card)}` })
+              setEvidence({
+                evidence: e,
+                subject: `${regionLabel(card.regionCode, card.regionName)} ${cardTitle(card)}`,
+              })
             }
           />
         ))}
@@ -142,10 +152,12 @@ export function OpportunityAlerts() {
 
 function AlertRow({
   card,
+  regionLabel,
   onRead,
   onOpenEvidence,
 }: {
   card: OpportunityCard;
+  regionLabel: string;
   onRead: () => void;
   onOpenEvidence: (evidence: Evidence) => void;
 }) {
@@ -159,7 +171,7 @@ function AlertRow({
         role="img"
       />
       <span className="text-sm font-medium text-fg">
-        {card.regionName} · {cardTitle(card)}
+        {regionLabel} · {cardTitle(card)}
       </span>
       {/* "새 기회"와 "점수가 크게 바뀐 기존 기회"를 구분한다 (TTJ025) */}
       {why && (

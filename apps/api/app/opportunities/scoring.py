@@ -12,7 +12,7 @@
                   + w4·norm(concentration_risk) )
 
     초기 가중치: w1=0.30, w2=0.30, w3=0.25, w4=0.15   (합 1.0)
-    카드 생성 임계치: score ≥ 60
+    카드 생성 임계치: score ≥ 55   (초기 60 → 2026-09-20 조정, `config.py` 주석 참고)
 
 `norm()`이 무엇인지는 F-O1 원문에 정의가 없다. **`app/metrics/derive.py::
 percentile_rank()`를 그대로 쓴다** — `app/trends/service.py::compare_regions()`
