@@ -38,7 +38,7 @@ def place_description(db, proposal_id, org_id, item_id):
     return {
         "description": _card_description(item, overview),
         "reason": _selection_reason(item, overview),
-        "source": "한국관광공사 국문 관광정보 · 장소 상세 소개" if overview else "상세 소개 자료 없음",
+        "source": "공공 관광데이터 · 장소 상세 소개" if overview else "상세 소개 자료 없음",
         "basis": f"{item.placeName}의 공식 소개문에 적힌 내용을 근거로, 카드뉴스와 동일한 장소 설명을 작성했습니다." if overview else "공식 상세 소개가 없어 장소의 메뉴·체험 내용을 확인하지 못했습니다.",
         "original": original,
     }

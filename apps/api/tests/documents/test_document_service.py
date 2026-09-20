@@ -169,7 +169,8 @@ def test_place_explanation_separates_description_and_reason(monkeypatch):
     assert "비누 만들기" not in result["reason"]
     assert f"{item.day}일차" in result["reason"]
     assert result["description"] == service._card_description(item, result["original"])
-    assert "한국관광공사" in result["source"]
+    assert "공공 관광데이터" in result["source"]
+    assert "관광공사" not in result["source"]
     assert result["original"] == "비누 만들기를 체험하는 공방이다."
 
 
