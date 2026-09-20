@@ -215,15 +215,15 @@ def main() -> None:
         print("\n=== 6. 추천 이유가 규칙 기반 값으로만 조립되는가 ===")
         with_theme = [
             p for p in attribution.places
-            if any(r.startswith("요청 테마") for r in p.reasons)
+            if any(r.startswith("요청하신 ") for r in p.reasons)
         ]
         print(
             f"{_flag(bool(with_theme))}"
             f" 요청 테마({request.themes}) 충족 장소가 이유에 그 사실을 적는다: {len(with_theme)}곳"
         )
         print(
-            f"{_flag(all(any('데이터 충족도' in r for r in p.reasons) for p in all_shown))}"
-            f" 모든 장소가 최소 1개의 이유를 갖는다 (바닥: 데이터 충족도)"
+            f"{_flag(all(p.reasons for p in all_shown))}"
+            f" 모든 장소가 최소 1개의 이유를 갖는다"
         )
         print(
             f"{_flag(all(not any('집중' in r for r in p.reasons) for p in all_shown))}"

@@ -371,7 +371,7 @@ def test_planning_excludes_food_over_daily_limit_without_another_llm_call():
     assert len(food_items) == 2
     # 상한 초과분(두 번째 extra_food)은 선택 단계에서 아예 제외된다.
     # 추천 이유는 LLM 문장이 아니라 규칙 기반 문장이다(F-R8).
-    assert all("데이터 충족도" in item.evidence.reason for item in food_items)
+    assert all(item.evidence.reason and "충족도" not in item.evidence.reason for item in food_items)
     assert all("검증된 근거" not in item.evidence.reason for item in food_items)
     assert "4101" not in {item.contentId for item in candidate.preview}
 
