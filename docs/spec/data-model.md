@@ -86,10 +86,10 @@ TTJ067. **운영자가 시드로 등록한다. 생성 API 없음.**
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
 | `id` | PK | |
-| `code` | varchar UQ | **회사코드** (`GOKSEONG`). 로그인 시 대소문자 무시 → **저장·비교 모두 대문자로 정규화** |
-| `name` | varchar | 곡성군청 |
+| `code` | varchar UQ | **회사코드** (`KTO`). 로그인 시 대소문자 무시 → **저장·비교 모두 대문자로 정규화** |
+| `name` | varchar | 한국관광공사 |
 | `org_type` | enum | `gov` `dmo` `agency` `durae` — 산출물 기본 묶음이 갈린다 (`requirements.md` 4.2) |
-| `ldong_code` | varchar(5) | 관할 지역 — **법정동 시군구 5자리** (`12720` 곡성군, 2026-08-18 실측 갱신). 로그인 직후 지역 셀렉터 **초기값일 뿐 제약 아님** — `REGION`은 공용 데이터라 `GET /api/regions`로 아무 지역이나 고를 수 있다 (TTJ002) |
+| `ldong_code` | varchar(5) | 관할 지역 — **법정동 시군구 5자리** (예: `26500` 수영구 — 시연 조직 `KTO`의 기본 지역). 로그인 직후 지역 셀렉터 **초기값일 뿐 제약 아님** — `REGION`은 공용 데이터라 `GET /api/regions`로 아무 지역이나 고를 수 있다 (TTJ002) |
 | `status` | enum | `active` `suspended` |
 | `created_at` | timestamptz | |
 
@@ -110,10 +110,10 @@ TTJ068~070.
 | `last_login_at` | timestamptz null | |
 | `created_at` | timestamptz | |
 
-유니크: `(org_id, login_id)` → 곡성군청 `kim`과 춘천투어 `kim`이 공존한다
+유니크: `(org_id, login_id)` → 회사가 다르면 같은 아이디(예: `admin`)가 공존할 수 있다
 
 > **문서 발신 명의는 저장하지 않고 조합한다.** `ORGANIZATION.name` + `APP_USER.department` + `title` + `name`
-> → "곡성군청 관광진흥과 주임 박○○". 별도 컬럼으로 굳히면 직급이 바뀔 때 과거 문서와 어긋난다.
+> → "한국관광공사 지역균형관광팀 과장 정○○". 별도 컬럼으로 굳히면 직급이 바뀔 때 과거 문서와 어긋난다.
 
 > **비밀번호 해시는 어떤 조회 API로도 나가지 않는다.** 스키마 정의 단계에서 응답 모델을 분리해 둘 것 —
 > ORM 객체를 그대로 반환하는 실수가 이 필드에서 가장 치명적이다.
@@ -738,7 +738,7 @@ TTJ025. **1행 = "카드가 아니라 알림이 발생한 사건"** — 같은 �
 | `dedup_key` | string(64) UNIQUE | **중복 방지를 DB 제약으로.** `sha256(카드 dedup_key : reason : score(2자리 고정))`. 점수를 키에 넣는 이유: 카드 `dedup_key`만 쓰면 그 조건의 카드는 평생 알림이 한 번만 가능해져 재알림 규칙이 죽고, 시각까지 넣으면 같은 사건을 중복 기록하는 걸 못 막는다 |
 | `created_at` / `read_at` | timestamptz | 읽음 처리 |
 
-> **[2026-09-19] 카드 읽음은 `OPPORTUNITY_CARD_READ(card_id, org_id, read_at)`로 회사별로 옮겼다**(마이그레이션 `20260919_1200`, 기존 읽음은 모든 회사가 읽은 것으로 이전). 아래 `card.read_at`은 옛 컬럼이라 더 이상 쓰지 않으며, 재알림 시 이 테이블의 해당 카드 행을 전부 지운다.
+> **[2026-09-20] 카드 읽음은 `OPPORTUNITY_CARD_READ(card_id, user_id, org_id, read_at)`로 사용자별이다**(PK `(card_id, user_id)`, `org_id`는 회사 단위 정리·CASCADE 용으로 유지). 2026-09-19 에 회사별(`(card_id, org_id)`)로 옮겼다가 한 직원이 읽으면 같은 회사 모두에게 읽음으로 보이는 문제로 다시 바꿨다(마이그레이션 `20260920_1200` — 기존 회사 단위 읽음은 그 회사의 모든 직원이 읽은 것으로 펼쳐 이전). 아래 `card.read_at`은 옛 컬럼이라 더 이상 쓰지 않으며, 재알림 시 이 테이블의 해당 카드 행을 전부 지운다.
 >
 > **`card.read_at`과 `notification.read_at`은 서로 다른 질문에 답한다** — 전자는 "지금
 > 이 카드가 미읽음인가"(`unreadOnly=true`가 보는 현재 상태), 후자는 "그 알림 사건이

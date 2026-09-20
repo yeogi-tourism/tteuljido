@@ -50,11 +50,11 @@ cp apps/web/.env.local.example apps/web/.env.local   # 프론트
 | `POSTGRES_PASSWORD` | 로컬 DB 비밀번호. `DATABASE_URL` 안의 비밀번호와 같아야 합니다 |
 | `SEED_ADMIN_PASSWORD` | 시드 관리자 계정의 초기 비밀번호 |
 
-시드 계정 아이디는 `admin` 이 아니라 **`gs_ops`(곡성군청, 회사코드 `GOKSEONG`)** ·
-**`cc_ops`(춘천투어, 회사코드 `CHUNCHEON`)** 입니다 — 회사코드와 `admin` 만 알면 남의 계정을
-잠글 수 있던 문제 때문에 추측하기 쉬운 값을 피했습니다. 비밀번호는 `SEED_ADMIN_PASSWORD` 이고
-첫 로그인 때 바꿔야 합니다. (이미 `admin` 계정이 만들어진 DB 에서 `python -m app.seeds` 를 다시 돌리면
-새 아이디 계정이 추가로 생깁니다 — 기존 `admin` 은 그대로입니다.)
+시드 계정은 회사코드 **`KTO`(한국관광공사)** 하나에 직위 6단계 직원입니다 — 부장(관리자) `kto_ops`, 본부장
+`kto_exec`, 차장 `kto_dep`, 과장 `kto_mgr`, 대리 `kto_asst`, 사원 `kto_staff`. 이름은 가상이고 부서명은 공개 인사
+기사에 나온 실제 팀 이름입니다(`app/seeds.py`). 기본 지역은 부산 수영구입니다. 아이디를 `admin` 처럼 추측하기 쉬운 값으로
+두지 않은 것은 회사코드와 `admin` 만 알면 남의 계정을 잠글 수 있었기 때문입니다. **모든 계정의 초기 비밀번호는
+`SEED_ADMIN_PASSWORD` 이고 첫 로그인 때 바꿔야 합니다.** 시드는 이미 있는 계정을 건드리지 않아 여러 번 돌려도 안전합니다.
 
 `TOUR_API_SERVICE_KEY` 와 `LLM_API_KEY` 는 비워둬도 기동됩니다
 (해당 기능을 쓸 때만 필요).
@@ -68,7 +68,8 @@ cd apps/web && npm install && npm run dev   # 프론트 :3000
 
 `docker compose up` 한 줄이 알아서 합니다 — PostgreSQL 16 + pgvector 기동 →
 `alembic upgrade head`(테이블 생성) → `python -m app.seeds`(초기 데이터) →
-`uvicorn --reload`. 프론트만 호스트에서 직접 띄웁니다 (HMR 때문에).
+`uvicorn`. **백엔드는 자동으로 다시 읽지 않으니** 백엔드 코드를 고친 뒤에는 `docker compose restart api` 를 합니다
+(안 하면 옛 코드가 계속 돕니다). 프론트만 호스트에서 직접 띄웁니다 (HMR 때문에).
 
 | 하고 싶은 것 | 명령 |
 |---|---|
@@ -81,8 +82,9 @@ cd apps/web && npm install && npm run dev   # 프론트 :3000
 `docker compose up` 은 테이블과 시드 계정만 만듭니다. **지역·장소·청크·임베딩·기회 카드는 비어 있어**
 로그인 후 모든 화면이 빈 상태이고 상품 생성은 400 이 납니다. 아래 둘 중 하나로 채웁니다.
 
-**A. 백업 덤프 복원 (권장 — 공공API·Gemini 호출 없음, 1~2분).** `backup/db-2026-09-15.sql.gz`
-(춘천·곡성·강남구, 청킹·임베딩 완료 상태)를 빈 DB 에 넣습니다. 이 폴더는 git 에 없으니 팀에서 받아 두세요.
+**A. 백업 덤프 복원 (권장 — 공공API·Gemini 호출 없음, 1~2분).** `backup/` 의 최신 덤프를 빈 DB 에 넣습니다
+(예시 파일명 `backup/db-2026-09-15.sql.gz` 은 오래된 것 — 춘천·곡성·강남구만 들어 있어 최신 덤프를 팀에서 받으세요).
+이 폴더는 git 에 없습니다.
 
 ```bash
 docker compose down -v && docker compose up -d db           # 빈 DB 로 시작
@@ -114,6 +116,19 @@ docker compose exec api python -m app.jobs.opportunity             # 기회 카�
 프론트는 백엔드가 없어도 mock 으로 전체 흐름이 동작합니다 (`apps/web/lib/mocks/`).
 `apps/web/.env.local` 의 `NEXT_PUBLIC_DATA_SOURCE` 로 전환합니다 — `mock`(기본값,
 미설정 시에도 mock) ↔ `api`. 인증은 이 스위치와 무관하게 항상 실제 API 를 씁니다.
+
+## 자동 배치와 초기화
+
+- **EC2 는 매일 새벽 4시(KST)에 배치 한 줄**(`python -m app.jobs.collect`)이 전부 돕니다. crontab 은 서버가 UTC 라
+  `0 19 * * *` 입니다(`0 4` 로 적으면 한국 시간 낮 1시에 돕니다). 순서: 방문자·집중률 수집(매일) → 수요·장소·테마·미디어 수집(주 1회,
+  월간 지표는 전달과 그 이전 달을 함께 요청) → 청킹(주 1회) → 파생 지표 → **기회 카드 재계산**(매일, 기준 55점 미달 카드는 삭제)
+  → 계정 세션 정리 → 임베딩(하루 300건까지, 배치 사이 62초 대기). 실행 기록은 `job_run` 테이블·서버 `~/collect.log`.
+- 끄는 스위치(서버 `apps/api/.env` 에 넣고 api 재시작): `OPPORTUNITY_JOB_ENABLED=false`(카드 자동 재계산),
+  `EMBEDDING_JOB_DAILY_CAP=0`(자동 임베딩). 시연 중 카드가 바뀌면 곤란하면 시연 전에 끕니다.
+- **시연·테스트 뒤 초기화**: `python scripts/reset_demo_org.py KTO [--yes]` — 그 회사가 만든 기획과 알림 읽음 기록만 지웁니다
+  (계정·수집 데이터·카드는 그대로, `--yes` 없이는 지울 건수만 보여 줍니다). EC2 이미지에는 `scripts/`가 없어 서버 폴더를 마운트해
+  실행합니다: `docker compose -f docker-compose.demo.yml run --rm --no-deps -v $PWD/apps/api/scripts:/app/scripts:ro api python scripts/reset_demo_org.py KTO`.
+- 배포·서버 작업의 세부와 함정은 `docs/spec/deployment-spec.md` 6·7장, 날짜별 이력은 `docs/change-log.md`.
 
 ## 문서
 

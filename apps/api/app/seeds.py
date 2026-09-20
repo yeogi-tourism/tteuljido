@@ -17,7 +17,8 @@ from app.auth.models import AppUser, Organization
 from app.config import settings
 from app.shared.db import SessionLocal
 
-# 심사 시연용 두 축 — `team-conventions.md` 4장 데모 고정 데이터.
+# 심사 시연용 조직 — 한국관광공사(`KTO`) 하나. 처음에는 곡성군청·춘천투어 2축을 예시로 시드했으나(2026-09-20 제거)
+# 시연 시나리오가 전국 단위 기관으로 바뀌어 뺐다. 이미 만들어진 DB 의 옛 계정은 시드가 지우지 않는다.
 #
 # 지역코드는 **법정동 시군구 5자리**다. 값의 출처는 `ldongCode2`(A1) 실시간 호출이다
 # (`app/regions/seed.py`) — xlsx 값은 신뢰하지 않는다. 구 TourAPI 코드(곡성 `38/7`,
@@ -25,33 +26,6 @@ from app.shared.db import SessionLocal
 # (`external-api-spec.md` 5장). xlsx 기준 5자리 코드도 안전하지 않다는 게 2026-08-18
 # 곡성군 사례로 드러났다 — xlsx 발행 이후의 시도 통합은 실시간 호출로만 알 수 있다.
 SEED_ORGS = [
-    {
-        "code": "GOKSEONG",
-        "name": "곡성군청",
-        "org_type": "gov",
-        # 2026-08-18 실측: 광주·전남이 `전남광주통합특별시`(코드 12)로 합쳐져
-        # 곡성군 코드가 `46720` -> `12720`으로 바뀌었다. 곡성군 자체는 그대로,
-        # 소속 광역명·앞 2자리만 바뀐 것 (`team-conventions.md` 4장).
-        "ldong_code": "12720",  # 전남광주통합특별시 곡성군
-        "admin": {
-            "login_id": "gs_ops",
-            "name": "곡성군청 관리자",
-            "department": "관광진흥과",
-            "title": "과장",
-        },
-    },
-    {
-        "code": "CHUNCHEON",
-        "name": "춘천투어",
-        "org_type": "agency",
-        "ldong_code": "51110",  # 강원특별자치도 춘천시
-        "admin": {
-            "login_id": "cc_ops",
-            "name": "춘천투어 관리자",
-            "department": "상품기획팀",
-            "title": "팀장",
-        },
-    },
     {
         # 전국 단위 기관이라 관할이 하나로 정해지지 않는다. `ldong_code`는 접근 제한이 아니라
         # 처음 열 때의 기본 지역일 뿐이라(지역 선택기로 어디든 볼 수 있다) 시연 지역인
