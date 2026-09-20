@@ -17,6 +17,11 @@ def get_document(proposal_id: str, ctx: CurrentUser, db: DbSession, type: Docume
 def get_itinerary(proposal_id: str, ctx: CurrentUser, db: DbSession):
     return service.itinerary(db, proposal_id, ctx.org_id)
 
+@documents_router.get('/{proposal_id}/course/{item_id}/description')
+def get_place_description(proposal_id: str, item_id: str, ctx: CurrentUser, db: DbSession):
+    return service.place_description(db, proposal_id, ctx.org_id, item_id)
+
+
 @documents_router.post('/{proposal_id}/promo', response_model=PromoResponse)
 def get_promo(proposal_id: str, ctx: CurrentUser, db: DbSession):
     return service.promo(db, proposal_id, ctx.org_id)

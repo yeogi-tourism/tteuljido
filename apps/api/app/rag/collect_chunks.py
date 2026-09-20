@@ -135,7 +135,13 @@ async def collect_overview_chunk_of_place(
     """장소 1건의 소개문 청크. 이미 있으면 API 호출 없이 건너뛴다(설계 결정 2)."""
     already = db.scalar(
         select(PlaceChunk.id)
-        .where(PlaceChunk.place_id == place.id, PlaceChunk.chunk_type == "overview")
+        .where(
+            PlaceChunk.place_id == place.id,
+            PlaceChunk.chunk_type == "overview",
+            PlaceChunk.source_api == "A1:detailCommon2",
+            PlaceChunk.lang == "ko",
+            PlaceChunk.deleted_at.is_(None),
+        )
         .limit(1)
     )
     if already is not None:

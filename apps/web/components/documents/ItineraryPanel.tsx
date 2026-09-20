@@ -82,7 +82,7 @@ export function ItineraryPanel({ proposalId }: { proposalId: string }) {
                     {item.kind === "음식" ? "식사" : item.kind}
                   </span>
                   {item.note && (
-                    <span className="w-full text-xs text-fg-subtle">
+                    <span className="w-full whitespace-pre-line text-xs text-fg-subtle">
                       {item.note}
                     </span>
                   )}

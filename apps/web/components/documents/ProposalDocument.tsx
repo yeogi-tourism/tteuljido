@@ -7,7 +7,6 @@ import { formatDate } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import type { DocumentType } from "@/types/proposalDetail";
-import { CourseStory } from "./CourseStory";
 import { Button } from "@/components/ui/Button";
 
 /**
@@ -56,7 +55,7 @@ export function ProposalDocument({
                 {b.sub?.map((s) => (
                   <span
                     key={s}
-                    className="pl-4 text-sm leading-relaxed text-fg-muted"
+                    className="whitespace-pre-line pl-4 text-sm leading-relaxed text-fg-muted"
                   >
                     - {s}
                   </span>
@@ -67,7 +66,6 @@ export function ProposalDocument({
         </section>
       ))}
 
-      {type === "full" && <CourseStory proposalId={proposalId} />}
       <SourceAppendix proposalId={proposalId} />
       {data.unverified.length > 0 && <p className="border-t border-line pt-4 text-sm text-fg-subtle">확정 전 확인: {data.unverified.join(", ")}</p>}
     </article>
