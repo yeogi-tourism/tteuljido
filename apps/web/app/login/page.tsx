@@ -1,7 +1,6 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRightIcon,
@@ -230,7 +229,7 @@ function Intro() {
           데이터가 먼저 알려줍니다.
         </h1>
         <p className="max-w-[44ch] text-md leading-relaxed text-fg-muted">
-          공공 관광데이터로 기회를 찾고, 근거가 붙은 기획안과 보고 문서까지 한
+          공공 관광데이터로 기회를 찾고, 근거가 붙은 기획안과 홍보 콘텐츠까지 한
           번에 만듭니다.
         </p>
       </div>
@@ -242,17 +241,11 @@ function Intro() {
         <Point Icon={SealCheckIcon} title="모든 장소에 출처">
           공공API 근거가 없는 장소는 결과에 넣지 않습니다.
         </Point>
-        <Point Icon={FileTextIcon} title="소속에 맞는 문서">
-          지자체는 보고서, 여행사는 운영 기획서와 홍보 카피로 나옵니다.
+        <Point Icon={FileTextIcon} title="기획서·일정표·홍보 콘텐츠">
+          근거가 붙은 운영 기획서와 일정표, 인스타그램·블로그·문자 홍보 카피를
+          만듭니다.
         </Point>
       </ul>
-
-      <Link
-        href="/"
-        className="w-fit text-sm font-medium text-fg-muted underline-offset-4 hover:text-primary hover:underline"
-      >
-        서비스 소개 다시 보기
-      </Link>
     </div>
   );
 }
