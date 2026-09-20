@@ -6,7 +6,7 @@ from app.config import settings
 
 ELLIPSIS = "…"
 CARD_TITLE_MAX = 20
-CARD_BODY_MAX = 64
+CARD_BODY_MAX = 150
 _CLAUSE = re.compile(r"[;\n]|(?<=[.!?])\s")
 
 

@@ -30,6 +30,33 @@ def test_empty_paragraph_after_label_filled():
     assert count == 1
 
 
+def test_common_proposal_aliases_and_inline_slots_are_filled():
+    content = packed('''<w:document xmlns:w="urn:word"><w:p><w:r><w:t>사업명 : ______</w:t></w:r></w:p><w:p><w:r><w:t>추진 배경 및 필요성</w:t></w:r></w:p><w:p/></w:document>''')
+    result, _, count = fill_template(content, 'test.docx', {'상품명': '실제 상품', '추진배경': '지역 관광 수요를 연결합니다.'})
+    with ZipFile(BytesIO(result)) as z:
+        text = z.read('word/document.xml').decode()
+        assert '사업명 : 실제 상품' in text
+        assert '지역 관광 수요를 연결합니다.' in text
+    assert count == 2
+
+
+def test_long_custom_section_heading_uses_proposal_keywords():
+    content = packed('<w:document xmlns:w="urn:word"><w:p><w:r><w:t>관광상품 개발 필요성 및 타당성</w:t></w:r></w:p><w:p/></w:document>')
+    result, _, count = fill_template(content, 'test.docx', {'추진배경': '지역 관광 수요를 연결합니다.'})
+    with ZipFile(BytesIO(result)) as z:
+        assert '지역 관광 수요를 연결합니다.' in z.read('word/document.xml').decode()
+    assert count == 1
+
+
+def test_section_placeholder_uses_word_line_breaks():
+    content = packed('<w:document xmlns:w="urn:word"><w:p><w:r><w:t>{{프로그램 내용}}</w:t></w:r></w:p></w:document>')
+    result, _, count = fill_template(content, 'test.docx', {'코스 구성': '1일차 관광지\n2일차 숙소'})
+    with ZipFile(BytesIO(result)) as z:
+        text = z.read('word/document.xml').decode()
+        assert '1일차 관광지' in text and '2일차 숙소' in text and '<w:br' in text
+    assert count == 1
+
+
 def test_hwpx_fill():
     content = packed('<hp:section xmlns:hp="urn:hancom"><hp:p><hp:run><hp:t>{{지역}}</hp:t></hp:run></hp:p></hp:section>', 'Contents/section0.xml')
     result, extension, count = fill_template(content, 'test.hwpx', {'지역': '춘천'})

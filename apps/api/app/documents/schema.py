@@ -1,7 +1,7 @@
 from typing import Literal
 from pydantic import BaseModel, Field
 
-DocumentType = Literal["full", "summary", "report"]
+DocumentType = Literal["full"]
 
 class DocumentBullet(BaseModel):
     text: str
@@ -16,10 +16,6 @@ class DocumentValidation(BaseModel):
 
     missingSections: list[str] = Field(default_factory=list, description="full: 누락된 필수 목차")
     charCount: int = Field(default=0, description="본문 총 글자수")
-    charLimit: int | None = Field(default=None, description="summary: 글자수 상한(1,200)")
-    exceedsLimit: bool = False
-    hierarchyOk: bool = True
-    hierarchyViolations: list[str] = Field(default_factory=list, description="report: □→○→- 계층 위반")
 
 
 class DocumentResponse(BaseModel):
@@ -43,6 +39,14 @@ class ItineraryDay(BaseModel):
 class ItineraryResponse(BaseModel):
     days: list[ItineraryDay]
 
+
+class CardNewsItem(BaseModel):
+    title: str
+    body: str
+    imageUrl: str | None = None
+    imageAlt: str | None = None
+    imageMediaId: str | None = None
+
 class PromoChannel(BaseModel):
     key: str
     label: str
@@ -57,7 +61,6 @@ class PromoChannel(BaseModel):
 class PromoResponse(BaseModel):
     intro: str
     channels: list[PromoChannel]
-    cardNews: list[dict[str, str]]
+    cardNews: list[CardNewsItem]
     photos: list[dict[str, object]] = Field(default_factory=list)
     languages: list[dict[str, object]] = Field(default_factory=list)
-

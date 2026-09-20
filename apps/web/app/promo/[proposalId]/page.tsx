@@ -26,8 +26,6 @@ type Tab = DocumentType | "itinerary" | "promo";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "full", label: "기획서" },
-  { key: "summary", label: "1p 요약" },
-  { key: "report", label: "개조식 보고서" },
   { key: "itinerary", label: "일정표" },
   { key: "promo", label: "홍보 콘텐츠" },
 ];
@@ -92,7 +90,7 @@ function PromoView({ proposalId }: { proposalId: string }) {
         <span className="ml-auto flex items-center gap-2">
           <Button size="sm" onClick={() => window.print()}>
             <PrinterIcon size={16} aria-hidden />
-            PDF 저장
+            인쇄용 파일 저장
           </Button>
         </span>
       </div>

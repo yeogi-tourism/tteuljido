@@ -129,7 +129,7 @@ export interface ProposalDetail {
 }
 
 /** S7 문서 — 기획서 기능 5·6 (관광상품 기획서 / 공무원용 보고자료) */
-export type DocumentType = "full" | "summary" | "report";
+export type DocumentType = "full";
 
 export interface DocumentSection {
   heading: string;
@@ -155,7 +155,7 @@ export interface PromoChannel {
 export interface PromoResponse {
   intro: string;
   channels: PromoChannel[];
-  cardNews: { title: string; body: string }[];
+  cardNews: { title: string; body: string; imageUrl?: string | null; imageAlt?: string | null; imageMediaId?: string | null }[];
   /**
    * 코스 장소의 관광사진 후보 (A9·A12). 키 이름은 `app/documents/service.py::_photos`
    * 가 만드는 dict 그대로다 — 응답이 `list[dict]` 라 스키마가 이름을 잡아 주지 않는다.
@@ -164,6 +164,7 @@ export interface PromoResponse {
     contentId: string;
     placeName: string;
     title: string;
+    mediaId: string;
     url: string | null;
     thumbUrl: string | null;
     sourceApi: string;

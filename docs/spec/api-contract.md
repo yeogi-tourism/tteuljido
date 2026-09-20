@@ -529,10 +529,8 @@
 > **문서·홍보물은 규칙 기반이다 — LLM을 호출하지 않는다** [2026-09-19 확정]. 확정된 코스·근거로 템플릿을
 > 채워 재현 가능하고 환각이 없다. 판단 근거는 `functional-spec.md` F-G1·F-G2, `prompt-spec.md` 1장.
 
-### GET `/api/proposals/{id}/document?type=full|summary|report[&outline=...]`
+### GET `/api/proposals/{id}/document?type=full[&outline=...]`
 - `full`: **운영 기획서** 초안 (TTJ050) — 목차 7종은 `functional-spec.md` F-G1
-- `summary`: 상급자 1페이지 요약 (TTJ051)
-- `report`: 개조식 행정보고서 (TTJ052)
 - `outline`(선택, 5,000자 이하): 사용자 양식의 목차. 주면 그 제목 구조로 섹션을 만든다.
 
 응답:
@@ -546,16 +544,13 @@
   "unverified": ["운영시간", "요금", "예약 가능 여부"],
   "generatedFrom": "확정 상품 및 공식 관광 데이터",
   "validation": {
-    "missingSections": [], "charCount": 2310,
-    "charLimit": null, "exceedsLimit": false,
-    "hierarchyOk": true, "hierarchyViolations": []
+    "missingSections": [], "charCount": 2310
   }
 }
 ```
-- `sections[].bullets[]`가 `□`(섹션) → `○`(bullet) → `-`(sub) 계층이다.
-- `validation`: `full`은 필수 7목차 누락(`missingSections`, `outline` 사용 시 검사 생략), `summary`는 글자수와
-  1,200자 초과 여부(`charLimit`/`exceedsLimit`), `report`는 계층 위반(`hierarchyViolations`)을 보고한다.
-- 장소별 근거 줄은 `출처: {API명} · {조회일} 조회 · 콘텐츠 #{contentId}` 형식이다(내부 근거 ID는 노출하지 않는다).
+- `sections[].bullets[]`는 설명 문장과 하위 근거로 구성된다.
+- `validation`은 운영 기획서 필수 목차 누락(`missingSections`, `outline` 사용 시 검사 생략)을 보고한다.
+- 장소별 근거 줄은 한국관광공사 공식 관광정보의 조회일과 설명으로 표시한다(내부 식별자는 노출하지 않는다).
 (PDF는 프론트 `window.print()`로 처리 — 서버는 구조화 데이터만 반환, `nextjs-frontend-build` 결정사항 참고)
 
 ### GET `/api/proposals/{id}/itinerary`
@@ -583,7 +578,7 @@
 }
 ```
 
-- 채널 키는 설정에서 온다 — `PROMO_CHANNELS`에 항목을 추가하면 코드 변경 없이 응답에 나타난다(키가 `instagram`·`blog`·`press`·`message`가 아니면 범용 템플릿). 기본 상한 150/800/1000/45자.
+- 채널 키는 설정에서 온다 — `PROMO_CHANNELS`에 항목을 추가하면 코드 변경 없이 응답에 나타난다. 기본 채널은 `instagram`·`blog`·`message`다.
 - 본문은 상한 안에 들도록 정보량이 다른 변형 중 가장 풍부한 것을 고르고, 그래도 넘으면 절삭(`truncated: true`, `originalCharCount`)한다. 장소명은 중간에서 자르지 않는다.
 - `fallback: true` — 본문에서 코스에 없는 지역 장소명이 발견돼 고정 문구로 대체한 채널(F-G2 장소명 집합 검사).
 - `hashtags`는 `instagram`에만 채워진다. 카드뉴스는 제목 ≤ 20자, 본문 ≤ 80자.

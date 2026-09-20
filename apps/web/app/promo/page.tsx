@@ -25,8 +25,6 @@ import { formatDate } from "@/lib/format";
  */
 const DOC_TABS = [
   { key: "full", label: "기획서" },
-  { key: "summary", label: "1p 요약" },
-  { key: "report", label: "개조식 보고서" },
   { key: "itinerary", label: "일정표" },
   { key: "promo", label: "홍보" },
 ] as const;
@@ -198,4 +196,3 @@ function Td({
     </td>
   );
 }
-
