@@ -17,7 +17,7 @@ from typing import NoReturn
 import uuid
 
 from pydantic import ValidationError
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, text
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import settings
@@ -43,7 +43,7 @@ from app.proposals.models import (
     ProposalEvidence,
     ProposalVersion,
 )
-from app.shared.exceptions import NotFound
+from app.shared.exceptions import NotFound, Forbidden
 from app.regions.models import Region, RegionAlias
 from app.regions.service import resolve_by_name, sigungu_stem
 from app.rag.evidence import build_evidence_package
@@ -797,6 +797,24 @@ def get_owned_proposal(db: Session, proposal_id: str, org_id, *, for_update: boo
     if row is None:
         raise NotFound("찾을 수 없는 기획입니다.")
     return row
+
+
+def delete_proposal(db: Session, proposal_id: str, org_id, user_id, *, is_admin: bool) -> None:
+    """기획을 삭제한다 — 만든 본인이나 관리자만. 편집 이력·후보·코스 항목은 FK CASCADE 로 함께 지워진다.
+
+    `evidence` 는 `owner_type`+`owner_id` 다형 소유라 CASCADE 가 없어, 주인이 사라진 근거 행을 직접 지운다."""
+    row = get_owned_proposal(db, proposal_id, org_id, for_update=True)
+    if not is_admin and row.owner_user_id != user_id:
+        raise Forbidden("본인이 만든 기획만 삭제할 수 있습니다.")
+    db.delete(row)
+    db.flush()
+    db.execute(text(
+        "delete from evidence where (owner_type='course_item' and not exists "
+        "(select 1 from course_item ci where ci.id::text = evidence.owner_id::text)) "
+        "or (owner_type='proposal_candidate' and not exists "
+        "(select 1 from proposal_candidate pc where pc.id::text = evidence.owner_id::text))"
+    ))
+    db.commit()
 
 
 def to_detail(row: Proposal) -> ProposalDetail:
