@@ -52,6 +52,18 @@ SEED_ORGS = [
             "title": "팀장",
         },
     },
+    {
+        "code": "SUYEONG",
+        "name": "수영구청",
+        "org_type": "gov",
+        "ldong_code": "26500",  # 부산광역시 수영구 (`region` 테이블 실측)
+        "admin": {
+            "login_id": "sy_ops",
+            "name": "수영구청 관리자",
+            "department": "관광진흥과",
+            "title": "과장",
+        },
+    },
 ]
 
 
