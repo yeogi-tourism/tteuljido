@@ -144,7 +144,7 @@ export function AppSidebar() {
           데이터 근거 우선 원칙
         </span>
         <span className="text-xs leading-relaxed text-fg-muted">
-          모든 추천은 한국관광공사 공식 데이터를 기반으로 만들어집니다.
+          모든 추천은 공공 관광데이터를 기반으로 만들어집니다.
         </span>
       </div>
     </aside>

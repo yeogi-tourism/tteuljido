@@ -41,7 +41,7 @@ function Hero() {
         <div className="flex flex-col gap-6">
           <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-xs font-medium text-primary shadow-sm">
             <SparkleIcon size={13} weight="fill" aria-hidden />
-            2026 한국관광데이터랩 공모전 · 지정과제 7
+            공공 관광데이터 기반 · 2026
           </span>
 
           <h1 className="text-3xl font-bold leading-[1.25] tracking-tight text-fg md:text-[2.75rem]">
@@ -153,7 +153,7 @@ function EvidenceSection() {
             지어낸 장소는 한 곳도 넣지 않습니다
           </h2>
           <p className="max-w-[52ch] text-md leading-relaxed text-fg-muted">
-            추천하는 모든 장소는 한국관광공사 공식 데이터에 존재하는 장소입니다.
+            추천하는 모든 장소는 공공 관광데이터에 실재하는 장소입니다.
             생성 과정에서 출처가 확인되지 않은 장소는 문서에 들어가기 전에
             걸러집니다. 화면의 모든 지표에는 어떤 API에서 언제 받은 값인지가 함께
             표시됩니다.

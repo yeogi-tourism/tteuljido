@@ -57,10 +57,6 @@ function Hero() {
 
       <div className="relative mx-auto grid max-w-[1440px] items-center gap-8 px-4 py-10 md:grid-cols-[1.1fr_1fr] md:px-6 md:py-14">
         <div className="flex flex-col gap-5">
-          <span className="inline-flex w-fit items-center rounded-full bg-surface/80 px-3 py-1 text-xs font-medium text-primary">
-            한국관광데이터랩 · 2026
-          </span>
-
           <h1 className="text-2xl font-bold leading-tight tracking-tight text-fg sm:text-3xl md:text-[2.25rem]">
             어디가 뜰지,
             <br />
