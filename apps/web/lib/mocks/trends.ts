@@ -1,88 +1,146 @@
-import type { CompareResponse, TrendsResponse } from "@/types/trends";
+import type {
+  CompareMetric,
+  CompareResponse,
+  TrendMetric,
+  TrendMetricKey,
+  TrendsResponse,
+} from "@/types/trends";
 
-const AS_OF = "2026-08-06";
-const FETCHED = "2026-08-06T09:00:00+09:00";
+/**
+ * 백엔드 미완성 구간용. shape 은 `app/trends/schema.py` 그대로 유지할 것.
+ * 지역 코드는 실제 `REGION`(법정동 시군구 5자리) 값이다 — 광주·전남은 2026-07-01
+ * 통합으로 `12`(전남광주통합특별시) 하나다.
+ */
+const AS_OF = "2026-07-01";
 
 const REGION_NAME: Record<string, string> = {
-  "32/1": "춘천시",
-  "32/2": "강릉시",
-  "38/7": "곡성군",
-  "38/13": "여수시",
-  "35/3": "경주시",
+  "51110": "춘천시",
+  "51150": "강릉시",
+  "51210": "속초시",
+  "12720": "곡성군",
+  "12130": "여수시",
+  "47130": "경주시",
 };
+
+function ok(value: number, asOf: string, note: string): TrendMetric {
+  return {
+    status: "ok",
+    statusLabel: "정상",
+    value: Number(value.toFixed(4)),
+    asOf,
+    ageDays: 12,
+    freshness: "recent",
+    freshnessScore: 0.6,
+    note,
+  };
+}
+
+function noData(asOf: string, note: string): TrendMetric {
+  return {
+    status: "no_data",
+    statusLabel: "정보없음",
+    value: null,
+    asOf,
+    ageDays: null,
+    freshness: null,
+    freshnessScore: null,
+    note,
+  };
+}
 
 /**
  * 지역 코드로 값이 조금씩 달라지게 만든 결정적(deterministic) 목데이터.
  * 랜덤을 쓰면 리렌더마다 숫자가 바뀌어 화면 검토가 안 된다.
  */
-export function mockTrends(
-  areaCode: string,
-  sigunguCode = "1",
-): TrendsResponse {
-  const key = `${areaCode}/${sigunguCode}`;
-  const seed = Number(areaCode) * 7 + Number(sigunguCode) * 13;
+export function mockTrends(ldongCode: string): TrendsResponse {
+  const seed = Number(ldongCode) % 997;
+  // 곡성은 A3 집중률 수집 대상이 아닌 지역의 결측 화면을 재현한다 (실제 백엔드도 동일)
+  const hasConcentration = ldongCode === "51110";
 
   return {
     region: {
-      areaCode,
-      sigunguCode,
-      name: REGION_NAME[key] ?? `${areaCode}-${sigunguCode} 지역`,
+      ldongCode,
+      name: REGION_NAME[ldongCode] ?? `${ldongCode} 지역`,
     },
-    visitorTrend: {
-      changeRate: Number((((seed % 40) - 12) / 2).toFixed(1)),
-      unit: "%",
-      evidence: { sourceApi: "지역별 방문자 수", fetchedAt: FETCHED },
-    },
-    demandScore: {
-      value: 45 + (seed % 50),
-      evidence: { sourceApi: "관광지 집중률 예측", fetchedAt: FETCHED },
-    },
-    diversityScore: {
-      value: 30 + (seed % 60),
-      evidence: {
-        sourceApi: "국문 관광정보",
-        fetchedAt: FETCHED,
-        note: "일부 소분류 미분류 — 담당자 확인 필요",
-      },
-    },
-    // 뒤쪽 7일은 예측 구간. 화면에서 실측과 다르게 그린다
-    concentration30d: Array.from({ length: 30 }, (_, i) => {
-      const day = new Date(Date.UTC(2026, 6, 8 + i));
-      const wave =
-        0.42 +
-        Math.sin((i + seed) / 3.2) * 0.14 +
-        Math.sin((i + seed) / 9) * 0.08;
-      return {
-        date: day.toISOString().slice(0, 10),
-        value: Number(wave.toFixed(3)),
-        forecast: i >= 23,
-      };
-    }),
-    asOf: AS_OF,
+    visitorTrend: ok(
+      ((seed % 40) - 12) / 2,
+      AS_OF,
+      "(46,532.50 − 41,475.00) / 41,475.00 × 100  [2026-07 vs 2025-07]",
+    ),
+    demandScore: ok(
+      10 + (seed % 85),
+      AS_OF,
+      "0.500×percentile(수요) + 0.300×percentile(수요강도) + 0.200×percentile(다양성) (0~100)",
+    ),
+    diversityGap: ok(
+      ((seed % 100) - 50) / 100,
+      AS_OF,
+      "(percentile(전국 중앙값) − percentile(해당 지역)) / 100  [전국 256개 지역 순위 기준]",
+    ),
+    concentrationRisk: hasConcentration
+      ? ok(
+          1.2 + (seed % 60) / 100,
+          "2026-09-13",
+          "max(66.14) / 예측창 평균(42.24, 21일) = 1.566배  [2026-08-24 기준 예측창]",
+        )
+      : noData(
+          "2026-08-24",
+          "이 지역엔 KT 이동통신 집중률 집계 대상 관광지가 없음 (A3 응답 0건)",
+        ),
   };
 }
 
+const METRIC_KEYS: TrendMetricKey[] = [
+  "visitorTrend",
+  "demandScore",
+  "diversityGap",
+  "concentrationRisk",
+];
+
 /** 비교용 목데이터. 같은 지역이면 항상 같은 값이 나오도록 seed 기반 */
 export function mockCompare(regionCodes: string[]): CompareResponse {
-  const regions = regionCodes.slice(0, 3).map((code) => {
-    const [areaCode, sigunguCode = "1"] = code.split("/");
-    const t = mockTrends(areaCode, sigunguCode);
-    const normalized = Math.round(
-      t.demandScore.value * 0.5 +
-        t.diversityScore.value * 0.3 +
-        (50 + t.visitorTrend.changeRate) * 0.2,
-    );
-    return {
-      areaCode,
-      sigunguCode,
-      name: t.region.name,
-      normalizedScore: Math.min(100, normalized),
-      demandScore: t.demandScore.value,
-      diversityScore: t.diversityScore.value,
-      visitorChangeRate: t.visitorTrend.changeRate,
-    };
+  const codes = regionCodes.slice(0, 3);
+  const trends = codes.map((c) => mockTrends(c));
+
+  // 실제 백엔드처럼 "전국 표본이 2곳 미만인 지표는 normalized: null"
+  const sampleCount: Record<TrendMetricKey, number> = {
+    visitorTrend: 261,
+    demandScore: 256,
+    diversityGap: 256,
+    concentrationRisk: 1,
+  };
+
+  const withNormalized = (
+    key: TrendMetricKey,
+    metric: TrendMetric,
+  ): CompareMetric => ({
+    ...metric,
+    normalized:
+      metric.status === "ok" && metric.value !== null && sampleCount[key] >= 2
+        ? Math.min(100, Math.max(0, Math.round(Math.abs(metric.value * 7) % 100)))
+        : null,
   });
 
-  regions.sort((a, b) => b.normalizedScore - a.normalizedScore);
-  return { regions, asOf: AS_OF };
+  return {
+    regions: trends.map((t) => ({
+      region: t.region,
+      visitorTrend: withNormalized("visitorTrend", t.visitorTrend),
+      demandScore: withNormalized("demandScore", t.demandScore),
+      diversityGap: withNormalized("diversityGap", t.diversityGap),
+      concentrationRisk: withNormalized(
+        "concentrationRisk",
+        t.concentrationRisk,
+      ),
+    })),
+    normalizationRanges: METRIC_KEYS.map((metric) => ({
+      metric,
+      nationalCount: sampleCount[metric],
+      min: 0,
+      max: 100,
+    })),
+    normalizationNote:
+      "각 지표는 전국 지역의 최신 계산값 분포에서 해당 값의 순위를 백분위(0~100)로 환산합니다 — 0은 전국 최하위, 100은 전국 최상위입니다. 표본 지역 수가 2곳 미만인 지표는 순위 자체가 정의되지 않아 비교 불가(normalized: null)로 표시됩니다.",
+    comparisonBasis:
+      "선택한 지역(최대 3개)의 방문자 증감률·수요 종합점수·다양성 보완도·30일 집중 위험도를 같은 정규화 기준(전국 백분위 순위)으로 비교합니다.",
+  };
 }

@@ -1,0 +1,19 @@
+# 뜰지도 백엔드 (apps/api) — Python 3.14 (.python-version·Dockerfile 과 동일해야 함)
+# 추가할 때 왜 필요한지 주석으로 남긴다. 정체불명 의존성이 쌓이는 걸 막는다.
+
+fastapi==0.141.1
+starlette==1.6.0                # fastapi 0.115 가 고정하던 0.41.x 에 취약점 7건(pip-audit) — 2026-09-19 상향
+uvicorn[standard]==0.34.0
+pydantic-settings==2.7.1          # 환경변수 → 설정 객체 (TTJ005)
+
+sqlalchemy==2.0.52                 # 2.0.36 은 3.14 의 타입 처리 변경에 걸려 기동 시 죽는다
+alembic==1.14.0                   # 스키마 마이그레이션
+psycopg[binary]==3.2.13           # PostgreSQL 드라이버 (psycopg2 아님)
+                                  # 3.2.3 에는 3.14 용 휠이 없다 — 파이썬을 올리면 이것도 같이 올려야 한다
+pgvector==0.3.6                   # RAG 벡터 컬럼 (P6). 지금은 확장만 준비
+
+httpx==0.28.1                     # 공공API 호출 (shared/tour_api.py). 비동기 + 타임아웃 제어
+
+bcrypt==4.2.1                     # 비밀번호 해시 (TTJ070) — 복호화 불가
+
+google-genai==2.18.1               # Gemini 어댑터 (shared/llm/gemini_provider.py). LLM_PROVIDER=mock 이면 안 씀

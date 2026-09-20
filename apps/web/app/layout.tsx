@@ -2,11 +2,17 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { RegionProvider } from "@/lib/regionContext";
 import { AppShell } from "@/components/ui/AppShell";
+import { ToastProvider } from "@/components/ui/Toast";
 
 export const metadata: Metadata = {
   title: "뜰지도 — 관광상품 기획 자동화",
   description:
     "관광 데이터로 유망 지역·테마를 찾고, 근거가 붙은 관광상품 기획안을 만듭니다.",
+  icons: {
+    icon: { url: "/site-icon.png", type: "image/png" },
+    shortcut: "/site-icon.png",
+    apple: "/site-icon.png",
+  },
 };
 
 export const viewport: Viewport = {
@@ -28,7 +34,9 @@ export default function RootLayout({
           본문 바로가기
         </a>
         <RegionProvider>
-          <AppShell>{children}</AppShell>
+          <ToastProvider>
+            <AppShell>{children}</AppShell>
+          </ToastProvider>
         </RegionProvider>
       </body>
     </html>

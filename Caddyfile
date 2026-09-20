@@ -1,0 +1,28 @@
+# demo(EC2) 배포용 리버스 프록시. `docs/spec/deployment-spec.md` 4-3.
+# 도메인은 DuckDNS 서브도메인 확정 후 아래 한 줄만 바꾸면 된다.
+#
+# FastAPI 라우터가 이미 `/api` 프리픽스를 갖고 있다 — strip_prefix 하지 않는다.
+# 벗기면 /api/trends → /trends 가 되어 404가 난다.
+
+tteuljido.duckdns.org {
+    encode gzip
+
+    # 양식 업로드(docx/hwpx)는 API 가 10MB 까지 받는다 — 일반 API 보다 먼저 매칭
+    handle /api/proposals/*/document/template {
+        request_body {
+            max_size 11MB
+        }
+        reverse_proxy api:8000
+    }
+
+    handle /api/* {
+        request_body {
+            max_size 1MB
+        }
+        reverse_proxy api:8000
+    }
+
+    handle {
+        reverse_proxy web:3000
+    }
+}

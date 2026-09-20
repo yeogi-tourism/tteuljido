@@ -1,17 +1,22 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeftIcon, LockSimpleIcon } from "@phosphor-icons/react/dist/ssr";
-import { getProposal } from "@/lib/api/proposals";
+import { ArrowLeftIcon, InfoIcon, LockSimpleIcon } from "@phosphor-icons/react/dist/ssr";
+import { getProposal, updateProposal } from "@/lib/api/proposals";
+import { ApiError } from "@/lib/fetchJson";
+import { PROPOSAL_STATUS_LABEL } from "@/types/proposals";
 import { useAsync } from "@/lib/useAsync";
 import { useAutosave } from "@/lib/useAutosave";
+import { useToast } from "@/components/ui/Toast";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import { EvidenceModal } from "@/components/dashboard/EvidenceModal";
 import { CandidateCompare } from "@/components/proposals/CandidateCompare";
 import { CourseEditor } from "@/components/proposals/CourseEditor";
+import { QualityCard } from "@/components/proposals/QualityCard";
+import { SourceTrustChip } from "@/components/proposals/SourceTrust";
 import type { Evidence } from "@/types/evidence";
-import type { CourseItem, ProposalDetail } from "@/types/proposalDetail";
+import type { ProposalDetail } from "@/types/proposalDetail";
 
 /** S5(탭1) 후보 비교 · S6(탭2) 코스 편집 — 선택 완료 시에만 탭2 활성 */
 export default function ProposalDetailPage({
@@ -20,7 +25,7 @@ export default function ProposalDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const { status, data, error, slow, retry } = useAsync(() => getProposal(id));
+  const { status, data, error, code, slow, retry } = useAsync(() => getProposal(id));
 
   if (status === "loading")
     return (
@@ -34,7 +39,7 @@ export default function ProposalDetailPage({
   if (status === "error")
     return (
       <Wrapper>
-        <ErrorState message={error} onRetry={retry} />
+        <ErrorState message={error} code={code} onRetry={retry} />
       </Wrapper>
     );
 
@@ -42,78 +47,160 @@ export default function ProposalDetailPage({
   return <Workspace key={data.id} proposal={data} />;
 }
 
-function Workspace({ proposal }: { proposal: ProposalDetail }) {
+function Workspace({ proposal: initialProposal }: { proposal: ProposalDetail }) {
+  const [proposal, setProposal] = useState(initialProposal);
   const [tab, setTab] = useState<"compare" | "course">("compare");
-  const [selectedId, setSelectedId] = useState<string | null>(
-    proposal.selectedCandidateId,
-  );
-  const [course, setCourse] = useState<CourseItem[]>(proposal.course);
+  const { selectedCandidateId: selectedId, course, conditions, validation, candidates, conditionSummary } = proposal;
   const [evidence, setEvidence] = useState<{
     evidence: Evidence;
     subject: string;
   } | null>(null);
   const autosave = useAutosave();
+  const toast = useToast();
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [savePending, setSavePending] = useState(false);
+
+  function enqueueSave(patch: Parameters<typeof updateProposal>[1]): Promise<void> {
+    setSavePending(true);
+    saveQueue.current = saveQueue.current
+      .catch(() => undefined)
+      .then(async () => {
+        setSaveError(null);
+        const saved = await updateProposal(proposal.id, { saveMode: "edit", ...patch });
+        setProposal(saved);
+        autosave.markSaved();
+        toast.show("저장했습니다");
+      })
+      .catch((error) => {
+        setSaveError(error instanceof ApiError ? error.message : "저장에 실패했습니다. 다시 시도해 주세요.");
+        if (error instanceof ApiError && error.validation) {
+          setProposal((current) => ({ ...current, validation: error.validation! }));
+        }
+        throw error;
+      })
+      .finally(() => setSavePending(false));
+    return saveQueue.current;
+  }
 
   const openEvidence = (e: Evidence, subject: string) =>
     setEvidence({ evidence: e, subject });
 
   return (
     <Wrapper>
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="flex flex-col">
-          <span
-            className="tabular text-xs font-medium text-fg-subtle"
-            data-numeric
-          >
-            상품 초안 {proposal.docNo}
-          </span>
-          <h1 className="text-xl font-bold tracking-tight text-fg">
-            {proposal.title}
-          </h1>
-        </span>
-        <span className="text-xs text-fg-subtle">{autosave.label}</span>
+      <header className="rounded-2xl border border-line bg-surface p-4 md:p-5">
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-primary-subtle px-2.5 py-1 text-xs font-semibold text-primary">{PROPOSAL_STATUS_LABEL[proposal.status]}</span>
+              <SourceTrustChip course={course} />
+              <span className="tabular text-xs text-fg-subtle" data-numeric>{proposal.docNo}</span>
+              <span className="text-xs text-fg-subtle">{autosave.label}</span>
+            </div>
+            <h1 className="mt-3 text-xl font-bold tracking-tight text-fg md:text-2xl">{proposal.title}</h1>
+            <p className="mt-1 text-sm text-fg-muted">후보를 고르고, 필요한 장소만 실제 관광 데이터로 다듬으세요.</p>
+          </div>
+        </div>
 
-        <nav className="ml-auto flex gap-1" aria-label="기획 단계">
-          <Tab active={tab === "compare"} onClick={() => setTab("compare")}>
+        <nav className="mt-5 flex w-fit rounded-lg bg-page p-1" aria-label="기획 단계">
+          <Tab active={tab === "compare"} disabled={savePending} onClick={() => setTab("compare")}>
             후보 비교
           </Tab>
           <Tab
             active={tab === "course"}
-            disabled={!selectedId}
+            disabled={!selectedId || savePending}
             onClick={() => setTab("course")}
           >
             {!selectedId && <LockSimpleIcon size={13} aria-hidden />}
             코스 편집
           </Tab>
         </nav>
-      </div>
+      </header>
 
+      {conditionSummary && (
+        <section aria-label="조건 적용 결과" className="rounded-xl border border-line bg-surface p-4 text-sm">
+          <h2 className="font-semibold text-fg">조건 적용 결과</h2>
+          <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+            <div><dt className="font-medium text-fg">적용 조건</dt><dd className="mt-1 text-fg-muted">{conditionSummary.applied.length ? conditionSummary.applied.join(" · ") : "없음"}</dd></div>
+            <div><dt className="font-medium text-fg">완화 조건</dt><dd className="mt-1 text-fg-muted">{conditionSummary.relaxed.length ? conditionSummary.relaxed.join(" · ") : "없음"}</dd></div>
+            <div><dt className="font-medium text-fg">조건으로 제외된 장소</dt><dd className="mt-1 text-fg-muted">{conditionSummary.excludedPlaceCount}곳</dd></div>
+          </dl>
+        </section>
+      )}
+
+      {selectedId && course.length > 0 ? (
+        <QualityCard
+          key={`${proposal.id}-${selectedId}-${course.length}`}
+          proposalId={proposal.id}
+        />
+      ) : (
+        <p className="text-sm text-fg-muted">후보를 선택하면 품질 점검이 시작됩니다</p>
+      )}
+
+      {proposal.fallbackMessage && (
+        <p
+          className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-bg px-3 py-2.5 text-sm text-warning-text"
+          role="status"
+        >
+          <InfoIcon size={16} weight="fill" aria-hidden className="mt-0.5 shrink-0" />
+          <span>{proposal.fallbackMessage}</span>
+        </p>
+      )}
+
+      {saveError && tab === "compare" && (
+        <p role="alert" className="text-sm text-danger">{saveError}</p>
+      )}
+
+      <div inert={savePending} aria-busy={savePending}>
       {tab === "compare" ? (
         <CandidateCompare
-          candidates={proposal.candidates}
+          candidates={candidates}
           selectedId={selectedId}
           onSelect={(candId) => {
-            setSelectedId(candId);
-            autosave.markSaved();
-            setTab("course");
+            if (savePending) return;
+            if (candId === selectedId) { setTab("course"); return; }
+            const selected = candidates.find((candidate) => candidate.id === candId);
+            void enqueueSave({
+              selectedCandidateId: candId,
+              course: selected?.preview,
+              status: "selected",
+              summary: "후보 선택",
+            }).then(() => setTab("course")).catch(() => undefined);
           }}
           onOpenEvidence={openEvidence}
         />
       ) : (
         <CourseEditor
+          proposalStatus={proposal.status}
           proposalId={proposal.id}
+          regionCode={conditions.ldongCode}
+          allowsEvening={conditions.nights > 0}
+          totalDays={conditions.days}
           course={course}
-          onCourseChange={(next) => setCourse(next)}
-          validation={proposal.validation}
+          onProposalResult={setProposal}
+          onBusyChange={setSavePending}
+          onValidationResult={(next) => setProposal((current) => ({ ...current, validation: next }))}
+          validation={validation}
+          saveError={saveError}
           onOpenEvidence={openEvidence}
           onSaved={autosave.markSaved}
+          onManualSave={() =>
+            enqueueSave({
+              course,
+              status: "editing",
+              saveMode: "manual",
+              summary: "수동 저장",
+            })
+          }
         />
       )}
+      </div>
 
       <EvidenceModal
         evidence={evidence?.evidence ?? null}
         subject={evidence?.subject}
         onClose={() => setEvidence(null)}
+        variant="place"
       />
     </Wrapper>
   );
@@ -123,11 +210,11 @@ function Wrapper({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto flex max-w-[1200px] flex-col gap-5 px-4 py-6 md:px-6">
       <Link
-        href="/dashboard"
+        href="/proposals"
         className="inline-flex h-9 w-fit items-center gap-1 rounded-md px-2 text-sm text-fg-muted hover:bg-unverified-bg hover:text-fg"
       >
         <ArrowLeftIcon size={16} aria-hidden />
-        트렌드 레이더
+        기획서 목록
       </Link>
       {children}
     </div>
@@ -152,10 +239,10 @@ function Tab({
       disabled={disabled}
       aria-current={active ? "page" : undefined}
       title={disabled ? "후보를 먼저 선택하세요" : undefined}
-      className={`inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors duration-200 ease-out disabled:cursor-not-allowed disabled:opacity-45 ${
-        active
-          ? "bg-primary-subtle text-primary"
-          : "text-fg-muted hover:bg-unverified-bg hover:text-fg"
+        className={`inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors duration-200 ease-out disabled:cursor-not-allowed disabled:opacity-45 ${
+          active
+          ? "bg-surface text-primary shadow-sm"
+          : "text-fg-muted hover:text-fg"
       }`}
     >
       {children}

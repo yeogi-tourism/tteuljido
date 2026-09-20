@@ -1,7 +1,8 @@
 "use client";
 
-import { InfoIcon, WarningIcon } from "@phosphor-icons/react/dist/ssr";
+import { SealCheckIcon, WarningIcon } from "@phosphor-icons/react/dist/ssr";
 import type { Evidence } from "@/types/evidence";
+import { formatDate, formatFetchedAt } from "@/lib/format";
 
 /**
  * 모든 추천 장소·지표 옆 필수 (TTJ033, TTJ058).
@@ -28,7 +29,7 @@ export function EvidenceBadge({
       title={`${evidence.sourceApi} · ${fetched}`}
       className="relative inline-flex cursor-pointer items-center gap-1 rounded-full bg-evidence-bg px-2 py-1 text-xs font-medium text-evidence transition-colors duration-200 ease-out hover:brightness-95 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-['']"
     >
-      <InfoIcon size={14} weight="fill" aria-hidden />
+      <SealCheckIcon size={14} weight="fill" aria-hidden />
       <span>근거</span>
     </button>
   );
@@ -53,10 +54,4 @@ export function AsOf({ date }: { date: string }) {
   );
 }
 
-function formatDate(iso: string) {
-  return iso.slice(0, 10).replace(/-/g, ".");
-}
-
-function formatFetchedAt(iso: string) {
-  return `${formatDate(iso)} ${iso.slice(11, 16)}`;
-}
+export { formatFetchedAt };

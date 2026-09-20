@@ -1,46 +1,64 @@
 "use client";
 
 import { TrendDownIcon, TrendUpIcon } from "@phosphor-icons/react/dist/ssr";
-import { EvidenceBadge } from "@/components/ui/EvidenceBadge";
+import { CountUp } from "@/components/ui/CountUp";
+import { AsOf, EvidenceBadge } from "@/components/ui/EvidenceBadge";
+import {
+  formatMetricValue,
+  judgeMetric,
+  metricEvidence,
+  statusTone,
+  TREND_METRICS,
+} from "@/lib/trendMetrics";
 import type { Evidence } from "@/types/evidence";
+import type { TrendMetric, TrendMetricKey } from "@/types/trends";
 
-/** 지표 카드 — 각 지표에 evidence 필수 표시 (screen-design.md S2) */
+/**
+ * 지표 카드 — 각 지표에 근거 뱃지와 기준일을 붙인다 (screen-design.md S2).
+ *
+ * `status !== "ok"` 면 값을 그리지 않는다. 백엔드가 결측을 0이나 평균으로 채우지
+ * 않으므로(F-D3-2 R4) 화면도 대체 숫자를 만들지 않고 사유(`note`)를 그대로 보여준다.
+ */
 export function TrendCard({
-  label,
-  value,
-  suffix,
-  delta,
-  evidence,
-  judgement,
+  metricKey,
+  metric,
+  index = 0,
+  percentile = null,
+  regionCode,
   onOpenEvidence,
-  children,
 }: {
-  label: string;
-  value?: string;
-  suffix?: string;
-  /** 증감 지표일 때만. 색과 함께 화살표 아이콘을 쓴다 (색만으로 구분 금지) */
-  delta?: number;
-  /** 값의 해석. 숫자만 주면 실무자가 판단을 못 한다 */
-  judgement?: { label: string; tone: "good" | "warn" | "bad" | "neutral" };
-  evidence: Evidence;
+  metricKey: TrendMetricKey;
+  metric: TrendMetric;
+  /** 등장 애니메이션 순번 */
+  index?: number;
+  /** 전국 분포 백분위 0~100. null 이면 막대를 그리지 않는다 */
+  percentile?: number | null;
+  regionCode: string;
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
-  children?: React.ReactNode;
 }) {
-  const up = (delta ?? 0) >= 0;
+  const meta = TREND_METRICS[metricKey];
+  const value = formatMetricValue(metricKey, metric);
+  const judgement = judgeMetric(metricKey, metric);
+  const evidence = metricEvidence(metricKey, metric, regionCode);
+  const showDelta = metricKey === "visitorTrend" && metric.value !== null;
+  const up = (metric.value ?? 0) >= 0;
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4">
+    <div
+      style={{ "--i": index } as React.CSSProperties}
+      className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4"
+    >
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-xs font-medium text-fg-muted">{label}</h3>
+        <h3 className="text-xs font-medium text-fg-muted">{meta.label}</h3>
         <EvidenceBadge
           evidence={evidence}
-          onOpen={(e) => onOpenEvidence(e, label)}
+          onOpen={(e) => onOpenEvidence(e, meta.label)}
         />
       </div>
 
-      {children ?? (
+      {value !== null ? (
         <p className="flex items-baseline gap-1">
-          {delta !== undefined && (
+          {showDelta && (
             <span className={up ? "text-success" : "text-danger"}>
               {up ? (
                 <TrendUpIcon size={18} weight="bold" aria-hidden />
@@ -50,27 +68,70 @@ export function TrendCard({
             </span>
           )}
           <span
-            className="tabular text-xl font-bold tracking-tight text-fg"
+            className="tabular text-3xl font-bold tracking-tight text-fg"
             data-numeric
           >
-            {value}
+            <CountUp value={value} />
           </span>
-          {suffix && (
-            <span className="text-xs text-fg-muted">{suffix}</span>
+          {meta.suffix && (
+            <span className="text-xs text-fg-muted">{meta.suffix}</span>
           )}
+        </p>
+      ) : (
+        // 결측 — 숫자 자리에 대체값을 넣지 않는다
+        <p className="text-md font-semibold text-fg-subtle">
+          {metric.status === "ok" ? "값 없음" : metric.statusLabel}
         </p>
       )}
 
-      {judgement && (
-        <span
-          className={`w-fit rounded-full px-2 py-0.5 text-xs font-medium ${TONE[judgement.tone]}`}
-        >
-          {judgement.label}
-        </span>
+      {value !== null && percentile !== null && (
+        <div className="flex items-center gap-2">
+          <span aria-hidden className="h-[5px] flex-1 overflow-hidden rounded-full bg-line">
+            <span
+              className="block h-full rounded-full bg-primary"
+              style={{ width: `${Math.max(0, Math.min(100, percentile))}%` }}
+            />
+          </span>
+          <span className="tabular text-xs font-medium text-fg-muted" data-numeric>
+            전국 {Math.round(percentile)}%
+          </span>
+        </div>
       )}
+
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {judgement ? (
+          <span
+            className={`w-fit rounded-full px-2 py-0.5 text-xs font-medium ${TONE[judgement.tone]}`}
+          >
+            {judgement.label}
+          </span>
+        ) : (
+          <span
+            className={`w-fit rounded-full px-2 py-0.5 text-xs font-medium ${TONE[statusTone(metric.status)]}`}
+          >
+            값 없음
+          </span>
+        )}
+        {metric.asOf && (
+          <span className="ml-auto">
+            <AsOf date={metric.asOf} />
+          </span>
+        )}
+      </div>
+
+      <p className="text-xs leading-relaxed text-fg-subtle">
+        {value !== null ? meta.hint : (metric.note?.trim() || MISSING_HINT[metric.status])}
+      </p>
     </div>
   );
 }
+
+const MISSING_HINT = {
+  ok: "응답에 지표 값이 없어 표시할 수 없습니다. 0을 의미하지 않습니다.",
+  no_data: "현재 조회된 데이터로 이 지표를 계산할 수 없습니다. 수요가 없다는 뜻은 아닙니다.",
+  unavailable: "현재 이 지표를 이용할 수 없습니다. 구체적인 사유는 제공되지 않았습니다.",
+  fetch_failed: "이 지표의 데이터 수집에 실패했습니다. 현재 값은 확인할 수 없습니다.",
+} as const;
 
 const TONE = {
   good: "bg-success-bg text-success",

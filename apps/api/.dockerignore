@@ -1,0 +1,19 @@
+# 로컬 비밀값과 IDE 가상환경은 이미지 빌드 컨텍스트로 보내지 않는다.
+.env
+.env.*
+!.env.example
+.venv/
+
+# 테스트·Python 캐시는 실행 이미지에 필요 없고 Windows 파일 잠금도 유발한다.
+.pytest_cache/
+**/__pycache__/
+*.py[cod]
+
+# 저장소 메타데이터와 로컬 IDE 설정도 제외한다.
+.git/
+.idea/
+
+# 배포 이미지에는 테스트·스모크 스크립트·평가 자료가 필요 없다 (로컬 compose 는 볼륨으로 소스 전체를 마운트한다)
+tests/
+scripts/
+evals/

@@ -1,0 +1,1664 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-04T07:13:59.726634+00:00",
+  "gitCommit": "197e24e",
+  "kValues": [
+    5,
+    10,
+    30
+  ],
+  "config": {
+    "HYBRID_SEARCH_TOP_K": 30,
+    "RRF_K": 60,
+    "HYBRID_SEARCH_CENTRAL_BONUS": 0.1,
+    "HYBRID_SEARCH_RELATED_BONUS": 0.05,
+    "RERANK_WEIGHT_CONDITION": 0.4,
+    "RERANK_WEIGHT_THEME": 0.25,
+    "RERANK_WEIGHT_CONNECTIVITY": 0.2,
+    "RERANK_WEIGHT_COMPLETENESS": 0.15,
+    "LLM_PROVIDER": "gemini",
+    "EMBEDDING_MODEL": "gemini-embedding-2",
+    "EMBEDDING_DIMENSIONS": 768
+  },
+  "dataset": {
+    "liveChunks": 594,
+    "embeddedChunks": 594,
+    "places": 435
+  },
+  "summary": {
+    "search": {
+      "precisionAtK": {
+        "5": 0.45,
+        "10": 0.375,
+        "30": 0.363793
+      },
+      "recallAtK": {
+        "5": 0.07848,
+        "10": 0.140997,
+        "30": 0.273319
+      },
+      "evidenceThemeHitAtK": {
+        "5": 0.236364,
+        "10": 0.227273,
+        "30": 0.17239
+      },
+      "meanDataCompletenessAtK": {
+        "5": 0.84842,
+        "10": 0.85414,
+        "30": 0.849638
+      },
+      "returnedPlaces": 556,
+      "violations": 0,
+      "conditionViolationRate": 0.0
+    },
+    "rerank": {
+      "precisionAtK": {
+        "5": 0.575,
+        "10": 0.46875,
+        "30": 0.363793
+      },
+      "recallAtK": {
+        "5": 0.105553,
+        "10": 0.17798,
+        "30": 0.273319
+      },
+      "evidenceThemeHitAtK": {
+        "5": 0.138462,
+        "10": 0.169231,
+        "30": 0.17239
+      },
+      "meanDataCompletenessAtK": {
+        "5": 0.89418,
+        "10": 0.874875,
+        "30": 0.849876
+      },
+      "returnedPlaces": 556,
+      "violations": 0,
+      "conditionViolationRate": 0.0
+    },
+    "byFamily": {
+      "H": {
+        "questions": 4,
+        "meanPrecisionAtK": {
+          "5": 1.0,
+          "10": 1.0,
+          "30": 1.0
+        },
+        "zeroAnswerQuestions": 0
+      },
+      "S": {
+        "questions": 4,
+        "meanPrecisionAtK": {
+          "5": 0.6,
+          "10": 0.4,
+          "30": 0.134195
+        },
+        "zeroAnswerQuestions": 0
+      },
+      "T": {
+        "questions": 8,
+        "meanPrecisionAtK": {
+          "5": 0.35,
+          "10": 0.2375,
+          "30": 0.160489
+        },
+        "zeroAnswerQuestions": 0
+      },
+      "Z": {
+        "questions": 5,
+        "meanPrecisionAtK": {
+          "5": null,
+          "10": null,
+          "30": null
+        },
+        "zeroAnswerQuestions": 5
+      }
+    },
+    "questionCount": 21,
+    "vectorChannelUnavailable": []
+  },
+  "questions": [
+    {
+      "id": "T-51110-무장애-a",
+      "family": "T",
+      "regionCode": "51110",
+      "query": "춘천에서 휠체어로도 편하게 둘러볼 수 있는 곳",
+      "theme": "무장애",
+      "softThemes": [],
+      "barrierFree": false,
+      "petAllowed": false,
+      "answerThemes": [
+        "무장애"
+      ],
+      "answerSize": 112,
+      "answerWithChunks": 112,
+      "candidateChunks": 477,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 1.0,
+      "meanThemeFit": 0.07333333333333333,
+      "stages": {
+        "search": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 0.8,
+            "10": 0.5,
+            "30": 0.3
+          },
+          "recallAtK": {
+            "5": 0.03571428571428571,
+            "10": 0.044642857142857144,
+            "30": 0.08035714285714286
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.8283999999999999,
+            "10": 0.8713,
+            "30": 0.857
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 1.0,
+            "10": 0.6,
+            "30": 0.3
+          },
+          "recallAtK": {
+            "5": 0.044642857142857144,
+            "10": 0.05357142857142857,
+            "30": 0.08035714285714286
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.9428000000000001,
+            "10": 0.9141999999999999,
+            "30": 0.857
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "T-51110-무장애-b",
+      "family": "T",
+      "regionCode": "51110",
+      "query": "무장애 관광지",
+      "theme": "무장애",
+      "softThemes": [],
+      "barrierFree": false,
+      "petAllowed": false,
+      "answerThemes": [
+        "무장애"
+      ],
+      "answerSize": 112,
+      "answerWithChunks": 112,
+      "candidateChunks": 477,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 1.0,
+      "meanThemeFit": 0.14666666666666667,
+      "stages": {
+        "search": {
+          "returnedPlaces": 29,
+          "precisionAtK": {
+            "5": 0.8,
+            "10": 0.6,
+            "30": 0.41379310344827586
+          },
+          "recallAtK": {
+            "5": 0.03571428571428571,
+            "10": 0.05357142857142857,
+            "30": 0.10714285714285714
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.8855999999999999,
+            "10": 0.8713,
+            "30": 0.8668620689655172
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 29,
+          "precisionAtK": {
+            "5": 0.6,
+            "10": 0.4,
+            "30": 0.41379310344827586
+          },
+          "recallAtK": {
+            "5": 0.026785714285714284,
+            "10": 0.03571428571428571,
+            "30": 0.10714285714285714
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.9141999999999999,
+            "10": 0.8713,
+            "30": 0.8668620689655172
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "T-51110-반려동물-a",
+      "family": "T",
+      "regionCode": "51110",
+      "query": "춘천에서 반려동물과 함께 갈 만한 곳",
+      "theme": "반려동물",
+      "softThemes": [],
+      "barrierFree": false,
+      "petAllowed": false,
+      "answerThemes": [
+        "반려동물"
+      ],
+      "answerSize": 22,
+      "answerWithChunks": 22,
+      "candidateChunks": 477,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 1.0,
+      "meanThemeFit": 0.09333333333333334,
+      "stages": {
+        "search": {
+          "returnedPlaces": 29,
+          "precisionAtK": {
+            "5": 0.2,
+            "10": 0.1,
+            "30": 0.10344827586206896
+          },
+          "recallAtK": {
+            "5": 0.045454545454545456,
+            "10": 0.045454545454545456,
+            "30": 0.13636363636363635
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.857,
+            "10": 0.857,
+            "30": 0.8422068965517241
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 29,
+          "precisionAtK": {
+            "5": 0.2,
+            "10": 0.2,
+            "30": 0.10344827586206896
+          },
+          "recallAtK": {
+            "5": 0.045454545454545456,
+            "10": 0.09090909090909091,
+            "30": 0.13636363636363635
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.9428000000000001,
+            "10": 0.8999,
+            "30": 0.8422068965517241
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "T-51110-반려동물-b",
+      "family": "T",
+      "regionCode": "51110",
+      "query": "반려동물 동반 카페",
+      "theme": "반려동물",
+      "softThemes": [],
+      "barrierFree": false,
+      "petAllowed": false,
+      "answerThemes": [
+        "반려동물"
+      ],
+      "answerSize": 22,
+      "answerWithChunks": 22,
+      "candidateChunks": 477,
+      "keywordChannelHits": 1,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 1.0,
+      "meanThemeFit": 0.12258064516129033,
+      "stages": {
+        "search": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 0.2,
+            "10": 0.1,
+            "30": 0.16666666666666666
+          },
+          "recallAtK": {
+            "5": 0.045454545454545456,
+            "10": 0.045454545454545456,
+            "30": 0.22727272727272727
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.9141999999999999,
+            "10": 0.857,
+            "30": 0.8331666666666667
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 0.2,
+            "10": 0.1,
+            "30": 0.16666666666666666
+          },
+          "recallAtK": {
+            "5": 0.045454545454545456,
+            "10": 0.045454545454545456,
+            "30": 0.22727272727272727
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.857,
+            "10": 0.857,
+            "30": 0.8331666666666667
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "T-51110-웰니스-a",
+      "family": "T",
+      "regionCode": "51110",
+      "query": "춘천에서 몸과 마음을 쉬게 할 수 있는 곳",
+      "theme": "웰니스",
+      "softThemes": [],
+      "barrierFree": false,
+      "petAllowed": false,
+      "answerThemes": [
+        "웰니스"
+      ],
+      "answerSize": 3,
+      "answerWithChunks": 3,
+      "candidateChunks": 477,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 1.0,
+      "meanThemeFit": 0.06666666666666667,
+      "stages": {
+        "search": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "recallAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.8283999999999999,
+            "10": 0.857,
+            "30": 0.8474666666666667
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "recallAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.9428000000000001,
+            "10": 0.9141999999999999,
+            "30": 0.8474666666666667
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "T-51110-웰니스-b",
+      "family": "T",
+      "regionCode": "51110",
+      "query": "웰니스 온천 힐링",
+      "theme": "웰니스",
+      "softThemes": [],
+      "barrierFree": false,
+      "petAllowed": false,
+      "answerThemes": [
+        "웰니스"
+      ],
+      "answerSize": 3,
+      "answerWithChunks": 3,
+      "candidateChunks": 477,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 1.0,
+      "meanThemeFit": 0.1,
+      "stages": {
+        "search": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "recallAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.857,
+            "10": 0.8427,
+            "30": 0.8331666666666667
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "recallAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.857,
+            "10": 0.8283999999999999,
+            "30": 0.8331666666666667
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "T-12720-무장애-a",
+      "family": "T",
+      "regionCode": "12720",
+      "query": "곡성에서 유모차나 휠체어로 다니기 좋은 곳",
+      "theme": "무장애",
+      "softThemes": [],
+      "barrierFree": false,
+      "petAllowed": false,
+      "answerThemes": [
+        "무장애"
+      ],
+      "answerSize": 21,
+      "answerWithChunks": 21,
+      "candidateChunks": 117,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 1.0,
+      "meanThemeFit": 0.02666666666666667,
+      "stages": {
+        "search": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.13333333333333333
+          },
+          "recallAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.19047619047619047
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.7998,
+            "10": 0.8283999999999999,
+            "30": 0.8379333333333333
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 0.6,
+            "10": 0.3,
+            "30": 0.13333333333333333
+          },
+          "recallAtK": {
+            "5": 0.14285714285714285,
+            "10": 0.14285714285714285,
+            "30": 0.19047619047619047
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.7998,
+            "10": 0.8283999999999999,
+            "30": 0.8379333333333333
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "T-12720-무장애-b",
+      "family": "T",
+      "regionCode": "12720",
+      "query": "무장애 여행지",
+      "theme": "무장애",
+      "softThemes": [],
+      "barrierFree": false,
+      "petAllowed": false,
+      "answerThemes": [
+        "무장애"
+      ],
+      "answerSize": 21,
+      "answerWithChunks": 21,
+      "candidateChunks": 117,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 1.0,
+      "meanThemeFit": 0.03333333333333333,
+      "stages": {
+        "search": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 0.2,
+            "10": 0.1,
+            "30": 0.16666666666666666
+          },
+          "recallAtK": {
+            "5": 0.047619047619047616,
+            "10": 0.047619047619047616,
+            "30": 0.23809523809523808
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.7998,
+            "10": 0.8427,
+            "30": 0.8331666666666667
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 0.2,
+            "10": 0.3,
+            "30": 0.16666666666666666
+          },
+          "recallAtK": {
+            "5": 0.047619047619047616,
+            "10": 0.14285714285714285,
+            "30": 0.23809523809523808
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.8855999999999999,
+            "10": 0.8141,
+            "30": 0.8331666666666667
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "S-51110-무장애",
+      "family": "S",
+      "regionCode": "51110",
+      "query": "춘천에서 휠체어로도 편하게 둘러볼 수 있는 곳",
+      "theme": "무장애",
+      "softThemes": [
+        "무장애"
+      ],
+      "barrierFree": false,
+      "petAllowed": false,
+      "answerThemes": [
+        "무장애"
+      ],
+      "answerSize": 112,
+      "answerWithChunks": 112,
+      "candidateChunks": 477,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 0.3,
+      "meanThemeFit": 0.07333333333333333,
+      "stages": {
+        "search": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 0.8,
+            "10": 0.5,
+            "30": 0.3
+          },
+          "recallAtK": {
+            "5": 0.03571428571428571,
+            "10": 0.044642857142857144,
+            "30": 0.08035714285714286
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.8283999999999999,
+            "10": 0.8713,
+            "30": 0.857
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 1.0,
+            "10": 0.9,
+            "30": 0.3
+          },
+          "recallAtK": {
+            "5": 0.044642857142857144,
+            "10": 0.08035714285714286,
+            "30": 0.08035714285714286
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.9428000000000001,
+            "10": 0.8855999999999999,
+            "30": 0.857
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "S-51110-반려동물",
+      "family": "S",
+      "regionCode": "51110",
+      "query": "춘천에서 반려동물과 함께 갈 만한 곳",
+      "theme": "반려동물",
+      "softThemes": [
+        "반려동물"
+      ],
+      "barrierFree": false,
+      "petAllowed": false,
+      "answerThemes": [
+        "반려동물"
+      ],
+      "answerSize": 22,
+      "answerWithChunks": 22,
+      "candidateChunks": 477,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 0.13333333333333333,
+      "meanThemeFit": 0.09333333333333334,
+      "stages": {
+        "search": {
+          "returnedPlaces": 29,
+          "precisionAtK": {
+            "5": 0.2,
+            "10": 0.1,
+            "30": 0.10344827586206896
+          },
+          "recallAtK": {
+            "5": 0.045454545454545456,
+            "10": 0.045454545454545456,
+            "30": 0.13636363636363635
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.857,
+            "10": 0.857,
+            "30": 0.8422068965517241
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 29,
+          "precisionAtK": {
+            "5": 0.6,
+            "10": 0.3,
+            "30": 0.10344827586206896
+          },
+          "recallAtK": {
+            "5": 0.13636363636363635,
+            "10": 0.13636363636363635,
+            "30": 0.13636363636363635
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.9714,
+            "10": 0.9141999999999999,
+            "30": 0.8422068965517241
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "S-51110-웰니스",
+      "family": "S",
+      "regionCode": "51110",
+      "query": "춘천에서 몸과 마음을 쉬게 할 수 있는 곳",
+      "theme": "웰니스",
+      "softThemes": [
+        "웰니스"
+      ],
+      "barrierFree": false,
+      "petAllowed": false,
+      "answerThemes": [
+        "웰니스"
+      ],
+      "answerSize": 3,
+      "answerWithChunks": 3,
+      "candidateChunks": 477,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 0.0,
+      "meanThemeFit": 0.06666666666666667,
+      "stages": {
+        "search": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "recallAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.8283999999999999,
+            "10": 0.857,
+            "30": 0.8474666666666667
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "recallAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.9428000000000001,
+            "10": 0.9141999999999999,
+            "30": 0.8474666666666667
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "S-12720-무장애",
+      "family": "S",
+      "regionCode": "12720",
+      "query": "곡성에서 유모차나 휠체어로 다니기 좋은 곳",
+      "theme": "무장애",
+      "softThemes": [
+        "무장애"
+      ],
+      "barrierFree": false,
+      "petAllowed": false,
+      "answerThemes": [
+        "무장애"
+      ],
+      "answerSize": 21,
+      "answerWithChunks": 21,
+      "candidateChunks": 117,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 0.13333333333333333,
+      "meanThemeFit": 0.02666666666666667,
+      "stages": {
+        "search": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.13333333333333333
+          },
+          "recallAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.19047619047619047
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.7998,
+            "10": 0.8283999999999999,
+            "30": 0.8379333333333333
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": 0.8,
+            "10": 0.4,
+            "30": 0.13333333333333333
+          },
+          "recallAtK": {
+            "5": 0.19047619047619047,
+            "10": 0.19047619047619047,
+            "30": 0.19047619047619047
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.7712,
+            "10": 0.8283999999999999,
+            "30": 0.8379333333333333
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "H-51110-무장애",
+      "family": "H",
+      "regionCode": "51110",
+      "query": "춘천 무장애 여행 코스",
+      "theme": null,
+      "softThemes": [],
+      "barrierFree": true,
+      "petAllowed": false,
+      "answerThemes": [
+        "무장애"
+      ],
+      "answerSize": 112,
+      "answerWithChunks": 112,
+      "candidateChunks": 238,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 1.0,
+      "meanThemeFit": 0.24000000000000002,
+      "stages": {
+        "search": {
+          "returnedPlaces": 29,
+          "precisionAtK": {
+            "5": 1.0,
+            "10": 1.0,
+            "30": 1.0
+          },
+          "recallAtK": {
+            "5": 0.044642857142857144,
+            "10": 0.08928571428571429,
+            "30": 0.25892857142857145
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.9141999999999999,
+            "10": 0.8427,
+            "30": 0.857
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 29,
+          "precisionAtK": {
+            "5": 1.0,
+            "10": 1.0,
+            "30": 1.0
+          },
+          "recallAtK": {
+            "5": 0.044642857142857144,
+            "10": 0.08928571428571429,
+            "30": 0.25892857142857145
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.0,
+            "10": 0.0,
+            "30": 0.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.9141999999999999,
+            "10": 0.8999,
+            "30": 0.857
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "H-12720-무장애",
+      "family": "H",
+      "regionCode": "12720",
+      "query": "곡성 무장애 여행 코스",
+      "theme": null,
+      "softThemes": [],
+      "barrierFree": true,
+      "petAllowed": false,
+      "answerThemes": [
+        "무장애"
+      ],
+      "answerSize": 21,
+      "answerWithChunks": 21,
+      "candidateChunks": 42,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 1.0,
+      "meanThemeFit": 0.2,
+      "stages": {
+        "search": {
+          "returnedPlaces": 21,
+          "precisionAtK": {
+            "5": 1.0,
+            "10": 1.0,
+            "30": 1.0
+          },
+          "recallAtK": {
+            "5": 0.23809523809523808,
+            "10": 0.47619047619047616,
+            "30": 1.0
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.6,
+            "10": 0.5,
+            "30": 0.42857142857142855
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.8283999999999999,
+            "10": 0.8141,
+            "30": 0.8365714285714285
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 21,
+          "precisionAtK": {
+            "5": 1.0,
+            "10": 1.0,
+            "30": 1.0
+          },
+          "recallAtK": {
+            "5": 0.23809523809523808,
+            "10": 0.47619047619047616,
+            "30": 1.0
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.2,
+            "10": 0.5,
+            "30": 0.42857142857142855
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.8283999999999999,
+            "10": 0.857,
+            "30": 0.8365714285714285
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "H-51110-반려동물",
+      "family": "H",
+      "regionCode": "51110",
+      "query": "춘천 반려견 동반 여행",
+      "theme": null,
+      "softThemes": [],
+      "barrierFree": false,
+      "petAllowed": true,
+      "answerThemes": [
+        "반려동물"
+      ],
+      "answerSize": 22,
+      "answerWithChunks": 22,
+      "candidateChunks": 56,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 1.0,
+      "meanThemeFit": 0.32000000000000006,
+      "stages": {
+        "search": {
+          "returnedPlaces": 16,
+          "precisionAtK": {
+            "5": 1.0,
+            "10": 1.0,
+            "30": 1.0
+          },
+          "recallAtK": {
+            "5": 0.22727272727272727,
+            "10": 0.45454545454545453,
+            "30": 0.7272727272727273
+          },
+          "evidenceThemeHitAtK": {
+            "5": 1.0,
+            "10": 1.0,
+            "30": 0.8125
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.9428000000000001,
+            "10": 0.8855999999999999,
+            "30": 0.8838125
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 16,
+          "precisionAtK": {
+            "5": 1.0,
+            "10": 1.0,
+            "30": 1.0
+          },
+          "recallAtK": {
+            "5": 0.22727272727272727,
+            "10": 0.45454545454545453,
+            "30": 0.7272727272727273
+          },
+          "evidenceThemeHitAtK": {
+            "5": 0.6,
+            "10": 0.7,
+            "30": 0.8125
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.9714,
+            "10": 0.9285,
+            "30": 0.8838125
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "H-51110-무장애+반려동물",
+      "family": "H",
+      "regionCode": "51110",
+      "query": "춘천 무장애 반려동물 동반",
+      "theme": null,
+      "softThemes": [],
+      "barrierFree": true,
+      "petAllowed": true,
+      "answerThemes": [
+        "무장애",
+        "반려동물"
+      ],
+      "answerSize": 11,
+      "answerWithChunks": 11,
+      "candidateChunks": 34,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 1.0,
+      "meanThemeFit": 0.4,
+      "stages": {
+        "search": {
+          "returnedPlaces": 11,
+          "precisionAtK": {
+            "5": 1.0,
+            "10": 1.0,
+            "30": 1.0
+          },
+          "recallAtK": {
+            "5": 0.45454545454545453,
+            "10": 0.9090909090909091,
+            "30": 1.0
+          },
+          "evidenceThemeHitAtK": {
+            "5": 1.0,
+            "10": 1.0,
+            "30": 1.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.8855999999999999,
+            "10": 0.8999,
+            "30": 0.909
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 11,
+          "precisionAtK": {
+            "5": 1.0,
+            "10": 1.0,
+            "30": 1.0
+          },
+          "recallAtK": {
+            "5": 0.45454545454545453,
+            "10": 0.9090909090909091,
+            "30": 1.0
+          },
+          "evidenceThemeHitAtK": {
+            "5": 1.0,
+            "10": 1.0,
+            "30": 1.0
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.9141999999999999,
+            "10": 0.9141999999999999,
+            "30": 0.909
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "Z-12720-반려동물",
+      "family": "Z",
+      "regionCode": "12720",
+      "query": "곡성에서 반려동물과 갈 만한 곳",
+      "theme": null,
+      "softThemes": [],
+      "barrierFree": false,
+      "petAllowed": true,
+      "answerThemes": [
+        "반려동물"
+      ],
+      "answerSize": 0,
+      "answerWithChunks": 0,
+      "candidateChunks": 0,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 0,
+      "vectorChannelAvailable": null,
+      "meanConditionFit": null,
+      "meanThemeFit": null,
+      "stages": {
+        "search": {
+          "returnedPlaces": 0,
+          "precisionAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "recallAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "meanDataCompletenessAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 0,
+          "precisionAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "recallAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "meanDataCompletenessAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "Z-51110-걷기",
+      "family": "Z",
+      "regionCode": "51110",
+      "query": "춘천 걷기 좋은 둘레길",
+      "theme": "걷기",
+      "softThemes": [],
+      "barrierFree": false,
+      "petAllowed": false,
+      "answerThemes": [
+        "걷기"
+      ],
+      "answerSize": 0,
+      "answerWithChunks": 0,
+      "candidateChunks": 477,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 1.0,
+      "meanThemeFit": 0.07333333333333333,
+      "stages": {
+        "search": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "recallAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.8283999999999999,
+            "10": 0.8283999999999999,
+            "30": 0.8474666666666667
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "recallAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.9141999999999999,
+            "10": 0.857,
+            "30": 0.8474666666666667
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "Z-12720-걷기",
+      "family": "Z",
+      "regionCode": "12720",
+      "query": "곡성 섬진강 따라 걷는 길",
+      "theme": "걷기",
+      "softThemes": [],
+      "barrierFree": false,
+      "petAllowed": false,
+      "answerThemes": [
+        "걷기"
+      ],
+      "answerSize": 0,
+      "answerWithChunks": 0,
+      "candidateChunks": 117,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 1.0,
+      "meanThemeFit": 0.03333333333333333,
+      "stages": {
+        "search": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "recallAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.7998,
+            "10": 0.8713,
+            "30": 0.8379333333333333
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "recallAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.8283999999999999,
+            "10": 0.8283999999999999,
+            "30": 0.8379333333333333
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "Z-51110-캠핑",
+      "family": "Z",
+      "regionCode": "51110",
+      "query": "춘천 캠핑장",
+      "theme": "캠핑",
+      "softThemes": [],
+      "barrierFree": false,
+      "petAllowed": false,
+      "answerThemes": [
+        "캠핑"
+      ],
+      "answerSize": 0,
+      "answerWithChunks": 0,
+      "candidateChunks": 477,
+      "keywordChannelHits": 5,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 1.0,
+      "meanThemeFit": 0.06875,
+      "stages": {
+        "search": {
+          "returnedPlaces": 32,
+          "precisionAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "recallAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.8855999999999999,
+            "10": 0.857,
+            "30": 0.8427
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 32,
+          "precisionAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "recallAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.9428000000000001,
+            "10": 0.8999,
+            "30": 0.8474666666666667
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    },
+    {
+      "id": "Z-12720-캠핑",
+      "family": "Z",
+      "regionCode": "12720",
+      "query": "곡성 오토캠핑장",
+      "theme": "캠핑",
+      "softThemes": [],
+      "barrierFree": false,
+      "petAllowed": false,
+      "answerThemes": [
+        "캠핑"
+      ],
+      "answerSize": 0,
+      "answerWithChunks": 0,
+      "candidateChunks": 117,
+      "keywordChannelHits": 0,
+      "vectorChannelHits": 30,
+      "vectorChannelAvailable": true,
+      "meanConditionFit": 1.0,
+      "meanThemeFit": 0.020000000000000004,
+      "stages": {
+        "search": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "recallAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.7998,
+            "10": 0.8427,
+            "30": 0.8427
+          },
+          "violations": 0,
+          "violationDetails": []
+        },
+        "rerank": {
+          "returnedPlaces": 30,
+          "precisionAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "recallAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "evidenceThemeHitAtK": {
+            "5": null,
+            "10": null,
+            "30": null
+          },
+          "meanDataCompletenessAtK": {
+            "5": 0.7998,
+            "10": 0.8427,
+            "30": 0.8427
+          },
+          "violations": 0,
+          "violationDetails": []
+        }
+      }
+    }
+  ]
+}

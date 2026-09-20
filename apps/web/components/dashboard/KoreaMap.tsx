@@ -3,8 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { getOpportunities } from "@/lib/api/opportunities";
+import { ApiError } from "@/lib/fetchJson";
 import { MAP_VIEW, PROVINCES } from "@/lib/koreaProvinces";
 import { useAsync } from "@/lib/useAsync";
+import { areaCodeOf } from "@/types/regions";
 import { ErrorState, LoadingRegion } from "@/components/ui/States";
 
 /**
@@ -15,23 +17,52 @@ import { ErrorState, LoadingRegion } from "@/components/ui/States";
  */
 export function KoreaMap() {
   const router = useRouter();
-  const { status, data, error, slow, retry } = useAsync(() =>
-    getOpportunities(),
-  );
+  const { status, data, error, slow, retry } = useAsync(async () => {
+    try {
+      const res = await getOpportunities();
+      return { cards: res.cards, unauthenticated: false };
+    } catch (error: unknown) {
+      // 첫 화면의 지도는 공개 현황판이다. 기회 API가 인증을 요구해도
+      // 로그인 안내로 지도를 가리지 않고 빈 지도부터 보여준다.
+      if (error instanceof ApiError && error.code === "UNAUTHENTICATED") {
+        return { cards: [], unauthenticated: true };
+      }
+      throw error;
+    }
+  });
   const [hover, setHover] = useState<string | null>(null);
 
   const countByArea = new Map<string, number>();
+  // 시도 클릭 시 실제로 이동할 시군구 — 그 시도 안에서 기회 카드가 가장 많은
+  // regionCode 로 보낸다. countByArea(시도 집계)만 쓰면 어느 시군구로 갈지
+  // 알 수 없어, 예전엔 지역 목록의 "그 시도 첫 항목"으로 가는 바람에 기회가
+  // 없는 시군구로 넘어가는 문제가 있었다.
+  const countByRegion = new Map<string, number>();
   if (status === "ready") {
     for (const card of data.cards) {
-      const area = card.regionCode.split("/")[0];
+      // regionCode 는 법정동 5자리 — 앞 2자리가 시도다 (types/regions.ts areaCodeOf)
+      const area = areaCodeOf(card.regionCode);
       countByArea.set(area, (countByArea.get(area) ?? 0) + 1);
+      countByRegion.set(
+        card.regionCode,
+        (countByRegion.get(card.regionCode) ?? 0) + 1,
+      );
+    }
+  }
+  const bestRegionByArea = new Map<string, string>();
+  for (const [regionCode, count] of countByRegion) {
+    const area = areaCodeOf(regionCode);
+    const current = bestRegionByArea.get(area);
+    if (!current || count > (countByRegion.get(current) ?? 0)) {
+      bestRegionByArea.set(area, regionCode);
     }
   }
   const max = Math.max(1, ...countByArea.values());
 
   function enter(areaCode: string) {
-    sessionStorage.setItem("tj:area", areaCode);
-    router.push(`/dashboard?area=${areaCode}`);
+    const regionCode = bestRegionByArea.get(areaCode);
+    if (!regionCode) return;
+    router.push(`/dashboard?region=${regionCode}`);
   }
 
   if (status === "error") return <ErrorState message={error} onRetry={retry} />;
@@ -104,9 +135,16 @@ export function KoreaMap() {
             })}
         </svg>
 
-        {/* 지도를 못 쓰는 환경·키보드 사용자를 위한 동일 기능 목록 */}
+        {/* 지도를 못 쓰는 환경·키보드 사용자를 위한 동일 기능 목록.
+            기회 카드가 없는 공개 랜딩(로그인 전)에서는 active 가 비어 있어
+            아무것도 안 뜬다 — 클릭할 지역 자체가 없으니 이동도 필요 없다. */}
+        {status === "ready" && data.unauthenticated && (
+          <p className="text-center text-xs text-fg-subtle">
+            로그인하면 기회 감지 지역이 표시됩니다
+          </p>
+        )}
         {status === "ready" && (
-          <figcaption className="flex w-full flex-wrap justify-center gap-1.5">
+          <figcaption className="flex w-full flex-wrap justify-center gap-1.5" aria-label="기회 감지 지역">
             {active.map((p) => (
               <button
                 key={p.areaCode}

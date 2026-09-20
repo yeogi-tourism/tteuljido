@@ -8,7 +8,9 @@ import {
   FolderOpenIcon,
   MapTrifoldIcon,
   PencilSimpleLineIcon,
+  UsersThreeIcon,
 } from "@phosphor-icons/react/dist/ssr";
+import { useSession } from "@/lib/sessionContext";
 
 /**
  * 전 화면 공통 내비게이션.
@@ -19,7 +21,7 @@ import {
  * 현재 위치는 색+배경+aria-current 로 표시 (nav-state-active).
  */
 const ITEMS = [
-  { href: "/home", label: "지도", desc: "지금 뜨는 지역", Icon: MapTrifoldIcon },
+  { href: "/home", label: "홈", desc: "지금 뜨는 지역", Icon: MapTrifoldIcon },
   {
     href: "/dashboard",
     label: "트렌드 레이더",
@@ -34,8 +36,8 @@ const ITEMS = [
   },
   {
     href: "/proposals",
-    label: "내 기획",
-    desc: "저장한 기획 목록",
+    label: "기획",
+    desc: "내 기획·조직 기획",
     Icon: FolderOpenIcon,
   },
   {
@@ -43,6 +45,27 @@ const ITEMS = [
     label: "문서·홍보물",
     desc: "기획서·보고서·일정표·홍보",
     Icon: FileTextIcon,
+  },
+];
+
+/**
+ * 관리자 전용 메뉴 (TTJ069).
+ *
+ * 사이드바에만 둔다 — 하단 탭바는 5개 상한이 있고(MASTER.md bottom-nav-limit),
+ * 조직 관리는 표를 다루는 화면이라 모바일에서 자주 쓰지 않는다.
+ *
+ * **메뉴를 숨기는 것은 접근 통제가 아니다.** URL 을 직접 치면 들어와지고,
+ * 실제 차단은 서버의 403 이다 (screen-design.md S8 접근 통제 3겹).
+ */
+const ADMIN_ITEMS = [
+  // "AI 운영 현황"(/admin/llm)은 사이드바에서만 숨겼다 — 화면·API 는 그대로 있다(TTJ064·065).
+  // 다시 보이려면 { href: "/admin/llm", label: "AI 운영 현황", desc: "사용량·비용·품질", Icon: GaugeIcon } 을
+  // 이 배열에 추가하고 GaugeIcon import 도 복구한다.
+  {
+    href: "/org",
+    label: "조직 관리",
+    desc: "직원 계정·권한",
+    Icon: UsersThreeIcon,
   },
 ];
 
@@ -69,40 +92,50 @@ function useActive() {
 
 export function AppSidebar() {
   const isActive = useActive();
+  const { isAdmin } = useSession();
+
+  const item = ({ href, label, desc, Icon }: (typeof ITEMS)[number]) => {
+    const active = isActive(href);
+    return (
+      <Link
+        key={href}
+        href={href}
+        aria-current={active ? "page" : undefined}
+        className={`flex items-start gap-2.5 rounded-lg px-3 py-2.5 transition-colors duration-200 ease-out ${
+          active
+            ? "bg-primary-subtle text-primary"
+            : "text-fg-muted hover:bg-unverified-bg hover:text-fg"
+        }`}
+      >
+        <Icon
+          size={18}
+          weight={active ? "fill" : "regular"}
+          aria-hidden
+          className="mt-0.5 shrink-0"
+        />
+        <span className="flex min-w-0 flex-col">
+          <span
+            className={`text-sm font-medium ${active ? "text-primary" : "text-fg"}`}
+          >
+            {label}
+          </span>
+          <span className="text-xs text-fg-subtle">{desc}</span>
+        </span>
+      </Link>
+    );
+  };
 
   return (
     <aside className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-60 shrink-0 flex-col justify-between border-r border-line bg-surface lg:flex">
       <nav aria-label="주요 메뉴" className="flex flex-col gap-1 p-3">
-        {ITEMS.map(({ href, label, desc, Icon }) => {
-          const active = isActive(href);
-          return (
-            <Link
-              key={href}
-              href={href}
-              aria-current={active ? "page" : undefined}
-              className={`flex items-start gap-2.5 rounded-lg px-3 py-2.5 transition-colors duration-200 ease-out ${
-                active
-                  ? "bg-primary-subtle text-primary"
-                  : "text-fg-muted hover:bg-unverified-bg hover:text-fg"
-              }`}
-            >
-              <Icon
-                size={18}
-                weight={active ? "fill" : "regular"}
-                aria-hidden
-                className="mt-0.5 shrink-0"
-              />
-              <span className="flex min-w-0 flex-col">
-                <span
-                  className={`text-sm font-medium ${active ? "text-primary" : "text-fg"}`}
-                >
-                  {label}
-                </span>
-                <span className="text-xs text-fg-subtle">{desc}</span>
-              </span>
-            </Link>
-          );
-        })}
+        {ITEMS.map(item)}
+
+        {isAdmin && (
+          <>
+            <hr className="my-2 border-line" />
+            {ADMIN_ITEMS.map(item)}
+          </>
+        )}
       </nav>
 
       {/* 제품의 전제를 화면에서 계속 상기시킨다 — 이 원칙이 흐려지면 서비스 이유가 사라진다 */}
@@ -111,7 +144,7 @@ export function AppSidebar() {
           데이터 근거 우선 원칙
         </span>
         <span className="text-xs leading-relaxed text-fg-muted">
-          모든 추천은 한국관광공사 공식 데이터를 기반으로 만들어집니다.
+          모든 추천은 공공 관광데이터를 기반으로 만들어집니다.
         </span>
       </div>
     </aside>

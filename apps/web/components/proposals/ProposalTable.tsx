@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr";
 import { listProposals } from "@/lib/api/proposals";
 import { useAsync } from "@/lib/useAsync";
@@ -16,6 +17,7 @@ import {
   type ProposalListItem,
   type ProposalStatus,
 } from "@/types/proposals";
+import { formatDate } from "@/lib/format";
 
 /**
  * 기획 목록 (TTJ003). [열기] 시 마지막 저장 버전으로 이동한다.
@@ -24,12 +26,14 @@ import {
 export function ProposalTable({
   limit = 20,
   searchable = false,
+  scope = "mine",
 }: {
   limit?: number;
   searchable?: boolean;
+  scope?: "mine" | "organization";
 }) {
   const { status, data, error, slow, retry } = useAsync(() =>
-    listProposals({ limit }),
+    listProposals({ limit, scope }),
   );
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<ProposalStatus | "">("");
@@ -130,6 +134,7 @@ export function ProposalTable({
 }
 
 function Table({ items }: { items: ProposalListItem[] }) {
+  const router = useRouter();
   return (
     <div className="overflow-x-auto rounded-lg border border-line bg-surface">
       <table className="w-full min-w-[720px] border-collapse text-left text-[13px]">
@@ -147,7 +152,12 @@ function Table({ items }: { items: ProposalListItem[] }) {
           {items.map((p) => (
             <tr
               key={p.id}
-              className="border-b border-line transition-colors duration-200 ease-out last:border-0 hover:bg-primary-subtle"
+              // 행 전체 클릭 — 안쪽 링크·버튼(키보드용 "열기")은 자기 동작을 유지한다
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest("a,button")) return;
+                router.push(`/proposals/${p.id}`);
+              }}
+              className="cursor-pointer border-b border-line transition-colors duration-200 ease-out last:border-0 hover:bg-primary-subtle"
             >
               <Td>
                 <span className="tabular font-medium text-fg-muted" data-numeric>
@@ -162,12 +172,12 @@ function Table({ items }: { items: ProposalListItem[] }) {
                   </span>
                 </span>
               </Td>
-              <Td data-numeric>{p.createdAt.slice(0, 10).replace(/-/g, ".")}</Td>
+              <Td data-numeric>{formatDate(p.createdAt)}</Td>
               <Td>
                 <StatusChip status={p.status} />
               </Td>
               <Td>{p.owner}</Td>
-              <Td className="text-right">
+              <Td className="text-right sticky right-0 bg-surface">
                 <Link
                   href={`/proposals/${p.id}`}
                   className="inline-flex h-9 cursor-pointer items-center rounded-md px-3 font-medium text-primary hover:bg-primary-subtle"

@@ -1,0 +1,49 @@
+# 로컬 개발용 — DB + API.
+# 프론트는 호스트에서 `cd apps/web && npm run dev` 로 띄운다 (HMR 때문에).
+#
+# demo 배포 구성은 다르다 — Caddy + web + api + db 4서비스에 프론트 빌드 산출물을
+# 얹는 형태다. `docs/spec/deployment-spec.md` 4-3 참고.
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tteuljido}
+      POSTGRES_USER: ${POSTGRES_USER:-tteuljido}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdev}
+    ports:
+      # 로컬에서만 노출한다. demo 에서는 절대 열지 않는다 (deployment-spec.md 4-2)
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # API 가 DB 준비 전에 뜨면 첫 요청이 전부 실패한다
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tteuljido}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build: ./apps/api
+    env_file:
+      - ./apps/api/.env
+    environment:
+      # compose 안에서는 호스트가 localhost 가 아니라 서비스명 db 다
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tteuljido}:${POSTGRES_PASSWORD:-localdev}@db:5432/${POSTGRES_DB:-tteuljido}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      # 로컬 개발 편의 — 소스를 마운트한다. uvicorn 에 --reload 가 없어 백엔드 코드를 고친 뒤에는 `docker compose restart api` 가 필요하다
+      - ./apps/api:/app
+    command: >
+      sh -c "alembic upgrade head &&
+             python -m app.seeds &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    restart: unless-stopped
+
+volumes:
+  pgdata:

@@ -40,5 +40,5 @@ description: "관광데이터 공모전 서비스 기획 전담. 신규 서비�
 - 기존 기획안과 방향이 겹치면(같은 핵심 기능) 그 사실을 사용자에게 알리고 차별점을 더 좁혀서 제시
 
 ## 협업
-- backend-developer/frontend-developer가 개발을 시작하기 전 참고할 `_workspace/00_input/`용 요약을 만들 수 있다 (trip-builder-dev 오케스트레이터 Phase 1에서 사용)
+- backend-developer/frontend-developer가 개발을 시작하기 전 참고할 `_workspace/00_input/`용 요약을 만들 수 있다 (tteuljido-dev 오케스트레이터 Phase 1에서 사용)
 - qa-inspector와는 직접 협업하지 않는다 (기획과 QA는 단계가 다름)

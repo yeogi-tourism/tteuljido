@@ -7,9 +7,8 @@ Global Source of Truth. 페이지 작업 전 이 파일 먼저 읽을 것.
 - Tailwind 매핑: `app/globals.css` 의 `@theme inline` 이 `--tj-*` → `--color-*` 로 연결.
   접두사를 나눈 이유: Tailwind v4 테마 네임스페이스가 `--color-*` 라, 토큰을 같은 이름으로 두면 `var()` 자기참조로 깨진다.
   유틸명: `bg-surface` `text-fg` `text-fg-muted` `border-line` `bg-primary-subtle` `text-warning-text` `bg-evidence-bg` 등.
-  **주의:** 토큰이 `var()` 참조라 `bg-surface/95` 같은 알파 수식자는 무시된다. 반투명이 필요하면 토큰을 따로 만들 것.
-- 화면 명세: `../../../docs/screen-design.md` (복사본 만들지 말 것)
-- API 계약: `../../../docs/api-contract.md`
+- 화면 명세: `../../../docs/spec/screen-design.md` (복사본 만들지 말 것)
+- API 계약: `../../../docs/spec/api-contract.md`
 - 생성: 2026-08-10, `ui-ux-pro-max --design-system --variance 4 --motion 4 --density 8`
 
 ---
@@ -53,17 +52,22 @@ Global Source of Truth. 페이지 작업 전 이 파일 먼저 읽을 것.
 전체 값은 `tokens.css`. 요약:
 
 - **Primary** `#0E7490` (틸) — 흰 배경 5.36:1. CTA, 링크, 선택 상태, EvidenceBadge
-- **Background** `#F2FAFC` (연한 아쿠아 틴트) / Surface `#FFFFFF`
+- **Background** `#EEF5F8` (연한 아쿠아 틴트) / Surface `#FFFFFF` — 카드 대비 1.10, 보더 `#D3E3EA`/`#A9C7D3`(1.32)
+- **Accent** `--tj-accent` `#E8894A` · `-ink` `#9A4A1E`(텍스트, `-bg` 위 5.26:1) · `-bg` `#FBE9D7` — 따뜻한 포인트. 점수 칩·"데이터 추천" 뱃지·랜딩 태그에만, 화면당 1~2곳
 - **Foreground** `#0B2530` 15.89:1 · muted `#43616E` 6.62:1 · subtle `#55707C` 5.26:1
-- **Status** success `#15803D` / warning `#D97706`(아이콘·보더) + `#B45309`(텍스트) / danger `#DC2626`
-- **도메인** `--tj-evidence`(틸) · `--tj-unverified` `#43616E`(확인 필요, 회색 고정) · `--tj-asof` `#55707C`
+- **Status** success `#1A7F5A` / warning `#D97706`(아이콘·보더) + `#B45309`(텍스트) / danger `#D02020`
+- **도메인** `--tj-evidence`(인디고 `#3B4FD8`, 배경 `#EAEDFF`) — 링크·버튼(틸)과 구별되는 근거 전용색 · `--tj-unverified` `#43616E`(확인 필요, 회색 고정) · `--tj-asof` `#55707C`
 - **장식 전용** `--tj-aqua-100~400`, `--tj-sand-100` — 히어로 그라디언트·타일 농도용. **텍스트에 쓰지 말 것** (aqua-400 은 흰 배경 2.43:1)
-- **Chart** `--tj-chart-1..6` — 1번만 틸, 나머지는 색상환에서 벌려 놓음. 색만으로 계열 구분 금지
+- **Chart** `--tj-chart-1..6` — 1번만 틸, 나머지는 색상환에서 벌려 놓음(2번은 경고색과 겹치지 않는 청회색 `#7C8DB5`). 색만으로 계열 구분 금지
+- **홍보 스튜디오** `--studio-*` 는 raw hex 가 아니라 `--tj-*` 를 참조한다. 카드뉴스 PNG 캔버스는 `getComputedStyle` 로 토큰을 읽고, `lib/exportPptx.ts` 는 토큰과 같은 hex 를 수동 동기화한다
+- 반투명(`border-primary/30`, `bg-surface/80`)은 컴파일 결과가 `color-mix()` 라 정상 동작한다 — 별도 토큰 불필요
 
 대비 검증 완료 — 흰 배경 / 앱 배경(`#F2FAFC`) 기준, 텍스트용은 전부 AA 통과:
-primary 5.36/5.07 · foreground 15.89/15.02 · muted 6.62/6.26 · subtle·asof 5.26/4.97 · success 5.02/4.74 · warning-text 5.02/4.75 · danger 4.83/4.57.
+primary 5.36/4.86 · foreground 15.89/14.42 · muted 6.62/6.00 · subtle·asof 5.26/4.77 · success 4.97/4.51 · warning-text 5.02(warning-bg 위 4.84) · danger 5.37/4.87(danger-bg 위 4.91) · evidence 6.37(evidence-bg 위 5.48) · accent-ink 6.23(accent-bg 위 5.26). 2026-09-19 A안 적용 후 재측정(흰 배경 / 앱 배경 `#EEF5F8`) — 텍스트용은 전부 AA 통과. 카드/배경 1.10, 보더 1.19(배경 위)·1.32(흰 배경 위), 강한 보더 1.78. chart-2 `#7C8DB5` 는 그래픽 요소라 3:1(3.32) 기준.
 
-**다크모드는 OS 를 자동으로 따라가지 않는다.** `prefers-color-scheme` 블록을 제거하고 라이트를 기본으로 고정했다. 다크는 `data-theme="dark"` 를 명시할 때만 적용된다 — 토글 UI 는 아직 없음. 다크 팔레트(아쿠아 `#67E8F9` / 배경 `#0E1B21`)는 유지·검증됨: surface `#14242C` 위 foreground 13.94 · primary 10.99 · muted 8.52.
+**다크 팔레트는 없다.** 토글 계획이 없어 2026-09-19 `tokens.css` 에서 제거했다. 다시 필요하면 그때 새로 설계한다.
+
+2026-09-19 — 디자인 점검 리포트 A안 적용(틸 유지 · 근거 인디고 · 살구 accent · 배경·보더 대비 상향).
 
 ## 4. 타이포
 

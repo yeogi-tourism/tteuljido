@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { CheckCircleIcon, FileTextIcon } from "@phosphor-icons/react/dist/ssr";
 import { listProposals } from "@/lib/api/proposals";
 import { useAsync } from "@/lib/useAsync";
@@ -14,6 +15,7 @@ import {
   PROPOSAL_STATUS_LABEL,
   type ProposalListItem,
 } from "@/types/proposals";
+import { formatDate } from "@/lib/format";
 
 /**
  * 문서·홍보물 — 만들어진 문서를 꺼내 쓰는 곳.
@@ -23,8 +25,6 @@ import {
  */
 const DOC_TABS = [
   { key: "full", label: "기획서" },
-  { key: "summary", label: "1p" },
-  { key: "report", label: "보고서" },
   { key: "itinerary", label: "일정표" },
   { key: "promo", label: "홍보" },
 ] as const;
@@ -56,7 +56,7 @@ export default function DocumentsPage() {
           문서·홍보물
         </h1>
         <p className="text-sm text-fg-muted">
-          확정한 상품 데이터로 만든 기획서·보고서·일정표·홍보 콘텐츠입니다.
+          기획의 근거부터 여행의 매력까지. 기획서·일정표·홍보 콘텐츠를 한곳에서 완성하세요.
         </p>
       </div>
 
@@ -103,11 +103,16 @@ export default function DocumentsPage() {
 }
 
 function Row({ proposal }: { proposal: ProposalListItem }) {
+  const router = useRouter();
   const confirmed = proposal.status === "confirmed";
 
   return (
     <tr
-      className={`border-b border-line last:border-0 ${
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest("a,button")) return;
+        router.push(confirmed ? `/promo/${proposal.id}` : `/proposals/${proposal.id}`);
+      }}
+      className={`cursor-pointer border-b border-line last:border-0 ${
         confirmed ? "hover:bg-primary-subtle" : "opacity-70"
       } transition-colors duration-200 ease-out`}
     >
@@ -124,7 +129,7 @@ function Row({ proposal }: { proposal: ProposalListItem }) {
           </span>
         </span>
       </Td>
-      <Td data-numeric>{proposal.createdAt.slice(0, 10).replace(/-/g, ".")}</Td>
+      <Td data-numeric>{formatDate(proposal.createdAt)}</Td>
       <Td>
         {confirmed ? (
           <span className="inline-flex items-center gap-1 rounded-full bg-success-bg px-2 py-0.5 text-xs font-medium text-success">
@@ -137,7 +142,7 @@ function Row({ proposal }: { proposal: ProposalListItem }) {
           </span>
         )}
       </Td>
-      <Td>
+      <Td className="sticky right-0 bg-surface">
         {confirmed ? (
           <span className="flex flex-wrap gap-1">
             {DOC_TABS.map((t) => (

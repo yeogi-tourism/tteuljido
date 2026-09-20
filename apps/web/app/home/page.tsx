@@ -9,7 +9,6 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import { OpportunityAlerts } from "@/components/dashboard/OpportunityAlerts";
 import { KoreaMap } from "@/components/dashboard/KoreaMap";
-import Link2 from "next/link";
 import { ProposalTable } from "@/components/proposals/ProposalTable";
 
 /**
@@ -29,12 +28,12 @@ export default function HomePage() {
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-baseline gap-2">
             <h2 className="text-sm font-semibold text-fg">최근 기획</h2>
-            <Link2
+            <Link
               href="/proposals"
               className="ml-auto text-xs font-medium text-primary underline underline-offset-2"
             >
               전체 보기
-            </Link2>
+            </Link>
           </div>
           <ProposalTable limit={5} />
         </section>
@@ -58,10 +57,6 @@ function Hero() {
 
       <div className="relative mx-auto grid max-w-[1440px] items-center gap-8 px-4 py-10 md:grid-cols-[1.1fr_1fr] md:px-6 md:py-14">
         <div className="flex flex-col gap-5">
-          <span className="inline-flex w-fit items-center rounded-full bg-surface/80 px-3 py-1 text-xs font-medium text-primary">
-            한국관광데이터랩 · 2026
-          </span>
-
           <h1 className="text-2xl font-bold leading-tight tracking-tight text-fg sm:text-3xl md:text-[2.25rem]">
             어디가 뜰지,
             <br />
@@ -85,7 +80,7 @@ function Hero() {
               href="/proposals/new"
               icon={<PencilSimpleLineIcon size={18} weight="bold" aria-hidden />}
               title="직접 요청하기"
-              desc="원하는 조건을 자연어로 입력"
+              desc="지역·기간·테마·대상을 직접 선택"
             />
           </div>
 
