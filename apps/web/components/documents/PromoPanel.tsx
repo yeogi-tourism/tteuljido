@@ -20,9 +20,29 @@ const LANG_LABEL: Record<string, string> = { en: "영문" };
  * (`next/image` 를 쓰면 도메인을 `next.config.ts` 에 등록해야 한다). 링크가
  * 깨졌을 때 빈 액자가 남지 않도록 `onError` 로 감춘다.
  */
-function PhotoCandidate({ photo }: { photo: PromoResponse["photos"][number] }) {
+function PhotoCandidate({ photo, proposalId }: { photo: PromoResponse["photos"][number]; proposalId: string }) {
   const [broken, setBroken] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState(false);
   const thumb = photo.thumbUrl ?? photo.url;
+
+  async function downloadPhoto() {
+    if (!photo.mediaId || downloading) return;
+    setDownloading(true);
+    setDownloadError(false);
+    try {
+      const response = await fetch(`/api/proposals/${proposalId}/promo-image/${photo.mediaId}`);
+      if (!response.ok) throw new Error("photo download failed");
+      const blob = await response.blob();
+      const extension = blob.type.split("/")[1]?.replace("jpeg", "jpg") || "jpg";
+      const place = photo.placeName.replace(/[\\/:*?"<>|]/g, "_");
+      downloadBlob(blob, `뜰지도_${place}_${photo.mediaId.slice(0, 8)}.${extension}`);
+    } catch {
+      setDownloadError(true);
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   return (
     <figure className="flex flex-col gap-1.5">
@@ -49,6 +69,16 @@ function PhotoCandidate({ photo }: { photo: PromoResponse["photos"][number] }) {
         {/* 확인된 사진은 표시가 없다. 미확인만 알린다 — 사실처럼 보이면 안 되는 쪽만 남긴다 */}
         {!photo.verified && <span className="text-unverified">확인 필요</span>}
       </figcaption>
+      <button
+        type="button"
+        onClick={() => void downloadPhoto()}
+        disabled={downloading || !photo.mediaId}
+        className="inline-flex w-fit items-center gap-1 rounded-md border border-line px-2 py-1 text-xs font-medium text-fg-muted transition hover:bg-background-subtle disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <ArrowDownIcon size={13} aria-hidden />
+        {downloading ? "다운로드 중…" : "사진 다운로드"}
+      </button>
+      {downloadError && <span className="text-xs text-unverified">사진을 다운로드하지 못했습니다.</span>}
     </figure>
   );
 }
@@ -188,9 +218,19 @@ export function PromoPanel({ proposalId }: { proposalId: string }) {
   const body = channel ? edits[channel.key] ?? channel.body : "";
   const tags = channel?.hashtags?.join(" ") ?? "";
   const copy = [body, tags].filter(Boolean).join("\n\n");
-  const card = data.cardNews[slide]
+  const rawCard = data.cardNews[slide]
     ? { ...data.cardNews[slide], ...cardEdits[slide] }
     : null;
+  // API가 카드의 이미지 필드를 누락해도 사진 출처 목록의 장소 사진을 연결한다.
+  const card = rawCard && !rawCard.imageMediaId
+    ? (() => {
+        const placeName = rawCard.title.replace(/\n/g, "").trim();
+        const photo = data.photos.find((item) => item.placeName === placeName && item.mediaId);
+        return photo
+          ? { ...rawCard, imageMediaId: photo.mediaId, imageUrl: `/api/proposals/${proposalId}/promo-image/${photo.mediaId}`, imageAlt: `${photo.placeName} 관광 사진` }
+          : rawCard;
+      })()
+    : rawCard;
   const cardNews = data.cardNews;
   const cardCount = data.cardNews.length;
   async function copyText(text: string) {
@@ -320,7 +360,7 @@ export function PromoPanel({ proposalId }: { proposalId: string }) {
     </details>}
     {data.photos.length > 0 && <details className="studio-details">
       <summary>사진 출처와 사용 후보 <span>{data.photos.length}장</span></summary>
-      <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4">{data.photos.map((p,i)=><PhotoCandidate key={`${p.contentId}-${i}`} photo={p} />)}</div>
+      <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4">{data.photos.map((p,i)=><PhotoCandidate key={`${p.contentId}-${i}`} photo={p} proposalId={proposalId} />)}</div>
       <p className="mt-3 text-xs leading-relaxed text-fg-subtle">공공API 가 제공한 사진입니다. 저작권 조건은 원본 출처에서 확인해 주세요.</p>
     </details>}
   </div>;
