@@ -326,6 +326,9 @@ A1은 초기 적재 1회라 이틀에 나눠 받으면 증설 없이 끝난다.
 
 **`detailCommon2` 소개문(`overview`) 실측 (2026-09-21).** 소개문은 관광공사가 쓰는 글이 아니라 **장소 운영자·지자체가 등록한 정보**라 비어 있는 장소가 있다. 응답이 `no_data`(상세 자체 없음)이거나 `overview` 가 빈 값으로 오며, **재호출해도 나오지 않는다**(수집을 끝낸 7개 지역 3,000여 곳 중 8곳 — 숙박·캠핑·일부 음식점). 목록 조회(`areaBasedList2`)는 이름·주소·분류만 준다. 소개문 청크(`source_api = A1:detailCommon2`)와 목록 청크(`A1:areaBasedList2`)는 둘 다 `chunk_type = overview` 라서, **«overview 청크가 있으면 건너뛴다»로 판단하면 목록 청크만 있는 장소의 소개문을 영원히 못 받는다**(장소 5,296곳 중 소개문 보유 46% 였던 원인 — `collect_chunks.collect_overview_chunk_of_place` 가 `source_api`·`lang`·`deleted_at` 까지 봐야 한다).
 
+**A6·A16 상세 조건 실측 (2026-09-21).** 무장애·반려동물 테마 청크가 «이 장소는 '무장애' 테마로 소개된 장소다.» 한 줄(24자)뿐이라 조건을 뒷받침하지 못했다 — 목록 API(`areaBasedList2`)에는 서술 필드가 없다. 상세 API 를 **장소당 1콜**로 받아 `PLACE_THEME.detail` 에 채운다(`app/places/collect_theme_details.py`, 이미 받은 행은 `detailFetchedAt` 로 건너뜀). ① **`detailWithTour2`(A6)**: `parking`(주차)·`route`(출입 경로)·`elevator`·`restroom`·`wheelchair`·`exit`·`stroller`(유모차)·`helpdog` 등 접근성 사실(예: «출입구까지 단차가 없어 휠체어 접근 가능함»). 값에 `<br />`·겹친 공백이 섞여 와서 청크 문장에서 걷어낸다(`chunking._clean_value`). ② **`detailPetTour2`(A16)**: `acmpyPsblCpam`(동반 가능 범위, 예 «전 견종 동반 가능»)·`acmpyTypeCd`(동반 구분)·`acmpyNeedMtr`(필요 준비물, 예 «목줄 착용»)·`relaPosesFclty`(반려동물 시설)·`etcAcmpyInfo`(기타 안내). `relaAcdntRiskMtr` 는 이름과 달리 동반 가능 범위와 같은 값이라 쓰지 않는다. 실측: 반려동물 170곳 중 **151곳에 동반 범위·141곳에 기타 안내**, 무장애는 우선순위 8개 지역 527곳을 받았다(응답 없음 4). **A6·A16 일일 한도는 API 별로 센다** — 이번 호출은 A6 527·A16 170 이다.
+
+
 
 ⚠️ **v4.4에서 `areaCode2`·`categoryCode2`가 삭제됐다.** 이전 판 문서를 보고 만든 코드는 여기서 깨진다.
 지역은 `ldongCode2`(법정동), 분류는 `lclsSystmCode2`(신분류체계)로 대체됐다. 자세한 건 5장.
