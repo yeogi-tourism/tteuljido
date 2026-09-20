@@ -404,7 +404,7 @@ async def collect_camping(client: TourApiClient, db: Session) -> str:
         up.add(str(item.get("contentId") or ""), {
             "region_id": region.id if region is not None else None,
             # A7 `contentId` 는 A1 과 다른 ID 공간이다 — 절대 조인하지 않는다 (설계 결정 1)
-            "place_id": None,
+            "place_id": None,  # 아래 `match_camping_to_places` 가 이름·좌표로 다시 잇는다
             "fetch_log_id": log.id,
             "source_name": str(item.get("facltNm") or "")[:200],
             "source_name_normalized": normalize(item.get("facltNm"))[:200],
@@ -423,7 +423,10 @@ async def collect_camping(client: TourApiClient, db: Session) -> str:
         })
     db.commit()
 
-    text = f"  A7 전국 — {len(items)}건 수신, {up.summary()}"
+    from app.places.match_camping import match_camping_to_places
+
+    matched = match_camping_to_places(db)  # 위 upsert 가 place_id 를 NULL 로 덮어쓰므로 매번 다시 잇는다
+    text = f"  A7 전국 — {len(items)}건 수신, {up.summary()}, 장소 연결 {matched.matched}/{matched.rows}"
     if unresolved:
         top = sorted(unresolved.items(), key=lambda kv: -kv[1])[:5]
         text += f", 지역 미매칭 표기 {len(unresolved)}종 (상위 {top})"
