@@ -83,6 +83,12 @@ def _assign_slots(
                 place = min(roles[role], key=key)
                 daily[role].append(place)
                 roles[role].remove(place)
+            if role == "cafe" and len(daily[role]) > 1:
+                raise ValidationFailed(
+                    f"자동 일정 배치 중 {day}일차 카페가 {len(daily[role])}곳으로 계산되었습니다. "
+                    "카페는 하루 1곳만 배치하도록 후보를 다시 구성해야 합니다.",
+                    field="conditions",
+                )
             if role == "sight":
                 anchor = daily[role][0].model_copy(update={
                     "lat": sum(place.lat for place in daily[role]) / len(daily[role]),

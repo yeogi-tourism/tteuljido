@@ -267,7 +267,11 @@ def revalidate_course(
         if not 1 <= counts["meal"] <= 2:
             conflicts.append(f"{day}일차 식사 장소는 1~2곳이어야 합니다.")
         if counts["cafe"] > 1:
-            conflicts.append(f"{day}일차 카페는 최대 1곳까지 배치할 수 있습니다.")
+            conflicts.append(
+                f"자동 일정에 {day}일차 카페가 {counts['cafe']}곳 포함되었습니다. "
+                "카페는 하루 1곳만 배치할 수 있어 이 후보는 사용할 수 없습니다. "
+                "다른 후보를 선택하거나 카페 중 한 곳을 다른 장소로 교체해 주세요."
+            )
         expected_lodging = int(day <= conditions.nights)
         if counts["lodging"] != expected_lodging:
             conflicts.append(f"{day}일차 숙박은 정확히 {expected_lodging}곳이어야 합니다.")
