@@ -58,6 +58,11 @@ export interface ProposalHistoryItem {
   restoredFrom: number | null;
 }
 
+/** 기획 삭제 — 만든 본인이나 관리자만(아니면 403). 편집 이력·후보·코스 항목도 함께 지워진다. */
+export async function deleteProposal(id: string): Promise<void> {
+  await fetchJson<void>(`/api/proposals/${id}`, { method: "DELETE" });
+}
+
 export async function updateProposal(
   id: string,
   patch: Partial<Pick<ProposalDetail, "selectedCandidateId" | "course" | "validation" | "status" | "visibility">> & {

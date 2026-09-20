@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 
 from app.auth.deps import CurrentUser, DbSession
 from app.proposals import service
@@ -67,6 +67,12 @@ def list_proposals(
 ) -> ProposalListResponse:
     items, total = service.list_proposals(db, ctx.org_id, ctx.user.id, scope=scope, status=status, limit=limit, offset=offset)
     return ProposalListResponse(items=items, total=total)
+
+
+@proposals_router.delete("/{proposal_id}", status_code=204)
+def delete_proposal(proposal_id: str, ctx: CurrentUser, db: DbSession) -> Response:
+    service.delete_proposal(db, proposal_id, ctx.org_id, ctx.user.id, is_admin=ctx.is_admin)
+    return Response(status_code=204)
 
 
 @proposals_router.get("/{proposal_id}", response_model=ProposalDetail)

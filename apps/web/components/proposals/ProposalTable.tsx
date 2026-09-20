@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr";
-import { listProposals } from "@/lib/api/proposals";
+import { deleteProposal, listProposals } from "@/lib/api/proposals";
 import { useAsync } from "@/lib/useAsync";
 import {
   EmptyState,
@@ -127,14 +127,28 @@ export function ProposalTable({
             }
           />
         ) : (
-          <Table items={items} />
+          <Table items={items} onDeleted={searchable ? retry : undefined} />
         ))}
     </div>
   );
 }
 
-function Table({ items }: { items: ProposalListItem[] }) {
+function Table({ items, onDeleted }: { items: ProposalListItem[]; onDeleted?: () => void }) {
   const router = useRouter();
+  const [deleting, setDeleting] = useState<string | null>(null);
+
+  async function remove(p: ProposalListItem) {
+    if (!window.confirm(`${p.docNo} 기획을 삭제할까요?\n편집 이력과 후보도 함께 지워지며 되돌릴 수 없습니다.`)) return;
+    setDeleting(p.id);
+    try {
+      await deleteProposal(p.id);
+      onDeleted?.();
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      setDeleting(null);
+    }
+  }
   return (
     <div className="overflow-x-auto rounded-lg border border-line bg-surface">
       <table className="w-full min-w-[720px] border-collapse text-left text-[13px]">
@@ -184,6 +198,16 @@ function Table({ items }: { items: ProposalListItem[] }) {
                 >
                   열기
                 </Link>
+                {onDeleted && (
+                <button
+                  type="button"
+                  disabled={deleting === p.id}
+                  onClick={() => remove(p)}
+                  className="inline-flex h-9 cursor-pointer items-center rounded-md px-3 font-medium text-danger hover:bg-danger-bg disabled:cursor-wait disabled:opacity-50"
+                >
+                  {deleting === p.id ? "삭제 중…" : "삭제"}
+                </button>
+                )}
               </Td>
             </tr>
           ))}
