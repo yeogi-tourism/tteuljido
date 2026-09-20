@@ -33,13 +33,14 @@ def place_description(db, proposal_id, org_id, item_id):
         from app.shared.exceptions import AppError
         raise AppError("코스에서 장소를 찾을 수 없습니다.", status_code=404, code="NOT_FOUND")
     overview = _place_overviews(db, [item.contentId]).get(item.contentId)
-    original = re.sub(r"<br\s*/?>|</p>", "\n", unescape(overview or ""), flags=re.I)
+    has_intro = bool(overview) and not isinstance(overview, _PlaceFact)
+    original = re.sub(r"<br\s*/?>|</p>", "\n", unescape(overview or "") if has_intro else "", flags=re.I)
     original = re.sub(r"<[^>]+>", "", original).strip()
     return {
         "description": _card_description(item, overview),
         "reason": _selection_reason(item, overview),
-        "source": "한국관광공사 국문 관광정보 · 장소 상세 소개" if overview else "상세 소개 자료 없음",
-        "basis": f"{item.placeName}의 공식 소개문에 적힌 내용을 근거로, 카드뉴스와 동일한 장소 설명을 작성했습니다." if overview else "공식 상세 소개가 없어 장소의 메뉴·체험 내용을 확인하지 못했습니다.",
+        "source": "공공 관광데이터 · 장소 상세 소개" if has_intro else ("공공 관광데이터 · 장소 기본 정보(주소·종류)" if overview else "상세 소개 자료 없음"),
+        "basis": f"{item.placeName}의 공식 소개문에 적힌 내용을 근거로, 카드뉴스와 동일한 장소 설명을 작성했습니다." if has_intro else "공식 상세 소개가 없어 확인된 주소와 종류만 표시했습니다. 메뉴·체험 내용은 확인하지 못했습니다.",
         "original": original,
     }
 
@@ -83,7 +84,7 @@ def document(db, proposal_id, org_id, kind, outline: str | None = None):
     d = _detail(db, proposal_id, org_id); c = d.conditions; places = _places(d)
     overviews = _place_overviews(db, [x.contentId for x in d.course])
     schedule = [DocumentBullet(text=f"{x.day}일차 {x.slot} · {x.placeName} ({_place_kind(x)})", sub=[f"장소 설명: {_card_description(x, overviews.get(x.contentId))}", _selection_reason(x, overviews.get(x.contentId)), f"공공 관광데이터를 {x.evidence.fetchedAt.year}년 {x.evidence.fetchedAt.month}월 {x.evidence.fetchedAt.day}일에 조회했습니다."]) for x in d.course]
-    evidence_by_place = [DocumentBullet(text=f"{x.placeName} · {_place_kind(x)}", sub=[f"장소 설명: {_card_description(x, overviews.get(x.contentId))}", _selection_reason(x, overviews.get(x.contentId)), f"공공 관광데이터를 {x.evidence.fetchedAt.year}년 {x.evidence.fetchedAt.month}월 {x.evidence.fetchedAt.day}일에 조회했습니다."]) for x in d.course]
+    evidence_by_place = [DocumentBullet(text=f"{x.placeName} · {_place_kind(x)}", sub=[_selection_reason(x, overviews.get(x.contentId)), f"공공 관광데이터를 {x.evidence.fetchedAt.year}년 {x.evidence.fetchedAt.month}월 {x.evidence.fetchedAt.day}일에 조회했습니다."]) for x in d.course]
     common = [DocumentSection(heading="상품 개요", bullets=[DocumentBullet(text=d.title), DocumentBullet(text=f"대상 지역: {c.regionLabel} · 대상: {c.audience or '일반 관광객'}")]), DocumentSection(heading="코스 구성", bullets=schedule), DocumentSection(heading="장소별 관광 근거", bullets=evidence_by_place), DocumentSection(heading="데이터 근거", bullets=[DocumentBullet(text=f"공공 관광데이터 출처가 있는 장소 {len(places)}곳을 기준으로 구성")])]
     sections = [DocumentSection(heading="추진 배경", bullets=[DocumentBullet(text="지역 관광자원을 연결한 행정 검토용 운영 기획서 초안입니다."), DocumentBullet(text="정량 성과와 예산은 담당자 검토 후 기입합니다.")]), DocumentSection(heading="사업 목적", bullets=[DocumentBullet(text=f"{c.regionLabel} 관광자원을 활용한 {c.audience or '관광객'} 대상 체류 프로그램 구성")]), *common, DocumentSection(heading="운영 개요", bullets=[DocumentBullet(text=f"운영 기간: {c.days}일 일정 / {c.nights}박"), DocumentBullet(text="운영 회차·권장 인원·집합 및 해산 장소: 담당자 기입란"), DocumentBullet(text="계절·요일 유의사항 및 우천 시 대안: 현장 확인 후 기입")]), DocumentSection(heading="행정 검토 사항", bullets=[DocumentBullet(text="협력 기관·안전 관리·교통 수단·예산 편성은 별도 결재 자료로 확인")]), DocumentSection(heading="리스크 및 확인 사항", bullets=[DocumentBullet(text="운영시간·요금·예약 가능 여부는 확정 전 재확인 필요")])]
     custom = _template_sections(outline, d)
@@ -112,6 +113,34 @@ def itinerary(db, proposal_id, org_id):
         description = _card_description(x, overviews.get(x.contentId))
         grouped[x.day].append(ItineraryItem(slot=x.slot, placeName=x.placeName, kind=kind, note=f"장소 설명: {description}", unverified=x.unverified))
     return ItineraryResponse(days=[ItineraryDay(day=day, items=items) for day, items in sorted(grouped.items())])
+
+class _PlaceFact(str):
+    """소개문이 없는 장소를 주소·종류로만 설명한 문장 — 소개문과 구분하려고 별도 타입으로 둔다."""
+
+
+_KIND_LABEL = {"음식": "음식점", "음식점": "음식점", "숙박": "숙박 시설", "체험": "체험 장소"}
+
+
+def _place_fact(category: str | None, addr: str | None) -> str:
+    kind = _KIND_LABEL.get(category or "", category or "장소")
+    return f"{addr}에 위치한 {kind}입니다." if addr else f"{kind}입니다."
+
+
+def _place_facts(db, content_ids: list[str]) -> dict[str, str]:
+    """공공API에 소개문이 없는 장소는 DB 의 주소·종류만으로 문장을 만든다(추측 없음)."""
+    if not content_ids:
+        return {}
+    try:
+        from sqlalchemy import select
+        from app.places.models import Place
+
+        rows = db.execute(
+            select(Place.content_id, Place.category, Place.addr1).where(Place.content_id.in_(content_ids))
+        ).all()
+    except Exception:
+        return {}
+    return {cid: _PlaceFact(_place_fact(category, addr)) for cid, category, addr in rows}
+
 
 def _place_overviews(db, content_ids: list[str]) -> dict[str, str]:
     """카드뉴스에 점수 대신 공식 관광정보의 장소 소개문을 사용한다."""
@@ -167,7 +196,8 @@ def _place_overviews(db, content_ids: list[str]) -> dict[str, str]:
     for content_id, content in rows:
         if content:
             grouped[content_id].append(" ".join(str(content).split()))
-    return {content_id: " ".join(parts) for content_id, parts in grouped.items()}
+    overviews = {content_id: " ".join(parts) for content_id, parts in grouped.items()}
+    return {**_place_facts(db, [c for c in content_ids if c not in overviews]), **overviews}
 
 
 def _card_description(item, overview: str | None) -> str:
@@ -175,6 +205,8 @@ def _card_description(item, overview: str | None) -> str:
     missing = "⚠️ API에 확인된 장소 설명이 없습니다."
     if not overview:
         return missing
+    if isinstance(overview, _PlaceFact):
+        return str(overview)
     text = re.sub(r"<br\s*/?>|</p>", "\n", unescape(overview), flags=re.I)
     text = re.sub(r"<[^>]+>", "", text)
     sentences = []

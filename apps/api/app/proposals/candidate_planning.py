@@ -170,15 +170,41 @@ def _dispersion(places: list[EvidencePlace]) -> tuple[str, int]:
     return level, min(100, round(spread / 15 * 100))
 
 
+_ROLE_LABEL = {
+    "관광지": "관광", "문화시설": "문화 관람", "축제공연행사": "행사 관람",
+    "숙박": "숙박", "음식점": "식사", "레포츠": "체험", "쇼핑": "쇼핑",
+}
+_TYPE_PHRASE = {
+    "대표 관광지형": "지역을 대표하는 장소를 중심으로 구성한 대표 관광지형 코스에 포함했습니다.",
+    "체류시간 연장형": "체험·숙박 비중을 높인 체류시간 연장형 코스에 포함했습니다.",
+    "방문 분산형": "방문이 한곳에 몰리지 않게 구성한 방문 분산형 코스에 포함했습니다.",
+}
+
+
 def _reason_text(
     place: EvidencePlace,
     request: EvidenceRequest | None,
     ranks: dict[str, int] | None,
     total: int,
+    *,
+    day: int,
+    slot: str,
+    previous: EvidencePlace | None,
+    candidate_type: str,
 ) -> str:
-    """추천 이유는 LLM 문장이 아니라 규칙 기반 한국어 문장(F-R8)으로 채운다."""
+    """추천 이유는 LLM 문장이 아니라 규칙 기반 한국어 문장(F-R8)으로 채운다.
+    일정 위치·후보 유형·앞 장소와의 직선거리는 만들어진 코스에서 계산한 사실만 쓴다."""
     rank = ranks.get(place.contentId) if ranks else None
-    return "; ".join(build_reasons(place, request=request, rank=rank, total=total))
+    role = "카페" if place.visitRole == "cafe" else _ROLE_LABEL.get(place.category, "방문")
+    parts = [f"{day}일차 {slot} {role} 일정입니다. {_TYPE_PHRASE.get(candidate_type, '')}".strip()]
+    parts += build_reasons(place, request=request, rank=rank, total=total, with_floor=False)
+    if previous is not None:
+        km = distance_km(previous, place)
+        parts.append(
+            f"앞 일정({previous.name})과 바로 인접해 있습니다." if km < 0.1
+            else f"앞 일정({previous.name})에서 직선 약 {km:.1f}km입니다."
+        )
+    return " ".join(parts)
 
 
 def plan_candidate(
@@ -206,7 +232,10 @@ def plan_candidate(
                 day,
                 slot,
                 place,
-                _reason_text(place, request, ranks, len(package.places)),
+                _reason_text(
+                    place, request, ranks, len(package.places),
+                    day=day, slot=slot, previous=previous, candidate_type=draft.type,
+                ),
                 conditions,
                 previous,
                 draft.checkPoints,

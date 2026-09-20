@@ -13,8 +13,8 @@ import type { Evidence } from "@/types/evidence";
  * - `"metric"`(기본) — 트렌드 지표·기회 카드/알림 근거. "확인 필요" 행은 실제로 확인할 이유(`note`,
  *   예: 기준일이 오래됨·일부 근거 장소 미매칭)가 있을 때만 보이고, 운영시간·요금 안내는 붙이지 않는다
  *   (통계 지표와 무관한 문구라 "왜 여기 있죠?"가 된다).
- * - `"place"` — 기획 상세의 코스·후보 장소 근거. 운영시간·요금·예약·이동시간은 공공데이터로 확정할 수
- *   없으므로 "확인 필요" 행과 안내를 항상 보여준다.
+ * - `"place"` — 기획 상세의 코스·후보 장소 근거. 운영시간·요금·예약은 공공데이터로 확정할 수 없으므로
+ *   장소마다 "확인 필요" 행을 두지 않고 하단 안내 한 줄로 모아 보여준다(일정 미리보기 하단 안내와 같은 문장).
  */
 export function EvidenceModal({
   evidence,
@@ -54,7 +54,7 @@ export function EvidenceModal({
               {formatFetchedAt(evidence.fetchedAt)}
             </span>
           </Row>
-          {evidence.themeFit && (
+          {evidence.themeFit && evidence.themeFit.length > 0 && (
             <Row label="테마 조건">
               <span className="flex flex-wrap gap-1.5">
                 {evidence.themeFit.map((t) => (
@@ -73,31 +73,25 @@ export function EvidenceModal({
               </span>
             </Row>
           )}
-          {(variant === "place" || evidence.note) && (
+          {variant !== "place" && evidence.note && (
             <Row label="확인 필요">
-              {evidence.note ? (
-                // 행 제목이 이미 "확인 필요"라 알약을 또 붙이면 세 번 반복되고 설명이 따로 떨어져 보인다 —
-                // 카드의 "AI 참고 설명"·"분산 제안 요약"과 같은 블록 안에 아이콘과 설명을 한 덩어리로 넣는다
-                <span className="flex items-start gap-1.5 rounded-md bg-unverified-bg px-3 py-2 text-fg-muted">
-                  <WarningIcon
-                    size={14}
-                    weight="fill"
-                    className="mt-0.5 shrink-0 text-unverified"
-                    aria-hidden
-                  />
-                  <span>{evidence.note}</span>
-                </span>
-              ) : (
-                <span className="text-fg-muted">
-                  이 근거에 별도 미확인 항목 없음
-                </span>
-              )}
+              {/* 행 제목이 이미 "확인 필요"라 알약을 또 붙이면 세 번 반복되고 설명이 따로 떨어져 보인다 —
+                  카드의 "AI 참고 설명"·"분산 제안 요약"과 같은 블록 안에 아이콘과 설명을 한 덩어리로 넣는다 */}
+              <span className="flex items-start gap-1.5 rounded-md bg-unverified-bg px-3 py-2 text-fg-muted">
+                <WarningIcon
+                  size={14}
+                  weight="fill"
+                  className="mt-0.5 shrink-0 text-unverified"
+                  aria-hidden
+                />
+                <span>{evidence.note}</span>
+              </span>
             </Row>
           )}
           {variant === "place" && (
             <p className="rounded-md bg-unverified-bg px-3 py-2 text-xs leading-relaxed text-fg-muted">
-              운영시간·요금·예약·이동시간은 공공데이터로 확정할 수 없어 항상
-              &ldquo;확인 필요&rdquo;로 표시됩니다.
+              운영시간·요금·예약은 공공데이터로 확정할 수 없어 방문 전 확인이
+              필요합니다. 이동시간은 직선거리 기준입니다.
             </p>
           )}
         </dl>

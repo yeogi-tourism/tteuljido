@@ -2,7 +2,7 @@
 
 import { CheckCircleIcon, CaretRightIcon } from "@phosphor-icons/react/dist/ssr";
 import { Button } from "@/components/ui/Button";
-import { EvidenceBadge, UnverifiedTag } from "@/components/ui/EvidenceBadge";
+import { EvidenceBadge } from "@/components/ui/EvidenceBadge";
 import type { Evidence } from "@/types/evidence";
 import type { Candidate, ProposalDetail } from "@/types/proposalDetail";
 
@@ -146,14 +146,13 @@ export function CandidateCompare({
                     {supports(item, "무장애", "무장애") && (
                       <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">장애인·이동약자</span>
                     )}
-                    {item.unverified.length > 0 && <UnverifiedTag />}
                   </span>
                 </span>
                 <EvidenceBadge evidence={item.evidence} onOpen={(e) => onOpenEvidence(e, item.placeName)} />
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-xs text-fg-subtle">※ 이동시간은 직선거리 기준 — 실제 이동시간 확인 필요</p>
+          <p className="mt-3 text-xs text-fg-subtle">※ 운영시간·요금·예약은 공공데이터로 확정할 수 없어 방문 전 확인이 필요합니다. 이동시간은 직선거리 기준입니다.</p>
         </section>
       )}
     </div>

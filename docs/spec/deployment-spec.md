@@ -529,6 +529,21 @@ gunzip -c ~/db-deploy.sql.gz | docker compose exec -T db psql -U tteuljido -d tt
 
 ### 6-2. 이후 배포 (반복)
 
+**빠른 배포 — 위에서부터 그대로 복붙 (2026-09-21 실제 배포로 검증).** 백엔드·프론트를 함께 올린다. 마이그레이션이 있으면 3단계 앞에 `run --rm --no-deps api alembic upgrade head` 를 넣는다. 로컬에서 `next dev` 가 켜져 있으면 4단계를 `deploy-web.sh` 대신 아래 «로컬 `next dev` 가 켜져 있으면» 절차로 한다.
+
+```bash
+K=~/Downloads/tteuljido.pem; H=ubuntu@tteuljido.duckdns.org; C="docker compose -f docker-compose.demo.yml"
+git checkout develop && git pull origin develop                      # 0. 로컬 develop 최신
+ssh -i $K $H "cd ~/tteuljido-api && $C exec -T db pg_dump -U tteuljido -d tteuljido | gzip > ~/backup/db-pre-deploy-\$(date +%F-%H%M).sql.gz"   # 1. DB 백업
+S=$(ssh -i $K $H 'cd ~/tteuljido-api && git rev-parse HEAD')         # 2. 서버가 지금 어느 커밋인지
+git bundle create /tmp/deploy.bundle $S..develop && scp -i $K /tmp/deploy.bundle $H:/tmp/
+ssh -i $K $H 'cd ~/tteuljido-api && git fetch /tmp/deploy.bundle develop && git merge --ff-only FETCH_HEAD'
+ssh -i $K $H "cd ~/tteuljido-api && $C build api && $C up -d api"     # 3. 백엔드 (build 는 몇 분)
+ssh -i $K $H 'cd ~/tteuljido-api && rm -rf web-build.prev && cp -a web-build web-build.prev'   # 4. 프론트 (롤백용 보관 후)
+EC2_HOST=$H EC2_KEY=$K ./scripts/deploy-web.sh
+curl -s https://tteuljido.duckdns.org/api/health                     # 5. 확인 (status ok)
+```
+
 **백엔드만 변경:**
 
 ```bash
@@ -569,6 +584,10 @@ docker compose logs -f api    # 기동 확인 후 Ctrl+C
 - **배포 전 `web-build/` 전수 grep**: `grep -rl '한국관광공사\|한국관광데이터랩' web-build` 이 0건이어야 한다. 공사 지칭이 pre-rendered `.html`·`.rsc` 에 박히므로 소스만 고치고 옛 빌드를 두면 라이브에 남는다(2026-09-20 18:37 빌드가 그랬다). `apps/web/.next` 의 `*.map` 은 배포되지 않는다. `.dylib` 같은 바이너리 안의 우연한 바이트열(`KTO`)은 무시한다.
 - **시드 이관 실행 순서(실행함):** `pg_dump` 백업(`~/backup-pre-compliance-20260920-1235.sql.gz`, 41MB) → 코드 갱신 → `build api` → `up -d api` → `docker compose exec -T api python -m app.seeds`(`KTO`→`DEMO` 이관, `openapi` 생성, 옛 `kto_*` 삭제 — **기획을 가진 계정은 RESTRICT 라 건너뛴다**). `kto_ops` 는 확정 기획 2건이 있어 남았고, 사용자 승인 후 그 기획 2건(편집이력 6건은 CASCADE)과 계정을 SQL 로 삭제했다. 원격 DB 를 직접 수정하는 명령은 자동 권한 분류기가 막을 수 있어 사용자 확인을 받는다.
 - **`evidence` 는 다형 소유(`owner_type`+`owner_id`)라 FK CASCADE 가 없다** — 기획을 지워도 근거 행이 고아로 남는다(2026-09-20 삭제 뒤 198행). 화면에 나오지 않아 두었다.
+- **[2026-09-21 배포 기록] 배포 순서와 함정.** ① `pg_dump` 백업(`~/backup/db-pre-deploy5-2026-09-20-1657.sql.gz`, 41MB) → ② `git bundle create x.bundle <서버 커밋>..develop` → `scp` → 서버에서 `git fetch /tmp/x.bundle develop && git merge --ff-only FETCH_HEAD` → ③ `build api`(t3.micro 에서 몇 분, 메모리 여유 40MB 라 배치·다른 빌드와 겹치지 않게) → `up -d api` → `/api/health`·컨테이너 안 코드 `grep` → ④ 프론트 빌드·`rsync`·`restart web`. 마이그레이션은 없었다.
+- **로컬 `next dev` 가 켜져 있으면 `deploy-web.sh` 를 쓰지 않는다** — 빌드가 `apps/web/.next` 를 덮어 개발 서버가 죽는다. 대신 `git archive develop apps/web | tar -x -C <임시폴더>` → `node_modules` 를 `cp -Rc` → `NEXT_PUBLIC_API_BASE_URL="" NEXT_PUBLIC_DATA_SOURCE=api npm run build` → `.next/standalone` 조립 → **`web-build` 전수 grep(`한국관광공사|KTO|관광공사`, `localhost:8000`) 0건 확인** → `rsync --delete` → `restart web`. 커밋된 것만 빌드에 들어가므로 작업 폴더의 미커밋 수정도 안 딸려 간다. 서버 `web-build` 는 미리 `web-build.prev` 로 복사해 롤백용으로 둔다.
+- **로컬에서 수집한 소개문 청크를 EC2 로 병합하는 법(실행함, +787행).** `place` 의 `id`·`content_id` 해시(`md5(string_agg(id::text, ',' order by id))`)가 양쪽에서 **같은지 먼저 확인**한다(같았다 — 5,296곳). 로컬에서 `\copy (select … from place_chunk where source_api='A1:detailCommon2' …) to stdout with csv` → 서버 psql 한 세션에서 `create temp table t` → `copy t from stdin with csv` → 드라이런(`rollback`)으로 «서버에 없는 행 수·같은 키인데 해시가 다른 행·id 충돌» 확인 → `insert … where not exists (…)` → `commit`. **`ON CONFLICT DO NOTHING` 은 못 쓴다** — 유니크 키 `(place_id, chunk_type, theme, source_api, chunk_index)` 의 `theme` 이 NULL 이라 NULL 은 서로 다른 값으로 취급돼 충돌이 안 잡힌다 → `theme is not distinct from`. 임베딩·`embedded_content_hash` 는 넣지 않는다(NULL) — 소개문 문장에는 필요 없고 서버 배치가 채운다.
+- **저장된 문구는 코드를 고쳐도 안 바뀐다** — `opportunity_card.reason`(생성 시 저장)과 기획의 추천 이유(`CourseEvidence.reason`, 기획 생성 시 저장)가 그렇다. 문구를 고치는 PR 은 **배포할 때 저장된 값도 SQL 로 갱신**하고(카드 8건 `replace`) 기획은 다시 만들어야 한다. 텍스트 열 전수 검사는 `information_schema.columns` + `query_to_xml` 로 한 번에 돌릴 수 있다(공사 지칭 검사에 썼다).
 
 ### 6-3. 롤백
 

@@ -450,6 +450,69 @@ def _validate_evidence_package(
 
     return package
 
+# 코스 구성 규칙(`candidate_rules.select_places_for_candidate`)이 역할별로 요구하는 최소 장소 수와
+# 그 역할을 채우는 RAG 카테고리. 검색어가 «숙박 포함»처럼 한쪽으로 치우치면 다른 역할이 0곳이 된다.
+_ROLE_CATEGORIES = {
+    "sight": ["관광지", "문화시설", "레포츠"],
+    "meal": ["음식점"],
+    "lodging": ["숙박"],
+}
+
+
+def _supplement_missing_roles(
+    db: Session,
+    rag_request: EvidenceRequest,
+    package: EvidencePackage,
+    conditions: Conditions,
+) -> EvidencePackage:
+    """RAG 결과에 코스가 요구하는 역할(관광·식사·숙박)이 모자라면 그 카테고리만 다시 검색해 보탠다.
+
+    검색어가 조건 플래그(예: «숙박 포함»)에 치우쳐 식사 후보가 0곳이면 코스 검증에서 탈락해
+    카탈로그로 폴백됐다. 부족한 역할만 카테고리 하드 필터로 재검색해 RAG 근거를 유지한다.
+    판단 근거와 실측은 docs/spec/functional-spec.md F-R6 절.
+    """
+    from app.proposals.candidate_rules import visit_role
+
+    minimums = {
+        "sight": 2 * conditions.days,
+        "meal": conditions.days,
+        "lodging": int(conditions.nights > 0),
+    }
+    counts: dict[str, int] = {}
+    for place in package.places:
+        role = visit_role(place)
+        counts[role] = counts.get(role, 0) + 1
+
+    merged = package
+    for role, minimum in minimums.items():
+        if counts.get(role, 0) >= minimum:
+            continue
+        extra_request = rag_request.model_copy(
+            update={"categories": _ROLE_CATEGORIES[role], "limit": max(6, 3 * conditions.days)}
+        )
+        try:
+            extra = build_evidence_package(db, extra_request)
+        except Exception:
+            logger.warning("RAG 보충 검색 실패(%s) — 원래 패키지로 진행", role, exc_info=True)
+            db.rollback()
+            continue
+        if not isinstance(extra, EvidencePackage):
+            continue
+        known = {place.contentId for place in merged.places}
+        added = [place for place in extra.places if place.contentId not in known]
+        if not added:
+            continue
+        logger.info("RAG 결과에 %s 후보가 모자라 %d곳을 보충", role, len(added))
+        merged = merged.model_copy(
+            update={
+                "places": [*merged.places, *added],
+                "evidenceIds": list(dict.fromkeys([*merged.evidenceIds, *extra.evidenceIds])),
+                "totalCandidates": merged.totalCandidates + len(added),
+            }
+        )
+    return merged
+
+
 CATALOG_SOURCE_MARK = "evidenceSource:catalog"
 CATALOG_FALLBACK_MESSAGE = (
     "정밀 검색 근거를 만들 수 없어 지역 관광정보 목록을 기준으로 구성했습니다."
@@ -479,6 +542,9 @@ def _operational_package(
         logger.warning("RAG 근거 조립 실패 — 카탈로그 폴백", exc_info=True)
         db.rollback()
         result = None
+
+    if isinstance(result, EvidencePackage):
+        result = _supplement_missing_roles(db, rag_request, result, conditions)
 
     if isinstance(result, EvidencePackage) and len(result.places) >= 3 * conditions.days + 1:
         try:
