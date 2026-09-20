@@ -3,7 +3,12 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeftIcon, SealCheckIcon } from "@phosphor-icons/react/dist/ssr";
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  CircleNotchIcon,
+  SealCheckIcon,
+} from "@phosphor-icons/react/dist/ssr";
 import { opportunityToProposal } from "@/lib/api/opportunities";
 import { createProposal, getGenerationProgress } from "@/lib/api/proposals";
 import { getActualRegions } from "@/lib/api/regions";
@@ -381,10 +386,13 @@ function NewProposal() {
 }
 
 /** 생성 3~10초 — 진행 표시 필수 (TTJ066) */
-const STAGE_LABELS: Record<GenerationProgress["stage"], string> = {
-  queued: "요청 대기", evidence: "관광 근거 검색·검증", generation: "기획 후보 생성",
-  planning: "후보별 일정 구성", saving: "기획 저장", completed: "생성 완료", failed: "생성 실패",
-};
+const GENERATION_STAGES = [
+  { key: "queued", label: "요청 확인", detail: "선택한 지역과 여행 조건을 확인합니다." },
+  { key: "evidence", label: "관광 근거 찾기", detail: "공식 관광 데이터에서 조건에 맞는 장소를 찾습니다." },
+  { key: "generation", label: "기획 후보 만들기", detail: "서로 다른 여행 방향으로 3안을 구성합니다." },
+  { key: "planning", label: "일정 구성", detail: "장소 순서와 체류 흐름을 일정으로 정리합니다." },
+  { key: "saving", label: "결과 정리", detail: "근거와 함께 확인할 수 있도록 저장합니다." },
+] as const;
 
 function GeneratingScreen({
   progress,
@@ -395,18 +403,111 @@ function GeneratingScreen({
   unavailable: boolean;
   onCancel: () => void;
 }) {
+  const currentKey = progress?.stage ?? "queued";
+  const rawIndex = GENERATION_STAGES.findIndex((stage) => stage.key === currentKey);
+  const currentIndex =
+    rawIndex >= 0
+      ? rawIndex
+      : progress?.stage === "completed"
+        ? GENERATION_STAGES.length - 1
+        : 0;
+  const currentStage = GENERATION_STAGES[currentIndex];
+  const progressPercent = Math.round(
+    ((currentIndex + 1) / GENERATION_STAGES.length) * 100,
+  );
+
   return (
-    <div className="mx-auto flex max-w-[900px] flex-col gap-4 px-4 py-16 md:px-6">
-      <h1 className="text-lg font-semibold text-fg">
-        {progress ? STAGE_LABELS[progress.stage] : "기획 생성 요청을 처리하고 있습니다"}
-      </h1>
-      <p className="text-sm text-fg-muted" role="status" aria-live="polite">
-        {progress?.error?.message ?? progress?.message ?? "서버의 진행 상황을 기다리고 있습니다."}
-      </p>
-      {unavailable && <p className="text-xs text-warning-text">진행 상황을 확인하지 못해 다시 조회하고 있습니다. 생성 응답을 기다려 주세요.</p>}
-      <Button variant="secondary" size="sm" className="w-fit" onClick={onCancel}>
-        취소
-      </Button>
-    </div>
+    <main className="min-h-[calc(100vh-7rem)] bg-canvas px-4 py-10 md:px-6 md:py-16">
+      <section
+        aria-labelledby="generation-title"
+        className="mx-auto max-w-2xl rounded-2xl border border-line bg-surface p-5 shadow-sm md:p-8"
+      >
+        <div className="flex items-start gap-4">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-primary">
+            <CircleNotchIcon size={24} weight="bold" className="animate-spin" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-primary">자동 기획 진행 중</p>
+            <h1 id="generation-title" className="mt-1 text-xl font-bold tracking-tight text-fg md:text-2xl">
+              {currentStage.label}
+            </h1>
+            <p className="mt-2 text-sm leading-relaxed text-fg-muted" role="status" aria-live="polite">
+              {progress?.error?.message ?? progress?.message ?? currentStage.detail}
+            </p>
+          </div>
+        </div>
+
+        <div
+          className="mt-8 h-2 overflow-hidden rounded-full bg-unverified-bg"
+          role="progressbar"
+          aria-label="기획 생성 진행률"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progressPercent}
+          aria-valuetext={`${currentStage.label}, ${progressPercent}%`}
+        >
+          <div
+            className="h-full rounded-full bg-primary transition-[width] duration-500 ease-out"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
+
+        <ol className="mt-8 grid gap-3" aria-label="기획 생성 단계">
+          {GENERATION_STAGES.map((stage, index) => {
+            const completed = index < currentIndex;
+            const active = index === currentIndex;
+            return (
+              <li
+                key={stage.key}
+                className={`flex items-center gap-3 rounded-xl border px-3 py-3 ${
+                  active ? "border-primary/40 bg-primary-subtle" : "border-line bg-surface"
+                }`}
+              >
+                <span
+                  className={`flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
+                    completed || active
+                      ? "bg-primary text-on-primary"
+                      : "bg-unverified-bg text-fg-subtle"
+                  }`}
+                >
+                  {completed ? (
+                    <CheckIcon size={16} weight="bold" aria-hidden />
+                  ) : active ? (
+                    <CircleNotchIcon size={16} weight="bold" className="animate-spin" aria-hidden />
+                  ) : (
+                    index + 1
+                  )}
+                </span>
+                <span className="min-w-0">
+                  <span className={`block text-sm font-semibold ${active ? "text-primary" : "text-fg"}`}>
+                    {stage.label}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-fg-muted">{stage.detail}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+
+        <div className="mt-6 rounded-xl border border-line bg-unverified-bg/50 px-4 py-3">
+          <p className="text-sm font-medium text-fg">잠시만 기다려 주세요</p>
+          <p className="mt-1 text-xs leading-relaxed text-fg-muted">
+            관광 데이터 근거를 확인한 뒤 바로 수정할 수 있는 후보 3안을 준비합니다.
+          </p>
+        </div>
+
+        {unavailable && (
+          <p className="mt-4 rounded-lg border border-warning/40 bg-warning-bg px-3 py-2.5 text-xs leading-relaxed text-warning-text">
+            진행 상황을 확인하지 못해 다시 조회하고 있습니다. 생성 응답을 기다려 주세요.
+          </p>
+        )}
+
+        <div className="mt-6 flex justify-end">
+          <Button variant="secondary" onClick={onCancel}>
+            생성 취소
+          </Button>
+        </div>
+      </section>
+    </main>
   );
 }
