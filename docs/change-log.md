@@ -701,6 +701,11 @@
 - **교훈:** 이 규칙은 코드가 아니라 **사람이 모르면 다시 깨진다.** `CLAUDE.md` 확정 사항에 하드룰로 올렸지만 팀원이 읽어야 효력이 있다 — 팀원에게 알린다. 배포 직전에는 소스가 아니라 **빌드 산출물과 실제 문서 생성 결과**를 검사한다.
 - **함께 배포된 팀원 변경(#84):** `documents/{service,router,schema,template_service}.py`(홍보 스튜디오·양식 업로드), `config.py`(`PROMO_CHANNELS` 글자 상한 인스타 150→1200·블로그 800→3000·보도자료 제거, `SUMMARY_MAX_CHARS` 삭제 — 참조처 없음 확인), `scripts/regional_readiness.py`, 프론트 `CourseStory`·`CourseEditor`·`PromoPanel` 등 22개. 나는 이 변경을 리뷰하지 않았다 — 홍보물 화면은 배포 뒤 직접 확인이 필요하다.
 
+### 기획서 «장소별 관광 근거» 에서 장소 설명 중복 제거 (`documents/service.py`)
+
+- **대상:** `evidence_by_place`(운영 기획서 «장소별 관광 근거» 섹션)
+- **사유:** 같은 장소 설명이 «코스 구성»과 «장소별 관광 근거» 두 섹션에 똑같이 나가 읽는 사람이 같은 문장을 두 번 읽었다. 팀원 PR #92 가 «장소 설명은 한 번만» 테스트(`test_document_keeps_each_place_description_once`)를 추가했지만 코드를 고치지 않은 채 머지돼 `develop` 에서 실패하고 있었다. 설명은 일정에 어울리므로 «코스 구성»에 두고, «근거» 섹션은 선정 이유·조회 시각만 남겼다.
+
 ### 팀원 PR #92 가 또 넣은 «한국관광공사» 화면 문구와, 이전에 놓친 «관광공사» 3곳 제거
 
 - **대상:** `documents/service.py`(장소 설명·선정 근거 «정보 출처»), `opportunities/cards.py`(기회 카드 근거 문장), `web/lib/fetchJson.ts`(오류 토스트), `web/lib/opportunityCard.ts`(근거 안내 문장), 테스트 `test_place_explanation_separates_description_and_reason`
