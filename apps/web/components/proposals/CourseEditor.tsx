@@ -1,4 +1,5 @@
 "use client";
+import { PlaceExplanation } from "./PlaceExplanation";
 import { activityLabel } from "@/lib/coursePresentation";
 
 import { useState } from "react";
@@ -480,10 +481,7 @@ export function CourseEditor({
                           <TrashIcon size={14} aria-hidden />
                         </Button>
                       </span>
-                      <details className="w-full rounded-lg bg-background p-3 text-sm leading-7 text-fg-muted">
-                        <summary className="cursor-pointer font-semibold text-primary">장소 설명 · 선정 근거</summary>
-                        <p className="mt-1">{item.evidence.reason || "선정 이유가 제공되지 않았습니다. 근거 상세에서 장소 정보를 확인해 주세요."}</p>
-                      </details>
+                      <PlaceExplanation key={`${item.id}-${item.day}-${item.slot}`} proposalId={proposalId} itemId={item.id} />
                     </li>
                   ))}
                 </ul>

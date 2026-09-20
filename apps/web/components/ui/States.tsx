@@ -18,7 +18,27 @@ export function Skeleton({ className = "" }: { className?: string }) {
   );
 }
 
-/** 3초 초과 시 "관광데이터 조회 중" 문구 추가 (TTJ066) */
+/** 스크롤 위치와 관계없이 보이는 간결한 처리 상태 안내. */
+export function ProcessingNotice({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-black/15 p-6 backdrop-blur-[2px] print:hidden">
+      <div role="status" aria-live="polite" aria-atomic="true" className="max-h-[calc(100dvh-3rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-line bg-surface p-6 shadow-xl">
+        <div className="flex items-center gap-3">
+          <span aria-hidden className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-primary-subtle border-t-primary motion-reduce:animate-none" />
+          <p className="text-sm font-semibold text-fg">{title}</p>
+        </div>
+        <div className="mt-1 pl-7 text-xs leading-relaxed text-fg-muted">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 export function LoadingRegion({
   children,
   slow,
