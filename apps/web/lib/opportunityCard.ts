@@ -63,7 +63,7 @@ export function cardEvidence(card: OpportunityCard): Evidence {
     fetchedAt: card.computedAt,
     note:
       card.evidencePlaces.some((p) => p.placeId === null)
-        ? "일부 근거 장소는 국문 관광정보와 이름이 매칭되지 않아 상세 정보를 붙이지 못했습니다."
+        ? "일부 근거 장소는 관광공사 장소 정보에서 같은 이름을 찾지 못해, 주소·분류 같은 상세 정보를 함께 보여 드리지 못했습니다."
         : undefined,
   };
 }
@@ -85,4 +85,29 @@ export function notificationLabel(card: OpportunityCard): string | null {
     return `점수 변동 ${sign}${n.scoreDelta.toFixed(1)}`;
   }
   return n.reason === "new_card" ? "새 기회" : n.reason;
+}
+
+const ROLE_CENTER = "중심 관광지";
+const ROLE_RELATED = "연관 관광지";
+
+/** "A·B·C 외 N곳" — 이름은 최대 `max`개만 보이고 나머지는 곳 수로 줄인다 */
+function namesWithRest(names: string[], max: number): string {
+  const shown = names.slice(0, max).join("·");
+  return names.length > max ? `${shown} 외 ${names.length - max}곳` : shown;
+}
+
+/**
+ * 방문 분산형 카드의 "분산 제안 요약" 문장 — 근거 장소(중심 관광지·연관 관광지)의 이름만으로 조립한다.
+ * LLM 설명(`pitch`)이 없는 분산형 카드(F-O3 는 규칙 기반이라 LLM 을 쓰지 않는다)에서 테마 카드의
+ * "AI 참고 설명" 자리를 메운다. AI 가 쓴 글이 아니므로 화면에서도 "AI"라고 적지 않는다.
+ * 근거 장소에 없는 이름은 쓰지 않는다. 분산형이 아니거나 중심·연관 장소가 모두 없으면 null.
+ */
+export function dispersionSummary(card: OpportunityCard): string | null {
+  if (card.productFormat !== "방문 분산형") return null;
+  const uniq = (role: string) =>
+    Array.from(new Set(card.evidencePlaces.filter((p) => p.role === role).map((p) => p.name)));
+  const centers = uniq(ROLE_CENTER);
+  const related = uniq(ROLE_RELATED);
+  if (centers.length === 0 || related.length === 0) return null;
+  return `방문이 몰리는 중심 관광지(${namesWithRest(centers, 3)})와 함께 연관 관광지(${namesWithRest(related, 3)})를 안내해 방문을 분산합니다.`;
 }

@@ -202,7 +202,7 @@ freshnessScore = clamp(1 − ageDays / STALE_DAYS, 0, 1)
 freshness = "fresh"(ageDays ≤ FRESH_DAYS) | "aging"(≤ STALE_DAYS) | "stale"(초과)
 ```
 
-`METRIC_FRESHNESS_FRESH_DAYS`(14)·`_STALE_DAYS`(45) — A2 발행 지연이 한 달 안팎이라 타이트하게 잡으면 정상 데이터도 `stale`로 보인다. 기준은 `target_date`가 아니라 **`base_date`**다 — 예측형 지표(`concentration_risk`)는 `target_date`가 예측창 마지막 날(미래)이라 그걸로 재면 `ageDays`가 음수가 된다. `status != "ok"`면 신선도 필드 전부 `null`.
+`METRIC_FRESHNESS_FRESH_DAYS`(14)·`_STALE_DAYS`(45) — **월간 지표(`visitor_change_rate`·`demand_score`·`diversity_gap`)는 경과 일수가 아니라 "다음 달 치가 나올 때"로 판단한다** — 기준월 M 의 값은 `M+1월 말일 + METRIC_MONTHLY_PUBLISH_GRACE_DAYS`(25)까지 `fresh`, 그 뒤에도 최신값이면 `stale`(중간 `aging` 없음). 7월→9/25, 8월→10/25, 9월→11/25. 기준일이 월 1일이고 공개가 월말 2~3주 뒤라 일 단위 기준으로 재면 정상 데이터도 상시 `stale`이 되기 때문이다(2026-09-20 조정, 25일은 실측 두 번뿐인 추정치). A2 발행 지연이 한 달 안팎이라 타이트하게 잡으면 정상 데이터도 `stale`로 보인다. 기준은 `target_date`가 아니라 **`base_date`**다 — 예측형 지표(`concentration_risk`)는 `target_date`가 예측창 마지막 날(미래)이라 그걸로 재면 `ageDays`가 음수가 된다. `status != "ok"`면 신선도 필드 전부 `null`.
 
 ---
 
@@ -292,7 +292,7 @@ score = 100 × ( w1·norm(visitor_change_rate)
               + w4·norm(concentration_risk) )
 
 초기 가중치: w1=0.30, w2=0.30, w3=0.25, w4=0.15   (합 1.0)
-카드 생성 임계치: score ≥ 60
+카드 생성 임계치: score ≥ 55   (초기 명세값 60에서 조정 — 2026-09-20, 근거는 change-log 참고)
 ```
 
 `norm(x) = percentile_rank(x, population) / 100`(F-D4와 같은 함수 — 화면마다 다른 정규화를 쓰지 않는다). 구현은 `100 × Σ wᵢ·percentile_rankᵢ` 형태로 곧장 계산(수학적으로 동일).

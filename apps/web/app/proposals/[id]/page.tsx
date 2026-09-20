@@ -199,6 +199,7 @@ function Workspace({ proposal: initialProposal }: { proposal: ProposalDetail }) 
         evidence={evidence?.evidence ?? null}
         subject={evidence?.subject}
         onClose={() => setEvidence(null)}
+        variant="place"
       />
     </Wrapper>
   );

@@ -135,6 +135,8 @@ export function RegionProvider({ children }: { children: React.ReactNode }) {
 
   const setRegion = useCallback(
     (next: string) => {
+      // 빈 값은 "지역 미선택"이다 — 지역을 쓰는 화면이 오류 대신 안내를 보여줘야 한다
+      // (대시보드는 미선택이면 지표 대신 안내를, 기회 카드는 전국 카드를 보여준다)
       setLdongCode(next);
       sessionStorage.setItem(storageKey(orgCode), next);
     },

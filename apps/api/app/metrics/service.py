@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -68,13 +68,43 @@ class MetricFreshness:
     freshnessScore: float
 
 
-def compute_freshness(as_of: date, today: date | None = None) -> MetricFreshness:
-    """`app.config.settings`의 임계값을 쓴다 — 숫자를 여기 박지 않는다(functional-spec 9장 원칙)."""
+#: 월 1회 갱신되는 지표. 기준일이 월 1일이고 공개가 월말 2~3주 뒤라 "며칠 지났나"가 아니라 "다음 달 치가
+#: 나올 때가 지났나"로 신선도를 판단한다.
+MONTHLY_METRIC_TYPES = frozenset({"visitor_change_rate", "demand_score", "diversity_gap"})
+
+
+def monthly_next_due(as_of: date) -> date:
+    """기준월 값이 최신으로 인정되는 마지막 날 = 다음 달 말일 + 공개 지연 여유일.
+
+    예: 기준일 2026-07-01 → 2026-09-25, 2026-08-01 → 2026-10-25, 2026-09-01 → 2026-11-25.
+    """
+    year, month = (as_of.year + 1, 1) if as_of.month == 12 else (as_of.year, as_of.month + 1)
+    # `month` = 다음 달. 다음 달 말일 = 그다음 달 1일 - 1일
+    nxt_year, nxt_month = (year + 1, 1) if month == 12 else (year, month + 1)
+    next_month_end = date(nxt_year, nxt_month, 1) - timedelta(days=1)
+    return next_month_end + timedelta(days=settings.METRIC_MONTHLY_PUBLISH_GRACE_DAYS)
+
+
+def compute_freshness(
+    as_of: date, today: date | None = None, metric_type: str | None = None
+) -> MetricFreshness:
+    """`app.config.settings`의 임계값을 쓴다 — 숫자를 여기 박지 않는다(functional-spec 9장 원칙).
+
+    월간 지표(`MONTHLY_METRIC_TYPES`)는 다음 달 치가 나올 때(`monthly_next_due`)까지 "fresh",
+    그 뒤에도 최신값이면 "stale"이다(중간 단계 없음). 그 밖의 지표는 경과 일수로 14/45일 기준을 쓴다.
+    """
     today = today or date.today()
     age_days = (today - as_of).days
+
+    if metric_type in MONTHLY_METRIC_TYPES:
+        due = monthly_next_due(as_of)
+        span = max((due - as_of).days, 1)
+        score = max(0.0, min(1.0, 1.0 - age_days / span))
+        label = "fresh" if today <= due else "stale"
+        return MetricFreshness(ageDays=age_days, freshness=label, freshnessScore=round(score, 3))
+
     fresh_days = settings.METRIC_FRESHNESS_FRESH_DAYS
     stale_days = settings.METRIC_FRESHNESS_STALE_DAYS
-
     score = 1.0 - (age_days / stale_days if stale_days > 0 else 1.0)
     score = max(0.0, min(1.0, score))
 
@@ -125,7 +155,7 @@ def to_api_metric(snapshot: MetricSnapshot | None, *, today: date | None = None)
     # `target_date=2026-09-13`, 호출 시점 `2026-08-24`보다 20일 뒤). `target_date`로
     # `ageDays`를 계산하면 음수가 나온다. `base_date`는 "언제 기준으로 계산됐는가"라
     # 예측형이든 아니든 항상 오늘이거나 과거다(`data-model.md` METRIC_SNAPSHOT 절).
-    freshness = compute_freshness(snapshot.base_date, today=today)
+    freshness = compute_freshness(snapshot.base_date, today=today, metric_type=snapshot.metric_type)
     base.update(
         ageDays=freshness.ageDays,
         freshness=freshness.freshness,

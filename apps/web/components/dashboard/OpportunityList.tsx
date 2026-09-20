@@ -2,7 +2,12 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRightIcon, FunnelIcon, SparkleIcon } from "@phosphor-icons/react/dist/ssr";
+import {
+  ArrowRightIcon,
+  FunnelIcon,
+  MapTrifoldIcon,
+  SparkleIcon,
+} from "@phosphor-icons/react/dist/ssr";
 import { getOpportunities } from "@/lib/api/opportunities";
 import { useAsync } from "@/lib/useAsync";
 import { Button } from "@/components/ui/Button";
@@ -16,22 +21,23 @@ import {
 import {
   cardEvidence,
   cardTitle,
+  dispersionSummary,
   evidenceSummary,
   reasonWithoutRegion,
 } from "@/lib/opportunityCard";
 import type { Evidence } from "@/types/evidence";
 import type {
   OpportunityCard,
-  OpportunitySortBy,
 } from "@/types/opportunities";
 
-const MIN_SCORES = [0, 60, 70, 80];
+/** 점수 정렬 방향. 서버는 점수 높은 순으로 주고, 낮은 순은 화면에서 뒤집는다(카드가 수십 장 이하) */
+type ScoreOrder = "desc" | "asc";
 
 /**
  * 기회 카드 목록 — 캐시 읽기 전용. 사용자 요청으로 재계산하지 않는다 (4.3 결정).
  *
- * 필터·정렬은 전부 서버가 건다(`GET /api/opportunities` 쿼리 파라미터).
- * 지역은 대시보드 페이지의 지역 선택기를 따라가고, 그 외 조건은 이 안에서 고른다.
+ * 지역·테마 필터는 서버가 건다(`GET /api/opportunities` 쿼리 파라미터). 점수 정렬(높은 순/낮은 순)은
+ * 화면에서 한다. 지역은 대시보드 페이지의 지역 선택기를 따라가고, 그 외 조건은 이 안에서 고른다.
  */
 export function OpportunityList({
   ldongCode,
@@ -41,23 +47,20 @@ export function OpportunityList({
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
 }) {
   const [theme, setTheme] = useState("");
-  const [minScore, setMinScore] = useState(0);
-  const [sortBy, setSortBy] = useState<OpportunitySortBy>("score");
+  const [order, setOrder] = useState<ScoreOrder>("desc");
 
   // 서버 쿼리가 바뀔 때만 새로 불러온다. useAsync 는 마운트 시 fn 을 캡처하므로
   // 조건을 키로 만들어 인스턴스를 갈아끼운다
-  const queryKey = `${ldongCode}|${theme}|${minScore}|${sortBy}`;
+  const queryKey = `${ldongCode}|${theme}`;
 
   return (
     <Cards
       key={queryKey}
       ldongCode={ldongCode}
       theme={theme}
-      minScore={minScore}
-      sortBy={sortBy}
+      order={order}
       onTheme={setTheme}
-      onMinScore={setMinScore}
-      onSortBy={setSortBy}
+      onOrder={setOrder}
       onOpenEvidence={onOpenEvidence}
     />
   );
@@ -66,28 +69,22 @@ export function OpportunityList({
 function Cards({
   ldongCode,
   theme,
-  minScore,
-  sortBy,
+  order,
   onTheme,
-  onMinScore,
-  onSortBy,
+  onOrder,
   onOpenEvidence,
 }: {
   ldongCode: string;
   theme: string;
-  minScore: number;
-  sortBy: OpportunitySortBy;
+  order: ScoreOrder;
   onTheme: (v: string) => void;
-  onMinScore: (v: number) => void;
-  onSortBy: (v: OpportunitySortBy) => void;
+  onOrder: (v: ScoreOrder) => void;
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
 }) {
   const { status, data, error, slow, retry } = useAsync(() =>
     getOpportunities({
       regionCode: ldongCode,
       theme: theme || undefined,
-      minScore: minScore || undefined,
-      sortBy,
     }),
   );
 
@@ -103,8 +100,12 @@ function Cards({
     return Array.from(new Set(theme ? [theme, ...found] : found));
   }, [status, data, theme]);
 
-  const cards = status === "ready" ? data.cards : [];
-  const hasFilters = Boolean(theme) || minScore > 0;
+  const cards = useMemo(() => {
+    if (status !== "ready") return [];
+    // 서버가 점수 높은 순으로 준다. 낮은 순은 뒤집어서 보여준다
+    return order === "asc" ? [...data.cards].reverse() : data.cards;
+  }, [status, data, order]);
+  const hasFilters = Boolean(theme);
 
   return (
     <section className="flex flex-col gap-3">
@@ -121,21 +122,12 @@ function Cards({
           )}
         />
         <Select
-          label="최소 점수"
-          value={String(minScore)}
-          onChange={(v) => onMinScore(Number(v))}
-          options={MIN_SCORES.map((s) => ({
-            value: String(s),
-            label: s === 0 ? "점수 전체" : `점수 ${s}+`,
-          }))}
-        />
-        <Select
           label="정렬"
-          value={sortBy}
-          onChange={(v) => onSortBy(v as OpportunitySortBy)}
+          value={order}
+          onChange={(v) => onOrder(v as ScoreOrder)}
           options={[
-            { value: "score", label: "점수 높은 순" },
-            { value: "reviewBy", label: "검토 임박 순" },
+            { value: "desc", label: "점수 높은 순" },
+            { value: "asc", label: "점수 낮은 순" },
           ]}
         />
         <Button
@@ -143,8 +135,7 @@ function Cards({
           size="sm"
           onClick={() => {
             onTheme("");
-            onMinScore(0);
-            onSortBy("score");
+            onOrder("desc");
           }}
         >
           초기화
@@ -167,7 +158,7 @@ function Cards({
           <EmptyState
             title={hasFilters ? "현재 필터에 맞는 기회 카드가 없습니다" : "선택한 지역에 표시할 기회 카드가 없습니다"}
             action={hasFilters ? (
-              <Button variant="secondary" size="sm" onClick={() => { onTheme(""); onMinScore(0); }}>
+              <Button variant="secondary" size="sm" onClick={() => onTheme("")}>
                 필터 초기화
               </Button>
             ) : (
@@ -197,12 +188,13 @@ function Card({
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
 }) {
   const title = cardTitle(card);
+  const dispersion = dispersionSummary(card);
 
   return (
     <li
       id={card.id}
       style={{ "--i": index } as React.CSSProperties}
-      className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 transition-colors duration-200 ease-out hover:border-line-strong"
+      className="flex h-full flex-col gap-3 rounded-lg border border-line bg-surface p-4 transition-colors duration-200 ease-out hover:border-line-strong"
     >
       <div className="flex flex-wrap items-center gap-2">
         {!card.read && (
@@ -248,14 +240,27 @@ function Card({
         </p>
       )}
 
+      {/* 분산형은 규칙 기반이라 LLM 설명이 없다 — 같은 자리·같은 모양으로 근거 장소로 조립한 요약을 둔다(AI 표기 없음) */}
+      {!card.pitch && dispersion && (
+        <p className="flex gap-1.5 rounded-md bg-unverified-bg px-3 py-2 text-xs leading-relaxed text-fg-muted">
+          <MapTrifoldIcon
+            size={13}
+            weight="fill"
+            className="mt-0.5 shrink-0 text-unverified"
+            aria-hidden
+          />
+          <span>
+            <span className="font-medium">분산 제안 요약</span> — {dispersion}
+          </span>
+        </p>
+      )}
+
       <p className="text-xs text-fg-subtle">
         근거 장소: {evidenceSummary(card)}
       </p>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="tabular text-xs text-asof" data-numeric>
-          검토 시기 ~{card.reviewBy.replace(/-/g, ".")}
-        </span>
+      {/* 카드 높이가 달라도(설명이 있는 카드/없는 카드) 버튼은 항상 카드 아래 끝에 맞춘다 */}
+      <div className="mt-auto flex flex-wrap items-center justify-end gap-2">
         <Link
           href={`/proposals/new?from=${card.id}`}
           className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-md bg-primary px-3 text-[13px] font-medium text-on-primary transition-colors duration-200 ease-out hover:bg-primary-hover"

@@ -71,6 +71,11 @@ function DashboardRegionPicker() {
           value={currentArea}
           disabled={query.status === "loading"}
           onChange={(e) => {
+            // 안내 항목을 고르면 "지역 미선택"으로 돌아간다
+            if (!e.target.value) {
+              setRegion("");
+              return;
+            }
             const areaRegions = options.filter((r) => areaCodeOf(r.ldongCode) === e.target.value);
             const preferredName = areaRegions[0]?.areaName
               ? DEFAULT_SIGUNGU_BY_AREA[areaRegions[0].areaName]
@@ -129,6 +134,18 @@ function TrendSection({
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
 }) {
   const { ldongCode } = useRegion();
+  // 지역을 고르지 않았으면 지표를 조회하지 않는다 — 빈 코드로 부르면 "지역을 찾을 수 없습니다" 오류가 뜬다
+  if (!ldongCode) {
+    return (
+      <section className="flex flex-col gap-2 rounded-xl border border-dashed border-line-strong bg-surface p-6">
+        <h1 className="text-lg font-bold tracking-tight text-fg">지역을 선택해 주세요</h1>
+        <p className="text-sm text-fg-muted">
+          위에서 광역·기초 지역을 고르면 방문자 변화·수요강도·다양성·집중 위험도 지표가 표시됩니다.
+          아래 기회 카드는 지역을 고르지 않으면 전국 카드가 모두 보입니다.
+        </p>
+      </section>
+    );
+  }
   // 지역이 바뀌면 useAsync 를 새 인스턴스로 갈아끼워 전 지표를 함께 갱신한다 (TTJ017)
   return (
     <TrendCards
