@@ -21,6 +21,23 @@ def verified_themes(db, place_ids):
             PlaceTheme.place_id.in_(place_ids), PlaceTheme.verified.is_(True),
         )):
             result[place_id].add(theme)
+        # 캠핑(A7)·걷기(A8)는 원천 API의 ID 체계가 국문 관광정보와 달라
+        # 수집 시 place_id를 연결할 수 없다. 지역과 정규화한 장소명이 같은
+        # 검증 테마는 해당 PLACE에도 붙여 후보 추천·테마 적합도에서 사용한다.
+        from app.places.matching import normalize
+        places = db.scalars(select(Place).where(Place.id.in_(place_ids))).all()
+        by_name = {(place.region_id, normalize(place.name)): place.id for place in places}
+        for theme_row in db.scalars(
+            select(PlaceTheme).where(
+                PlaceTheme.place_id.is_(None),
+                PlaceTheme.region_id.is_not(None),
+                PlaceTheme.verified.is_(True),
+                PlaceTheme.theme.in_(("캠핑", "걷기")),
+            )
+        ):
+            place_id = by_name.get((theme_row.region_id, theme_row.source_name_normalized or ""))
+            if place_id:
+                result[place_id].add(theme_row.theme)
     return result
 
 
