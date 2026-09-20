@@ -312,7 +312,9 @@ def promo(db, proposal_id, org_id):
         card = {'title':card_title(x.placeName),'body':description}
         photo = photo_by_content.get(x.contentId)
         if photo:
-            card['imageUrl'] = photo['url']
+            # 외부 원본 URL은 브라우저/CORS 상태에 따라 카드 미리보기에서 누락될 수 있다.
+            # 확정된 mediaId를 같은 API의 프록시로 제공해 미리보기·내보내기 경로를 통일한다.
+            card['imageUrl'] = f"/api/proposals/{proposal_id}/promo-image/{photo['mediaId']}"
             card['imageAlt'] = f"{x.placeName} 관광 사진"
             card['imageMediaId'] = photo['mediaId']
         cards.append(card)
