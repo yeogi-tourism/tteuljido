@@ -241,6 +241,11 @@ class Settings(BaseSettings):
     # F-D4 "정정 1")과 맞춘 것이지 임의로 고른 숫자가 아니다.
     OPPORTUNITY_REVIEW_WINDOW_DAYS: int = 30
 
+    # 매일 수집 배치(`app.jobs.collect`) 끝에서 기회 카드를 자동으로 다시 계산할지 여부.
+    # 카드는 매일 최신 지표 기준으로 갱신되고 기준(임계치) 미달 카드는 지워진다. 시연 중에 카드가 바뀌면
+    # 곤란할 때는 서버 `.env`에 `OPPORTUNITY_JOB_ENABLED=false`를 넣고 api 를 재시작해 끈다.
+    OPPORTUNITY_JOB_ENABLED: bool = True
+
     # 재계산 배치(`app.jobs.opportunity`)가 F-O2 pitch 를 LLM 으로 만들지 여부.
     # 무료 티어 호출을 아끼려면 false — reason 은 어느 쪽이든 규칙 기반으로 채워진다.
     OPPORTUNITY_JOB_CALL_LLM: bool = True
@@ -297,6 +302,12 @@ class Settings(BaseSettings):
     # 배치 8개, 배치 사이 분당 쿼터가 자연 리셋되도록 재실행(idempotent)으로 처리한다
     # (`app/rag/collect_embeddings.py` 모듈 docstring).
     EMBEDDING_BATCH_SIZE: int = 80
+    # 매일 수집 배치가 새로 생기거나 바뀐 청크를 임베딩하는 하루 상한(건). 무료 티어 일일 한도(1,000건)에서
+    # 기획 생성 때 조건을 검색용으로 임베딩하는 호출 몫과 사람이 손으로 돌리는 임베딩 몫을 남기려고 300으로 잡았다
+    # (2026-09-20 기준 대기분이 약 5,300건이라 100건이면 두 달 가까이 걸린다). 0 이면 이 자동 임베딩을 끈다.
+    # 분당 한도(100건) 때문에 배치 사이에 `EMBEDDING_JOB_BATCH_GAP_SEC`초를 쉰다.
+    EMBEDDING_JOB_DAILY_CAP: int = 300
+    EMBEDDING_JOB_BATCH_GAP_SEC: float = 62.0
 
     # ---- RAG 하이브리드 검색 (TTJ029, F-R4) ----
     # 키워드(FTS)·벡터(pgvector) 각 채널에서 몇 개씩 뽑아 RRF 로 합칠지. F-R4 원문은
