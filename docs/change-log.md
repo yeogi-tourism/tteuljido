@@ -700,3 +700,11 @@
 - **사유:** 공모전 공지의 "개발 서비스 내 공사 지칭 단어 사용 금지". 팀원 PR #84(`feat/promo-studio-current`)가 내 머지 사이에 들어와 **이미 지웠던 문구를 문서 생성기와 화면에 다시 넣었다**(«…한국관광공사 공식 관광정보를 N월 N일에 조회했습니다» 등). 내 PR #85 의 백엔드 재빌드에 그 변경이 함께 실려 **라이브 서비스가 그 문구로 운영 기획서를 만들고 있었다**(발견 직후 수정). «공공 관광데이터»로 바꿨다. OpenAPI 스키마 `description`(`/api/docs` 는 demo 에서 꺼짐)과 `regions/seed.py` 독스트링은 화면에 안 나가 두었다.
 - **교훈:** 이 규칙은 코드가 아니라 **사람이 모르면 다시 깨진다.** `CLAUDE.md` 확정 사항에 하드룰로 올렸지만 팀원이 읽어야 효력이 있다 — 팀원에게 알린다. 배포 직전에는 소스가 아니라 **빌드 산출물과 실제 문서 생성 결과**를 검사한다.
 - **함께 배포된 팀원 변경(#84):** `documents/{service,router,schema,template_service}.py`(홍보 스튜디오·양식 업로드), `config.py`(`PROMO_CHANNELS` 글자 상한 인스타 150→1200·블로그 800→3000·보도자료 제거, `SUMMARY_MAX_CHARS` 삭제 — 참조처 없음 확인), `scripts/regional_readiness.py`, 프론트 `CourseStory`·`CourseEditor`·`PromoPanel` 등 22개. 나는 이 변경을 리뷰하지 않았다 — 홍보물 화면은 배포 뒤 직접 확인이 필요하다.
+
+### 팀원 PR #92 가 또 넣은 «한국관광공사» 화면 문구와, 이전에 놓친 «관광공사» 3곳 제거
+
+- **대상:** `documents/service.py`(장소 설명·선정 근거 «정보 출처»), `opportunities/cards.py`(기회 카드 근거 문장), `web/lib/fetchJson.ts`(오류 토스트), `web/lib/opportunityCard.ts`(근거 안내 문장), 테스트 `test_place_explanation_separates_description_and_reason`
+- **사유:** 공모전 공지의 "공사 지칭 단어 사용 금지". 팀원 PR #92 의 신규 «장소 설명·선정 근거» 화면이 «정보 출처»에 «한국관광공사 국문 관광정보»를 그대로 내보냈다(PR #84 에 이어 세 번째 재발). 나머지 3곳은 이전 점검이 «한국관광공사»만 검색해 짧은 표기 «관광공사»를 놓친 **내 누락**이다. «공공 관광데이터»로 통일했다.
+- **DB 값도 남아 있다:** `opportunity_card.reason` 에 «근거: 관광공사 데이터로…» 8건(로컬·EC2 동일)이 저장돼 있어 코드만 고쳐서는 이미 만든 카드에 남는다 — 배포 때 함께 갱신한다. 이전 점검은 코드 문자열만 봤고 저장된 값을 보지 않았다.
+- **교훈:** 검색어는 «한국관광공사»가 아니라 **«관광공사»·«KTO»** 로 넓히고, 소스뿐 아니라 **DB 저장 문자열**(`opportunity_card.reason` 등)과 빌드 산출물까지 본다.
+- **참고(범위 밖):** `develop` 에서 `test_document_keeps_each_place_description_once` 가 원래 실패 중이다 — 팀원 PR #92 의 «장소 설명은 한 번만» 테스트인데 문서 생성기가 코스 구성과 장소별 근거에 설명을 두 번 넣는다.

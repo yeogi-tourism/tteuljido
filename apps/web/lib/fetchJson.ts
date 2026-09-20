@@ -44,7 +44,7 @@ export const API_ERROR_MESSAGE: Record<ApiErrorCode, string> = {
   NO_MATCH: "조건에 맞는 관광 근거를 찾지 못했습니다.",
   VALIDATION_FAILED: "입력값을 다시 확인해 주세요.",
   UPSTREAM_API_ERROR:
-    "관광공사 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+    "공공 관광데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
   LLM_GENERATION_FAILED:
     "생성에 실패했습니다. 조건을 조금 바꿔 다시 시도해 주세요.",
   LLM_RATE_LIMITED: "AI 요청이 잠시 많습니다. 1분 후 다시 시도해 주세요.",
