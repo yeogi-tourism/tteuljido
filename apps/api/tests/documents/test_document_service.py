@@ -183,3 +183,37 @@ def test_promo_uses_sourced_photo_without_auto_selection(monkeypatch):
     result = service.promo(SimpleNamespace(), "p", "org")
     assert result.cardNews[1].imageUrl == "/api/proposals/p/promo-image/m1"
     assert result.cardNews[1].imageMediaId == "m1"
+
+
+def test_place_fact_uses_only_address_and_kind():
+    assert service._place_fact("숙박", "서울특별시 강남구 테헤란로 1") == "서울특별시 강남구 테헤란로 1에 위치한 숙박 시설입니다."
+    assert service._place_fact("관광지", None) == "관광지입니다."
+
+
+def test_place_without_intro_gets_fact_sentence_not_warning():
+    item = _detail().course[0]
+    fact = service._PlaceFact("서울특별시 강남구 청담동에 위치한 관광지입니다.")
+    assert service._card_description(item, fact) == "서울특별시 강남구 청담동에 위치한 관광지입니다."
+    assert "⚠️" not in service._card_description(item, fact)
+
+
+def test_place_facts_returns_empty_when_lookup_fails():
+    class BrokenDb:
+        def execute(self, *_):
+            raise RuntimeError("db down")
+
+    assert service._place_facts(BrokenDb(), ["1"]) == {}
+    assert service._place_facts(BrokenDb(), []) == {}
+
+
+def test_place_explanation_does_not_call_fact_an_intro(monkeypatch):
+    detail = _detail()
+    item = detail.course[0]
+    fact = service._PlaceFact("서울특별시 강남구 청담동에 위치한 관광지입니다.")
+    monkeypatch.setattr(service.proposals, "get_proposal", lambda *_: detail)
+    monkeypatch.setattr(service, "_place_overviews", lambda *_: {item.contentId: fact})
+    result = service.place_description(SimpleNamespace(), "p", "org", str(item.id))
+    assert result["description"] == str(fact)
+    assert "기본 정보" in result["source"]
+    assert "소개문에 적힌" not in result["basis"]
+    assert result["original"] == ""

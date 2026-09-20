@@ -33,13 +33,14 @@ def place_description(db, proposal_id, org_id, item_id):
         from app.shared.exceptions import AppError
         raise AppError("코스에서 장소를 찾을 수 없습니다.", status_code=404, code="NOT_FOUND")
     overview = _place_overviews(db, [item.contentId]).get(item.contentId)
-    original = re.sub(r"<br\s*/?>|</p>", "\n", unescape(overview or ""), flags=re.I)
+    has_intro = bool(overview) and not isinstance(overview, _PlaceFact)
+    original = re.sub(r"<br\s*/?>|</p>", "\n", unescape(overview or "") if has_intro else "", flags=re.I)
     original = re.sub(r"<[^>]+>", "", original).strip()
     return {
         "description": _card_description(item, overview),
         "reason": _selection_reason(item, overview),
-        "source": "공공 관광데이터 · 장소 상세 소개" if overview else "상세 소개 자료 없음",
-        "basis": f"{item.placeName}의 공식 소개문에 적힌 내용을 근거로, 카드뉴스와 동일한 장소 설명을 작성했습니다." if overview else "공식 상세 소개가 없어 장소의 메뉴·체험 내용을 확인하지 못했습니다.",
+        "source": "공공 관광데이터 · 장소 상세 소개" if has_intro else ("공공 관광데이터 · 장소 기본 정보(주소·종류)" if overview else "상세 소개 자료 없음"),
+        "basis": f"{item.placeName}의 공식 소개문에 적힌 내용을 근거로, 카드뉴스와 동일한 장소 설명을 작성했습니다." if has_intro else "공식 상세 소개가 없어 확인된 주소와 종류만 표시했습니다. 메뉴·체험 내용은 확인하지 못했습니다.",
         "original": original,
     }
 
@@ -113,6 +114,34 @@ def itinerary(db, proposal_id, org_id):
         grouped[x.day].append(ItineraryItem(slot=x.slot, placeName=x.placeName, kind=kind, note=f"장소 설명: {description}", unverified=x.unverified))
     return ItineraryResponse(days=[ItineraryDay(day=day, items=items) for day, items in sorted(grouped.items())])
 
+class _PlaceFact(str):
+    """소개문이 없는 장소를 주소·종류로만 설명한 문장 — 소개문과 구분하려고 별도 타입으로 둔다."""
+
+
+_KIND_LABEL = {"음식": "음식점", "음식점": "음식점", "숙박": "숙박 시설", "체험": "체험 장소"}
+
+
+def _place_fact(category: str | None, addr: str | None) -> str:
+    kind = _KIND_LABEL.get(category or "", category or "장소")
+    return f"{addr}에 위치한 {kind}입니다." if addr else f"{kind}입니다."
+
+
+def _place_facts(db, content_ids: list[str]) -> dict[str, str]:
+    """공공API에 소개문이 없는 장소는 DB 의 주소·종류만으로 문장을 만든다(추측 없음)."""
+    if not content_ids:
+        return {}
+    try:
+        from sqlalchemy import select
+        from app.places.models import Place
+
+        rows = db.execute(
+            select(Place.content_id, Place.category, Place.addr1).where(Place.content_id.in_(content_ids))
+        ).all()
+    except Exception:
+        return {}
+    return {cid: _PlaceFact(_place_fact(category, addr)) for cid, category, addr in rows}
+
+
 def _place_overviews(db, content_ids: list[str]) -> dict[str, str]:
     """카드뉴스에 점수 대신 공식 관광정보의 장소 소개문을 사용한다."""
     if not content_ids:
@@ -167,7 +196,8 @@ def _place_overviews(db, content_ids: list[str]) -> dict[str, str]:
     for content_id, content in rows:
         if content:
             grouped[content_id].append(" ".join(str(content).split()))
-    return {content_id: " ".join(parts) for content_id, parts in grouped.items()}
+    overviews = {content_id: " ".join(parts) for content_id, parts in grouped.items()}
+    return {**_place_facts(db, [c for c in content_ids if c not in overviews]), **overviews}
 
 
 def _card_description(item, overview: str | None) -> str:
@@ -175,6 +205,8 @@ def _card_description(item, overview: str | None) -> str:
     missing = "⚠️ API에 확인된 장소 설명이 없습니다."
     if not overview:
         return missing
+    if isinstance(overview, _PlaceFact):
+        return str(overview)
     text = re.sub(r"<br\s*/?>|</p>", "\n", unescape(overview), flags=re.I)
     text = re.sub(r"<[^>]+>", "", text)
     sentences = []
