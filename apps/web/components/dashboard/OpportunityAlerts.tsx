@@ -73,15 +73,29 @@ export function OpportunityAlerts() {
   const visible = expanded ? sorted : sorted.slice(0, ALERT_LIMIT);
   const hidden = sorted.length - ALERT_LIMIT;
 
+  // 읽음 처리는 부가 동작이다 — 실패해도 화면이 깨지거나 "보기" 이동을 막으면 안 된다.
+  // 낙관적으로 목록에서 빼고, 서버가 거부하면 되돌린 뒤 알린다(처리하지 않은 예외로 두면
+  // 개발 화면에 런타임 에러 오버레이가 뜬다).
   async function markRead(id: string) {
     setReadIds((prev) => [...prev, id]);
-    await markOpportunityRead(id);
+    try {
+      await markOpportunityRead(id);
+    } catch {
+      setReadIds((prev) => prev.filter((x) => x !== id));
+      toast.show("읽음 처리하지 못했습니다. 잠시 후 다시 시도해 주세요");
+    }
   }
 
   async function markAllRead() {
     const ids = cards.map((c) => c.id);
     setReadIds((prev) => [...prev, ...ids]);
-    await Promise.all(ids.map(markOpportunityRead));
+    const results = await Promise.allSettled(ids.map(markOpportunityRead));
+    const failed = ids.filter((_, i) => results[i].status === "rejected");
+    if (failed.length > 0) {
+      setReadIds((prev) => prev.filter((x) => !failed.includes(x)));
+      toast.show(`알림 ${failed.length}건은 읽음 처리하지 못했습니다`);
+      return;
+    }
     toast.show(`알림 ${ids.length}건을 읽음 처리했습니다`);
   }
 
