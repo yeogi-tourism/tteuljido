@@ -46,7 +46,7 @@ def list_opportunities(
             min_score=min_score,
             unread_only=unread_only,
             sort_by=sort_by,
-            org_id=ctx.org_id,
+            user_id=ctx.user.id,
         )
     )
 
@@ -63,7 +63,7 @@ def mark_read(card_id: uuid.UUID, ctx: CurrentUser, db: DbSession) -> None:
     `card_id`가 UUID 형식이 아니면 FastAPI 가 `400 VALIDATION_FAILED`(공통 핸들러),
     형식은 맞지만 없는 카드면 `404 NOT_FOUND`. 이미 읽은 카드도 `204`(멱등).
     """
-    service.mark_card_read(db, card_id, ctx.org_id)
+    service.mark_card_read(db, card_id, ctx.org_id, ctx.user.id)
 
 
 @opportunities_router.post("/{card_id}/to-proposal", response_model=ToProposalResponse)

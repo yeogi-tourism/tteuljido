@@ -827,7 +827,7 @@ def _persist_notifications(
                 dedup_key=draft.dedup_key,
             )
         )
-        # 재알림 — 모든 회사의 읽음 표시를 걷어 다시 미읽음으로 만든다(SEC-06)
+        # 재알림 — 모든 사용자의 읽음 표시를 걷어 다시 미읽음으로 만든다
         if card.id is not None and db.execute(
             delete(OpportunityCardRead).where(OpportunityCardRead.card_id == card.id)
         ).rowcount:
@@ -837,7 +837,7 @@ def _persist_notifications(
     return _NotifyOutcome(created, deduped, marked_unread)
 
 
-def mark_card_read(db: Session, card_id: uuid.UUID, org_id: uuid.UUID) -> None:
+def mark_card_read(db: Session, card_id: uuid.UUID, org_id: uuid.UUID, user_id: uuid.UUID) -> None:
     """`POST /api/opportunities/{id}/read` — 카드와 그 카드의 미읽음 알림을 함께 읽음 처리.
 
     **경로 파라미터는 알림 id 가 아니라 카드 id 다.** `screen-design.md` S1 이 알림
@@ -862,10 +862,10 @@ def mark_card_read(db: Session, card_id: uuid.UUID, org_id: uuid.UUID) -> None:
         raise NotFound("기회 카드를 찾을 수 없습니다.")
 
     now = datetime.now(timezone.utc)
-    # 읽음은 회사별이다(SEC-06). 이미 읽은 회사는 최초 시각을 유지한다(멱등).
+    # 읽음은 사용자별이다. 이미 읽은 사용자는 최초 시각을 유지한다(멱등).
     db.execute(
         pg_insert(OpportunityCardRead)
-        .values(card_id=card.id, org_id=org_id, read_at=now)
+        .values(card_id=card.id, user_id=user_id, org_id=org_id, read_at=now)
         .on_conflict_do_nothing()
     )
     for n in card.notifications:
@@ -954,7 +954,7 @@ def list_cards(
     min_score: float | None = None,
     unread_only: bool = False,
     sort_by: str = SORT_SCORE,
-    org_id: uuid.UUID | None = None,
+    user_id: uuid.UUID | None = None,
 ) -> dict:
     """`GET /api/opportunities` 응답 조립. **읽기 전용** — 재계산 없음(TTJ022가 이미 채워
 
@@ -994,12 +994,12 @@ def list_cards(
         stmt = stmt.where(OpportunityCard.product_format == product_format)
     if min_score is not None:
         stmt = stmt.where(OpportunityCard.score >= min_score)
-    if unread_only and org_id is not None:
+    if unread_only and user_id is not None:
         stmt = stmt.where(
             ~select(OpportunityCardRead.card_id)
             .where(
                 OpportunityCardRead.card_id == OpportunityCard.id,
-                OpportunityCardRead.org_id == org_id,
+                OpportunityCardRead.user_id == user_id,
             )
             .exists()
         )
@@ -1011,8 +1011,8 @@ def list_cards(
 
     rows = db.execute(stmt).all()
     read_ids = (
-        set(db.scalars(select(OpportunityCardRead.card_id).where(OpportunityCardRead.org_id == org_id)))
-        if org_id is not None
+        set(db.scalars(select(OpportunityCardRead.card_id).where(OpportunityCardRead.user_id == user_id)))
+        if user_id is not None
         else set()
     )
     return {"cards": [_to_card_out(card, region, read_ids) for card, region in rows]}

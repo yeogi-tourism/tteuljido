@@ -188,9 +188,14 @@ class Notification(Base):
 
 
 class OpportunityCardRead(Base):
-    """회사별 카드 읽음 상태 (SEC-06). 카드는 전 회사 공용이지만 읽음은 회사마다 따로다.
+    """사용자별 카드 읽음 상태. 카드는 전 회사 공용이지만 읽음은 **사람마다** 따로다.
 
-    행이 있으면 그 회사는 그 카드를 읽은 것이다. 재알림이 나면 그 카드의 행을 전부 지운다.
+    처음엔 회사 단위였다(SEC-06) — 한 직원이 읽으면 같은 회사 직원 모두에게 읽음으로 보여
+    다른 직원이 알림을 못 본 채 지나갔다. 메일함처럼 "내 알림"이 자연스러워 사용자 단위로
+    바꿨다. `org_id`는 남겨 둔다 — 회사 단위 정리(`scripts/reset_demo_org.py`)와 회사 삭제 시
+    CASCADE 에 쓴다.
+
+    행이 있으면 그 사용자는 그 카드를 읽은 것이다. 재알림이 나면 그 카드의 행을 전부 지운다.
     `opportunity_card.read_at`은 옛 컬럼이라 더 이상 쓰지 않는다.
     """
 
@@ -199,7 +204,10 @@ class OpportunityCardRead(Base):
     card_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("opportunity_card.id", ondelete="CASCADE"), primary_key=True
     )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True
+    )
     org_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("organization.id", ondelete="CASCADE"), primary_key=True
+        UUID(as_uuid=True), ForeignKey("organization.id", ondelete="CASCADE"), nullable=False, index=True
     )
     read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
