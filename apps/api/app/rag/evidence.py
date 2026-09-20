@@ -21,6 +21,7 @@ from app.metrics.service import latest_snapshot
 from app.opportunities.service import get_dispersion_opportunities
 from app.places.matching import usable_coords
 from app.places.models import Place, PlaceHub, PlaceTheme
+from app.places.roles import visit_role as place_visit_role
 from app.rag.models import PlaceChunk
 from app.rag.schema import (
     EvidencePackage,
@@ -444,6 +445,7 @@ def _assemble_places(
                 contentId=place.content_id,
                 name=place.name,
                 category=category,
+                visitRole=place_visit_role(place),
                 summary=_merge_summary(items),
                 themes=themes,
                 lat=coords[0],
