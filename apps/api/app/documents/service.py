@@ -333,6 +333,13 @@ def _region_place_names(db, ldong_code: str) -> set[str]:
         return set()
 
 
+def _photo_credit(source: str | None) -> str | None:
+    """촬영자 표기에서 공사 지칭을 뗀다. A9 `galPhotographer` 는 «기관명 이름» 꼴(사진 61%)로 오는데,
+    공모전 공지가 개발 서비스 내 공사 지칭 단어 사용을 금지한다. 개인 이름은 남기고 기관명만 뗀다."""
+    name = re.sub(r'한국관광공사|KTO', '', source or '', flags=re.IGNORECASE).strip()
+    return name or None
+
+
 def _photos(db, course) -> list[dict]:
     """코스 장소의 관광사진 후보(A9·A12). 검증되지 않은 사진은 verified=false 로만 싣고 자동 선택하지 않는다."""
     from app.places.media_matching import photo_candidates_for_places
@@ -344,7 +351,7 @@ def _photos(db, course) -> list[dict]:
     rows = []
     for place in found:
         for candidate in place.candidates:
-            rows.append({'contentId': place.contentId, 'placeName': place.placeName, 'title': candidate.title, 'mediaId': candidate.mediaId, 'url': candidate.url, 'thumbUrl': candidate.thumbUrl, 'sourceApi': candidate.sourceApi, 'photographer': candidate.photographer, 'shotLocation': candidate.shotLocation, 'verified': candidate.relevanceVerified, 'autoSelected': bool(place.autoSelected and place.autoSelected.mediaId == candidate.mediaId), 'note': candidate.relevanceNote})
+            rows.append({'contentId': place.contentId, 'placeName': place.placeName, 'title': candidate.title, 'mediaId': candidate.mediaId, 'url': candidate.url, 'thumbUrl': candidate.thumbUrl, 'sourceApi': candidate.sourceApi, 'photographer': _photo_credit(candidate.photographer), 'shotLocation': candidate.shotLocation, 'verified': candidate.relevanceVerified, 'autoSelected': bool(place.autoSelected and place.autoSelected.mediaId == candidate.mediaId), 'note': candidate.relevanceNote})
     return rows
 
 

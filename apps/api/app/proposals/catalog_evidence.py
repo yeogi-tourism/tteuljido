@@ -66,7 +66,7 @@ def build_catalog_package(db, conditions, region) -> EvidencePackage:
             rerankScore=min(1.0, 0.3 + 0.3 * completeness + 0.2 * preference),
             dataCompleteness=completeness,
             evidences=[Evidence(evidenceId=source_id, sourceApi="국문 관광정보", fetchedAt=p.last_fetched_at,
-                note="한국관광공사 장소 목록 원본 근거. 상세 운영정보와 테마 적합성은 별도 확인 필요")],
+                note="공공 관광데이터 장소 목록 원본 근거. 상세 운영정보와 테마 적합성은 별도 확인 필요")],
         ))
     if not places:
         raise ValidationFailed(
