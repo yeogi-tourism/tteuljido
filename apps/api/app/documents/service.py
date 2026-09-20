@@ -1,5 +1,8 @@
+import asyncio
 import logging
 import re
+import textwrap
+from html import unescape
 from collections import defaultdict
 from app.proposals import service as proposals
 from .promo import card_body, card_title, channel_specs, fit, name_set_mismatch
@@ -17,10 +20,29 @@ def _human_evidence_reason(reason: str | None) -> str | None:
 
 
 def _selection_reason(item, overview: str | None) -> str:
-    description = _card_description(item, overview).replace("\n", " ")
     theme = _human_evidence_reason(item.evidence.reason)
-    theme_text = f" {theme}에 해당해" if theme else ""
-    return f"{description} 이 장소는{theme_text} {item.day}일차 {item.slot}의 {_place_kind(item)} 일정으로 선정했습니다."
+    theme_text = f"공식 관광정보에서 {theme.split(':', 1)[-1].strip()} 관련 장소로 확인됩니다. " if theme else ""
+    role = {"음식점": "식사와 휴식", "숙박": "숙박"}.get(item.category, "관광과 체험")
+    return f"{theme_text}{item.day}일차 {item.slot}에 {role} 일정으로 포함한 장소입니다."
+
+
+def place_description(db, proposal_id, org_id, item_id):
+    detail = _detail(db, proposal_id, org_id)
+    item = next((x for x in detail.course if str(x.id) == item_id), None)
+    if item is None:
+        from app.shared.exceptions import AppError
+        raise AppError("코스에서 장소를 찾을 수 없습니다.", status_code=404, code="NOT_FOUND")
+    overview = _place_overviews(db, [item.contentId]).get(item.contentId)
+    original = re.sub(r"<br\s*/?>|</p>", "\n", unescape(overview or ""), flags=re.I)
+    original = re.sub(r"<[^>]+>", "", original).strip()
+    return {
+        "description": _card_description(item, overview),
+        "reason": _selection_reason(item, overview),
+        "source": "한국관광공사 국문 관광정보 · 장소 상세 소개" if overview else "상세 소개 자료 없음",
+        "basis": f"{item.placeName}의 공식 소개문에 적힌 내용을 근거로, 카드뉴스와 동일한 장소 설명을 작성했습니다." if overview else "공식 상세 소개가 없어 장소의 메뉴·체험 내용을 확인하지 못했습니다.",
+        "original": original,
+    }
+
 
 
 def _blog_description(item, overview: str | None) -> str:
@@ -104,6 +126,7 @@ def _place_overviews(db, content_ids: list[str]) -> dict[str, str]:
             .where(
                 PlaceChunk.content_id.in_(content_ids),
                 PlaceChunk.chunk_type == "overview",
+                PlaceChunk.source_api == "A1:detailCommon2",
                 PlaceChunk.lang == "ko",
                 PlaceChunk.deleted_at.is_(None),
             )
@@ -112,97 +135,95 @@ def _place_overviews(db, content_ids: list[str]) -> dict[str, str]:
     except Exception:
         return {}
 
+    missing = set(content_ids) - {row[0] for row in rows}
+    if missing:
+        from app.places.models import Place
+        from app.rag.collect_chunks import collect_overview_chunk_of_place
+        from app.shared.fetch_log import DbQuotaTracker
+        from app.shared.tour_api import TourApiClient
+
+        async def collect_missing():
+            client = TourApiClient(quota=DbQuotaTracker(db))
+            try:
+                for place in db.scalars(select(Place).where(Place.content_id.in_(missing))).all():
+                    await collect_overview_chunk_of_place(client, db, place)
+            finally:
+                await client.aclose()
+
+        asyncio.run(collect_missing())
+        rows = db.execute(
+            select(PlaceChunk.content_id, PlaceChunk.content)
+            .where(
+                PlaceChunk.content_id.in_(content_ids),
+                PlaceChunk.chunk_type == "overview",
+                PlaceChunk.source_api == "A1:detailCommon2",
+                PlaceChunk.lang == "ko",
+                PlaceChunk.deleted_at.is_(None),
+            )
+            .order_by(PlaceChunk.content_id, PlaceChunk.chunk_index)
+        ).all()
+
     grouped: dict[str, list[str]] = defaultdict(list)
     for content_id, content in rows:
-        if content and len(grouped[content_id]) < 2:
+        if content:
             grouped[content_id].append(" ".join(str(content).split()))
     return {content_id: " ".join(parts) for content_id, parts in grouped.items()}
 
 
 def _card_description(item, overview: str | None) -> str:
-    """공식 API 설명만 요약하고, 없으면 확인 불가 상태를 명확히 표시한다."""
+    """API 원문의 장소 유형과 주요 활동을 추려 2~3줄로 표시한다."""
+    missing = "⚠️ API에 확인된 장소 설명이 없습니다."
     if not overview:
-        return "⚠️ API에 확인된 장소 설명이 없습니다."
-    name = item.placeName
-    if "증기기관차" in overview and "기차마을" not in name:
-        return "⚠️ API에 확인된 장소 설명이 없습니다."
-    if item.category == "음식점":
-        if "한정식" in overview:
-            return "다양한 반찬과 요리를 함께 즐기는 한정식 음식점입니다.\n홍어회와 전복 등 지역과 해산물 요리를 맛볼 수 있습니다."
-        if "토란" in overview or "멜론" in overview:
-            return "곡성의 특산물과 지역 식재료를 활용한 음식을 선보이는 음식점입니다.\n토란과 멜론 등 지역의 맛을 여행 중 즐길 수 있습니다."
-        if "카페" in overview or "커피" in overview:
-            return "음료와 간단한 메뉴를 즐기며 잠시 쉬어갈 수 있는 카페입니다.\n여행 중 여유롭게 머물며 주변 풍경을 함께 즐길 수 있습니다."
-        return "지역의 음식과 식사를 즐길 수 있는 음식점입니다.\n방문 전 대표 메뉴와 운영시간을 확인해 보세요."
-    if item.category == "숙박":
-        return "여행 중 머물며 하루 일정을 쉬어갈 수 있는 숙박 시설입니다.\n객실과 이용 안내는 방문 전 공식 정보를 확인해 주세요."
-    if "향교" in name:
-        return "조선 시대 유학 교육과 제례가 이루어지던 전통 교육 공간입니다.\n옛 건축과 유교 문화를 살펴보며 지역의 역사를 만날 수 있습니다."
-    if "서원" in name:
-        return "조선 시대 학자와 유학자를 기리는 전통 교육 공간입니다.\n서원 건축과 지역의 역사·유교 문화를 살펴볼 수 있습니다."
-    if "구성재" in name:
-        return "곡성의 산길을 따라 이어지는 고갯길이자 경관 명소입니다.\n꼬불꼬불한 길을 드라이브하거나 라이딩하며 주변 풍경을 즐길 수 있습니다."
-    if "가랑드" in name:
-        return "곡성의 토란과 유기농 흑미를 활용한 수제 먹거리를 만드는 곳입니다.\n달콤하고 바삭한 지역 특산 먹거리를 맛볼 수 있습니다."
-    if any(word in (name + overview) for word in ("유팽로", "의마", "월파")):
-        return "임진왜란 당시 유팽로 장군의 애마를 기리는 역사 유적입니다.\n말 동상과 무덤, 비석을 통해 의마에 얽힌 지역의 이야기를 살펴볼 수 있습니다."
-    if "사찰" in name or "절" in name:
-        return "불교 문화를 만날 수 있는 전통 사찰입니다.\n사찰 건축과 주변 자연 풍경을 함께 살펴볼 수 있습니다."
-    if overview:
-        if "기차마을" in name and ("증기기관차" in overview or ("기차" in overview and "섬진강" in overview)):
-            return "증기기관차를 타고 섬진강 풍경을 즐기는 관광지입니다."
-        if "폭포" in overview and "계곡" in overview:
-            return "계곡과 폭포, 노송이 어우러진 산중 사찰입니다."
-        if "남이섬" in item.placeName:
-            return "문화행사와 자전거, 산책을 함께 즐기는 자연 생태 공간입니다."
-        if "박물관" in item.placeName and ("전시" in overview or "체험" in overview):
-            return "관련 전시와 체험을 함께 즐길 수 있는 박물관입니다."
-        parts = [part.strip(" .") for part in re.split(r"[.!?]\s*", overview) if part.strip(" .")]
-        meaningful = []
-        for part in parts:
-            if re.match(r"^(관광\s*분류|분류)\b", part):
-                continue
-            if re.fullmatch(r"[A-Z]{1,4}(?:\s+[A-Z0-9]{2,})+", part):
-                continue
-            if re.search(r"(광역시|특별시|자치도|시|군|구).*(로|길|번길)\s*\d+", part):
-                continue
-            if part not in {"관광지", "음식점", "숙박", "체험", item.placeName}:
-                meaningful.append(part)
-        if meaningful:
-            sentences = [_formal_sentence(_compact_card_sentence(part, 58)) for part in meaningful[:2]]
-            return "\n".join(dict.fromkeys(sentences))
-    return "⚠️ API에 확인된 장소 설명이 없습니다."
+        return missing
+    text = re.sub(r"<br\s*/?>|</p>", "\n", unescape(overview), flags=re.I)
+    text = re.sub(r"<[^>]+>", "", text)
+    sentences = []
+    for part in re.split(r"(?<=[.!?])\s+|\n+", text):
+        part = " ".join(part.split()).strip()
+        if not part or part in {item.placeName, "관광지", "음식점", "숙박"}:
+            continue
+        if re.match(r"^(?:관광\s*분류|분류|주소|문의|전화|이용시간|운영시간|이용요금)\s*[:：]", part):
+            continue
+        if re.fullmatch(r"[A-Z]{1,4}(?:\s+[A-Z0-9]{2,})+", part):
+            continue
+        if part not in sentences:
+            sentences.append(part)
+    if not sentences:
+        return missing
+    identity = re.compile(r"공간|시설|음식점|식당|카페|박물관|미술관|사찰|공원|시장|숙소|숙박|해변|유적|교육|전시관|곳이다|곳입니다")
+    activity = re.compile(r"전시|체험|산책|관람|판매|메뉴|요리|맛볼|배울|즐길|배우|둘러|제공|운영")
+    food = re.compile(r"대표\s*메뉴|전문|버거|정식|생선회|횟집|국수|푸딩|케이크|디저트|라떼|빵|구이|찌개|고기|해산물")
+    experience = re.compile(r"체험|서바이벌|만들기|배우|배울|전시|서핑|패들보드|산책|버스킹|F&B|객실|스카이라운지")
 
+    def score(sentence):
+        concrete = food if item.category == "음식점" else experience
+        return (
+            -len(concrete.findall(sentence)),
+            0 if identity.search(sentence) else 1,
+            0 if activity.search(sentence) else 1,
+        )
 
-def _formal_sentence(text: str) -> str:
-    """공식 설명 요약문을 사용자가 읽기 쉬운 '-습니다' 문장으로 맞춘다."""
-    text = " ".join(text.split()).strip(" .")
-    text = re.sub(r"있다(?:입니다)?$", "있습니다", text)
-    text = re.sub(r"없다(?:입니다)?$", "없습니다", text)
-    text = re.sub(r"한다(?:입니다)?$", "합니다", text)
-    text = re.sub(r"된다(?:입니다)?$", "됩니다", text)
-    text = re.sub(r"이다(?:입니다)?$", "입니다", text)
-    text = re.sub(r"전하지만(?:입니다)?$", "전합니다", text)
-    text = re.sub(r"(?:한다|하였다|했다)$", "합니다", text)
-    text = re.sub(r"된다$", "됩니다", text)
-    text = re.sub(r"있다$", "있습니다", text)
-    text = re.sub(r"없다$", "없습니다", text)
-    if text.endswith(("습니다", "ㅂ니다", "입니다")):
-        return text + "."
-    return text + "입니다."
+    ranked = sorted(enumerate(sentences), key=lambda pair: (*score(pair[1]), pair[0]))
+    first = ranked[0]
+    rest = ranked[1:]
+    selected = [first[1]]
+    if len(selected[0]) > 147:
+        head = selected[0][:146].rsplit(" ", 1)[0]
+        selected = [head + "…"]
+    else:
+        for _, sentence in rest:
+            if len(" ".join(selected + [sentence])) <= 147:
+                selected.append(sentence)
+            if len(selected) == 3:
+                break
+    summary = " ".join(selected)
+    width = max(1, (len(summary) + 2) // 3)
+    lines = textwrap.wrap(summary, width=width, break_long_words=False, break_on_hyphens=False)
+    while len(lines) > 3:
+        width += 1
+        lines = textwrap.wrap(summary, width=width, break_long_words=False, break_on_hyphens=False)
+    return "\n".join(lines)
 
-
-def _compact_card_sentence(text: str, limit: int = 38) -> str:
-    """카드·일정표에 들어갈 설명을 문장 중간에서 자르지 않고 요약한다."""
-    text = " ".join(text.split()).strip(" .")
-    if len(text) <= limit:
-        return text + ("." if not text.endswith((".", "다", "요")) else "")
-    for separator in (",", "하며", "하고", "에서", "을 ", "를 "):
-        cut = text.find(separator, limit // 2, limit + 1)
-        if cut >= 0:
-            short = text[:cut].rstrip()
-            return short + "하는 곳입니다." if separator in ("하며", "하고") else short + "입니다."
-    return text[:limit].rstrip() + "입니다."
 
 # Channel-specific editorial composition using only selected course facts.
 def promo(db, proposal_id, org_id):
@@ -275,15 +296,28 @@ def promo(db, proposal_id, org_id):
             original = None
         channels.append(PromoChannel(key=key, label=spec['label'], body=body, charCount=len(body), charLimit=limit, truncated=truncated, originalCharCount=original, fallback=fallback, hashtags=[region_tag, mood_tag, '#여행추천', *[f'#{x.placeName.replace(" ", "")}' for x in d.course[:3]]] if key == 'instagram' else []))
     photos = _photos(db, d.course)
-    photo_by_content = {p['contentId']: p for p in photos if p.get('autoSelected') and p.get('url')}
+    # 자동 선택 판정이 아직 없는 사진도 출처와 URL이 있으면 카드에 사용한다.
+    # 후보 순서는 관련성 판정/자동 선택 후보를 우선하고, 장소별 1장만 반영한다.
+    photo_by_content = {}
+    for photo in photos:
+        # 일부 관광사진 API는 원본 URL 대신 썸네일 URL만 내려준다.
+        # 출처 목록에 노출되는 유효한 mediaId가 있으면 썸네일이라도 카드에 연결한다.
+        if not photo.get('mediaId') or not photo.get('sourceApi') or not (photo.get('url') or photo.get('thumbUrl')):
+            continue
+        content_id = photo['contentId']
+        current = photo_by_content.get(content_id)
+        if current is None or (photo.get('autoSelected') and not current.get('autoSelected')) or (photo.get('verified') and not current.get('verified')):
+            photo_by_content[content_id] = photo
     cards = [{'title':card_title(f'{region},\n다음 여행은 여기.'), 'body':card_body(f'{period} · {theme}', f'{len(names)}곳을 연결하는 여행 노트')}]
     for x in d.course:
         kind = _place_kind(x)
         description = _card_description(x, overviews.get(x.contentId))
-        card = {'title':card_title(x.placeName),'body':card_body(f'{kind} 장소', description)}
+        card = {'title':card_title(x.placeName),'body':description}
         photo = photo_by_content.get(x.contentId)
         if photo:
-            card['imageUrl'] = photo['url']
+            # 외부 원본 URL은 브라우저/CORS 상태에 따라 카드 미리보기에서 누락될 수 있다.
+            # 확정된 mediaId를 같은 API의 프록시로 제공해 미리보기·내보내기 경로를 통일한다.
+            card['imageUrl'] = f"/api/proposals/{proposal_id}/promo-image/{photo['mediaId']}"
             card['imageAlt'] = f"{x.placeName} 관광 사진"
             card['imageMediaId'] = photo['mediaId']
         cards.append(card)
@@ -364,7 +398,7 @@ def promo_image_url(db, proposal_id, org_id, media_id: str) -> str | None:
     media = db.scalar(select(PlaceMedia).where(PlaceMedia.id == media_id))
     if media is None or media.media_type not in ("photo", "award_photo"):
         return None
-    return media.url
+    return media.url or media.thumb_url
 
 
 def _languages(db, course) -> list[dict]:
