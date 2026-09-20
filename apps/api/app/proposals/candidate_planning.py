@@ -53,6 +53,22 @@ def _assign_slots(
         role: [place for place in places if visit_role(place) == role]
         for role in ("sight", "meal", "cafe", "lodging")
     }
+    if len(roles["cafe"]) > conditions.days:
+        required_cafes = [
+            place for place in roles["cafe"]
+            if place.contentId in conditions.mustPlaces or place.name in conditions.mustPlaces
+        ]
+        if len(required_cafes) > conditions.days:
+            raise ValidationFailed(
+                f"필수 카페 {len(required_cafes)}곳을 {conditions.days}일 일정에 모두 배치할 수 없습니다. "
+                "카페는 하루 1곳까지만 배치할 수 있습니다.",
+                field="mustPlaces",
+            )
+        # 카페는 선택 장소이므로 일정 일수만큼만 자동 배치하고 나머지는
+        # 후보에서 제외해 생성 직후 재검증 오류가 나지 않게 한다.
+        remaining_cafes = [place for place in roles["cafe"] if place not in required_cafes]
+        roles["cafe"] = required_cafes + remaining_cafes[: conditions.days - len(required_cafes)]
+        places = [place for place in places if visit_role(place) != "cafe" or place in roles["cafe"]]
     if len(roles["sight"]) < conditions.days * 2:
         raise ValidationFailed("하루 2곳 이상의 관광 장소를 구성할 근거가 부족합니다.", field="conditions")
     if len(roles["meal"]) < conditions.days:
@@ -83,12 +99,6 @@ def _assign_slots(
                 place = min(roles[role], key=key)
                 daily[role].append(place)
                 roles[role].remove(place)
-            if role == "cafe" and len(daily[role]) > 1:
-                raise ValidationFailed(
-                    f"자동 일정 배치 중 {day}일차 카페가 {len(daily[role])}곳으로 계산되었습니다. "
-                    "카페는 하루 1곳만 배치하도록 후보를 다시 구성해야 합니다.",
-                    field="conditions",
-                )
             if role == "sight":
                 anchor = daily[role][0].model_copy(update={
                     "lat": sum(place.lat for place in daily[role]) / len(daily[role]),
