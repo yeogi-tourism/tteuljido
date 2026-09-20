@@ -693,3 +693,10 @@
   - **홍보물 사진·영문은 기획 생성·RAG·기회 카드에 영향이 없다**(`place_media` 를 읽는 곳이 `documents/service.py` 하나).
 - **결정:** 서비스명은 `뜰지도 — 관광데이터 기반 AI 여행상품 기획 지원 서비스` 로 콘텐츠랩 입력·PDF 표지·PDF 2쪽을 통일한다. 스크린샷은 배치로 카드가 바뀌어도 그대로 제출한다(카드를 콕 집어 설명하지 않는다).
 - **미확인:** 브라우저에서 `openapi` 로그인·썸네일 실제 표시, 기능설명서 공식 양식 대조, 인증키 제출값. 남은 일 전체는 `checklist-team1.md` 0장 «2026-09-20 밤 인수인계».
+
+### 팀원 PR #84 가 다시 넣은 «한국관광공사 공식 관광정보» 문구 제거 (`documents/service.py`, `CourseStory.tsx`)
+
+- **대상:** `apps/api/app/documents/service.py`(운영 기획서 일정·근거·데이터 근거 문장 3곳), `apps/web/components/documents/CourseStory.tsx`(코스 스토리 문장·출처 라벨 2곳)
+- **사유:** 공모전 공지의 "개발 서비스 내 공사 지칭 단어 사용 금지". 팀원 PR #84(`feat/promo-studio-current`)가 내 머지 사이에 들어와 **이미 지웠던 문구를 문서 생성기와 화면에 다시 넣었다**(«…한국관광공사 공식 관광정보를 N월 N일에 조회했습니다» 등). 내 PR #85 의 백엔드 재빌드에 그 변경이 함께 실려 **라이브 서비스가 그 문구로 운영 기획서를 만들고 있었다**(발견 직후 수정). «공공 관광데이터»로 바꿨다. OpenAPI 스키마 `description`(`/api/docs` 는 demo 에서 꺼짐)과 `regions/seed.py` 독스트링은 화면에 안 나가 두었다.
+- **교훈:** 이 규칙은 코드가 아니라 **사람이 모르면 다시 깨진다.** `CLAUDE.md` 확정 사항에 하드룰로 올렸지만 팀원이 읽어야 효력이 있다 — 팀원에게 알린다. 배포 직전에는 소스가 아니라 **빌드 산출물과 실제 문서 생성 결과**를 검사한다.
+- **함께 배포된 팀원 변경(#84):** `documents/{service,router,schema,template_service}.py`(홍보 스튜디오·양식 업로드), `config.py`(`PROMO_CHANNELS` 글자 상한 인스타 150→1200·블로그 800→3000·보도자료 제거, `SUMMARY_MAX_CHARS` 삭제 — 참조처 없음 확인), `scripts/regional_readiness.py`, 프론트 `CourseStory`·`CourseEditor`·`PromoPanel` 등 22개. 나는 이 변경을 리뷰하지 않았다 — 홍보물 화면은 배포 뒤 직접 확인이 필요하다.

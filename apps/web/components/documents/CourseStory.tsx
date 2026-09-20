@@ -8,7 +8,7 @@ function readableReason(item: { placeName: string; day: number; slot: string; ev
   const theme = item.evidence.reason?.match(/공식 확인 테마:\s*[^.;]+/)?.[0]?.replace("공식 확인 테마:", "").trim();
   const themeText = theme ? `${theme} 테마에 등재되어 있어 ` : "공식 관광정보가 확인되어 ";
   const role = item.category === "음식점" ? "식사와 휴식" : item.category === "숙박" ? "숙박과 체류" : "관광과 체험";
-  return `${item.placeName}은(는) ${themeText}${role}을 담당하는 장소입니다. 한국관광공사 공식 관광정보에서 확인한 장소 설명과 ${item.day}일차 ${item.slot} 일정의 역할을 함께 검토해 이 순서에 배치했습니다.`;
+  return `${item.placeName}은(는) ${themeText}${role}을 담당하는 장소입니다. 공공 관광데이터에서 확인한 장소 설명과 ${item.day}일차 ${item.slot} 일정의 역할을 함께 검토해 이 순서에 배치했습니다.`;
 }
 
 export function CourseStory({ proposalId }: { proposalId: string }) {
@@ -48,7 +48,7 @@ export function CourseStory({ proposalId }: { proposalId: string }) {
                   {readableReason(item)}
                 </p>
                 <span>
-                  {item.evidence.sourceApi ? "한국관광공사 공식 관광정보" : "공식 출처 미제공"}
+                  {item.evidence.sourceApi ? "공공 관광데이터" : "공식 출처 미제공"}
                   {item.evidence.fetchedAt
                     ? ` · ${item.evidence.fetchedAt.slice(0, 10)} 조회`
                     : ""}
