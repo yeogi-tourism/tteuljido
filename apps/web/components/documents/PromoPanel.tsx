@@ -46,9 +46,8 @@ function PhotoCandidate({ photo }: { photo: PromoResponse["photos"][number] }) {
           {sourceApiLabel(photo.sourceApi)}
           {photo.photographer ? ` · ${photo.photographer}` : ""}
         </span>
-        <span className={photo.verified ? "text-evidence" : "text-unverified"}>
-          {photo.verified ? "관련성 확인" : "관련성 확인 필요"}
-        </span>
+        {/* 확인된 사진은 표시가 없다. 미확인만 알린다 — 사실처럼 보이면 안 되는 쪽만 남긴다 */}
+        {!photo.verified && <span className="text-unverified">확인 필요</span>}
       </figcaption>
     </figure>
   );
