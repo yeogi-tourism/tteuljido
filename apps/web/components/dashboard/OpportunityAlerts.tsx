@@ -32,6 +32,7 @@ export function OpportunityAlerts() {
     getOpportunities({ unreadOnly: true }),
   );
   const [readIds, setReadIds] = useState<string[]>([]);
+  const [expanded, setExpanded] = useState(false);
   const { ldongCode } = useRegion();
   const toast = useToast();
   const [evidence, setEvidence] = useState<{
@@ -63,14 +64,14 @@ export function OpportunityAlerts() {
   const cards = data.cards.filter((c) => !readIds.includes(c.id));
   if (cards.length === 0) return null; // 빈값 = 영역 숨김
 
-  // 관할 지역 우선, 그다음 점수 순. 홈이 알림으로 길어지지 않게 상위 5건만 보인다
+  // 관할 지역 우선, 그다음 점수 순. 홈이 알림으로 길어지지 않게 처음엔 상위 5건만 보이고, 나머지는 펼쳐서 본다
   const sorted = [...cards].sort(
     (a, b) =>
       Number(b.regionCode === ldongCode) - Number(a.regionCode === ldongCode) ||
       b.score - a.score,
   );
-  const visible = sorted.slice(0, ALERT_LIMIT);
-  const hidden = sorted.length - visible.length;
+  const visible = expanded ? sorted : sorted.slice(0, ALERT_LIMIT);
+  const hidden = sorted.length - ALERT_LIMIT;
 
   async function markRead(id: string) {
     setReadIds((prev) => [...prev, id]);
@@ -107,12 +108,14 @@ export function OpportunityAlerts() {
         ))}
       </ul>
       {hidden > 0 && (
-        <Link
-          href="/dashboard"
-          className="w-fit text-sm font-medium text-primary underline underline-offset-4"
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          className="w-fit cursor-pointer text-sm font-medium text-primary underline underline-offset-4"
         >
-          {hidden}건 더 보기 → 트렌드 레이더
-        </Link>
+          {expanded ? "접기" : `${hidden}건 더 보기`}
+        </button>
       )}
       <EvidenceModal
         evidence={evidence?.evidence ?? null}
