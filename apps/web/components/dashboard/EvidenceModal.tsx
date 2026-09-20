@@ -63,25 +63,19 @@ export function EvidenceModal({
               </span>
             </Row>
           )}
-          {(variant === "place" || evidence.note) && (
+          {evidence.note && (
             <Row label="확인 필요">
-              {evidence.note ? (
-                // 행 제목이 이미 "확인 필요"라 알약을 또 붙이면 세 번 반복되고 설명이 따로 떨어져 보인다 —
-                // 카드의 "AI 참고 설명"·"분산 제안 요약"과 같은 블록 안에 아이콘과 설명을 한 덩어리로 넣는다
-                <span className="flex items-start gap-1.5 rounded-md bg-unverified-bg px-3 py-2 text-fg-muted">
-                  <WarningIcon
-                    size={14}
-                    weight="fill"
-                    className="mt-0.5 shrink-0 text-unverified"
-                    aria-hidden
-                  />
-                  <span>{evidence.note}</span>
-                </span>
-              ) : (
-                <span className="text-fg-muted">
-                  이 근거에 별도 미확인 항목 없음
-                </span>
-              )}
+              {/* 행 제목이 이미 "확인 필요"라 알약을 또 붙이면 세 번 반복되고 설명이 따로 떨어져 보인다 —
+                  카드의 "AI 참고 설명"·"분산 제안 요약"과 같은 블록 안에 아이콘과 설명을 한 덩어리로 넣는다 */}
+              <span className="flex items-start gap-1.5 rounded-md bg-unverified-bg px-3 py-2 text-fg-muted">
+                <WarningIcon
+                  size={14}
+                  weight="fill"
+                  className="mt-0.5 shrink-0 text-unverified"
+                  aria-hidden
+                />
+                <span>{evidence.note}</span>
+              </span>
             </Row>
           )}
           {variant === "place" && (
