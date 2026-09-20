@@ -171,6 +171,7 @@ function Workspace({ proposal: initialProposal }: { proposal: ProposalDetail }) 
         />
       ) : (
         <CourseEditor
+          proposalStatus={proposal.status}
           proposalId={proposal.id}
           regionCode={conditions.ldongCode}
           allowsEvening={conditions.nights > 0}
@@ -209,11 +210,11 @@ function Wrapper({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto flex max-w-[1200px] flex-col gap-5 px-4 py-6 md:px-6">
       <Link
-        href="/dashboard"
+        href="/proposals"
         className="inline-flex h-9 w-fit items-center gap-1 rounded-md px-2 text-sm text-fg-muted hover:bg-unverified-bg hover:text-fg"
       >
         <ArrowLeftIcon size={16} aria-hidden />
-        트렌드 레이더
+        기획서 목록
       </Link>
       {children}
     </div>

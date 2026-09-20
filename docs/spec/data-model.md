@@ -833,14 +833,14 @@ TTJ049.
 | `restored_from` | int null | **복원도 새 이력으로 기록** (TTJ049 완료 조건) |
 
 ### DOCUMENT — 생성 문서
-TTJ050~052.
+TTJ050.
 
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
 | `id` / `proposal_id` | PK / FK | |
-| `type` | enum | `full` `summary` `report` |
+| `type` | enum | `full` |
 | `sections` | jsonb | `[{heading, body}]` |
-| `validation` | jsonb | 필수 목차 누락·글자수 검사 결과 (TTJ050, 051, 052) |
+| `validation` | jsonb | 필수 목차 누락 검사 결과 (TTJ050) |
 | `generated_at` | | |
 
 ### PROMO_CONTENT — 홍보물

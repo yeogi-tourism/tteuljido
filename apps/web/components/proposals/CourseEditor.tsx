@@ -46,6 +46,7 @@ const REQUEST_EXAMPLES = [
  * 필수 조건 오류는 코스를 수정해야 해소된다. 정보성 안내는 확정을 막지 않는다.
  */
 export function CourseEditor({
+  proposalStatus,
   proposalId,
   regionCode,
   allowsEvening,
@@ -60,6 +61,7 @@ export function CourseEditor({
   onSaved,
   onManualSave,
 }: {
+  proposalStatus: ProposalDetail["status"];
   proposalId: string;
   regionCode: string;
   allowsEvening: boolean;
@@ -342,15 +344,18 @@ export function CourseEditor({
           disabled={!canConfirm || confirming}
           title={canConfirm ? undefined : "일정 검증에서 필수 조건 오류를 확인하고 코스를 수정해 주세요"}
           onClick={async () => {
+            if (proposalStatus === "confirmed") {
+              router.push(`/promo/${proposalId}?confirmed=1`);
+              return;
+            }
             if (!confirmOpen) { setConfirmOpen(true); return; }
             await submitConfirmation();
           }}
         >
-          {confirming ? "확정 중…" : "확정"}
+          {confirming ? "확정 중…" : proposalStatus === "confirmed" ? "확정 완료 · 홍보 콘텐츠" : "확정"}
         </Button>
       </div>
 
-      {editError && <p role="alert" className="text-sm text-danger">{editError}</p>}
       {changeDetails.length > 0 && (
         <ul className="rounded-lg border border-success/30 bg-success-bg px-4 py-2 text-xs text-success">
           {changeDetails.map((detail) => <li key={detail}>변경: {detail}</li>)}
@@ -510,8 +515,14 @@ export function CourseEditor({
           추가 요청
         </label>
         {/* 클릭하면 입력창만 채운다. 전송은 사용자가 직접 눌러야 한다 */}
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="추가 요청 예시">
-          {REQUEST_EXAMPLES.map((text) => (
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="가능한 추가 요청">
+          <span className="mr-1 text-xs font-semibold text-fg-subtle">추천</span>
+          {REQUEST_EXAMPLES.filter((text) =>
+            text === "우천 대체 코스 추가" ||
+            (text === "숙박 제외" && course.some((item) => item.category === "숙박")) ||
+            text === "무장애 장소로 교체" ||
+            course.length > 0 && text === "점심을 향토음식으로"
+          ).map((text) => (
             <button
               key={text}
               type="button"
@@ -539,7 +550,8 @@ export function CourseEditor({
             <PaperPlaneRightIcon size={16} aria-hidden />
             요청
           </Button>
-        </div>
+          </div>
+        {editError && <p role="alert" className="rounded-md border border-danger/30 bg-danger-bg px-3 py-2 text-xs leading-relaxed text-danger">{editError}</p>}
         <p className="text-xs text-fg-subtle">
           기존 확정 항목은 유지되고 변경분만 표시됩니다 (TTJ042).
         </p>

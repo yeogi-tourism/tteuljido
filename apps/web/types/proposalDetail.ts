@@ -129,7 +129,7 @@ export interface ProposalDetail {
 }
 
 /** S7 문서 — 기획서 기능 5·6 (관광상품 기획서 / 공무원용 보고자료) */
-export type DocumentType = "full" | "summary" | "report";
+export type DocumentType = "full";
 
 export interface DocumentSection {
   heading: string;
@@ -155,13 +155,40 @@ export interface PromoChannel {
 export interface PromoResponse {
   intro: string;
   channels: PromoChannel[];
-  cardNews: { title: string; body: string }[];
-  photos: { name: string; source: string; verified: boolean }[];
+  cardNews: { title: string; body: string; imageUrl?: string | null; imageAlt?: string | null; imageMediaId?: string | null }[];
+  photos: {
+    contentId: string;
+    placeName: string;
+    title: string;
+    mediaId: string;
+    url: string | null;
+    thumbUrl: string | null;
+    sourceApi: string;
+    photographer: string | null;
+    verified: boolean;
+    autoSelected: boolean;
+    note: string;
+  }[];
   /**
    * 공식 다국어 관광정보 기반 홍보 페이지 (기획서 기능 7).
    * 없는 언어는 감추지 않고 "미제공"으로 표시한다 (TTJ056).
    */
-  languages: { code: string; label: string; available: boolean; intro?: string }[];
+  languages: {
+    lang: string;
+    sourceApi: string;
+    availablePlaces: number;
+    totalPlaces: number;
+    items: {
+      contentId: string;
+      placeName: string;
+      available: boolean;
+      title: string | null;
+      titleEn: string | null;
+      overview: string | null;
+      url: string | null;
+      reason: string;
+    }[];
+  }[];
 }
 
 /** 관광객용 일정표 (기획서 기능 5 "상품 구성", 기능 7 "일정표") */

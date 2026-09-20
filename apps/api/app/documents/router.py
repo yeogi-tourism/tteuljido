@@ -1,3 +1,4 @@
+import httpx
 from fastapi import APIRouter, Query, Request, Response
 from xml.etree.ElementTree import ParseError
 from .template_service import fill_template, MAX_BYTES
@@ -20,6 +21,23 @@ def get_itinerary(proposal_id: str, ctx: CurrentUser, db: DbSession):
 def get_promo(proposal_id: str, ctx: CurrentUser, db: DbSession):
     return service.promo(db, proposal_id, ctx.org_id)
 
+
+@documents_router.get('/{proposal_id}/promo-image/{media_id}')
+async def get_promo_image(proposal_id: str, media_id: str, ctx: CurrentUser, db: DbSession):
+    url = service.promo_image_url(db, proposal_id, ctx.org_id, media_id)
+    if not url:
+        raise AppError('카드뉴스 사진을 찾을 수 없습니다.', status_code=404, code='NOT_FOUND')
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=15) as client:
+            result = await client.get(url)
+        result.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise AppError('카드뉴스 사진을 불러오지 못했습니다.', status_code=502, code='UPSTREAM_ERROR') from exc
+    media_type = result.headers.get('content-type', 'image/jpeg').split(';', 1)[0]
+    if not media_type.startswith('image/'):
+        raise AppError('이미지 형식이 아닌 자료입니다.', status_code=502, code='INVALID_MEDIA')
+    return Response(content=result.content, media_type=media_type, headers={'Cache-Control': 'private, max-age=3600'})
+
 @documents_router.post('/{proposal_id}/document/template')
 async def export_template(proposal_id: str, request: Request, ctx: CurrentUser, db: DbSession, filename: str = Query(..., max_length=240)):
     detail = service.proposal_detail(db, proposal_id, ctx.org_id)
@@ -38,4 +56,3 @@ async def export_template(proposal_id: str, request: Request, ctx: CurrentUser, 
         raise AppError(str(exc), status_code=422, code='VALIDATION_FAILED') from exc
     mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' if extension == 'docx' else 'application/zip'
     return Response(content, media_type=mime, headers={'Content-Disposition': f'attachment; filename="proposal.{extension}"', 'X-Filled-Fields': str(count)})
-

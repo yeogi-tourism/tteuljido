@@ -45,7 +45,7 @@ def test_promo_channels_respect_configured_limits_and_report_real_counts(monkeyp
     _stub_promo_sources(monkeypatch)
     result = service.promo(SimpleNamespace(), "p", "org")
     limits = {c.key: c.charLimit for c in result.channels}
-    assert limits == {"instagram": 150, "blog": 800, "press": 1000, "message": 45}
+    assert limits == {"instagram": 1200, "blog": 3000, "message": 45}
     assert all(c.charCount == len(c.body) <= c.charLimit for c in result.channels)
 
 
@@ -60,7 +60,7 @@ def test_promo_channel_added_by_setting_without_code_change(monkeypatch):
 def test_promo_card_news_within_length_limits_and_photos_languages_wired(monkeypatch):
     _stub_promo_sources(monkeypatch)
     result = service.promo(SimpleNamespace(), "p", "org")
-    assert all(len(card["title"]) <= 20 and len(card["body"]) <= 80 for card in result.cardNews)
+    assert all(len(card.title) <= 20 and len(card.body) <= 80 for card in result.cardNews)
     assert result.photos and result.photos[0]["verified"] is False and result.photos[0]["autoSelected"] is False
     assert result.languages[0]["lang"] == "en"
 
@@ -76,14 +76,9 @@ def test_promo_replaces_channel_that_names_place_outside_course(monkeypatch):
     assert all(outsider not in c.body for c in result.channels if c.fallback)
 
 
-def test_document_validation_reports_sections_and_summary_length(monkeypatch):
+def test_document_validation_reports_sections(monkeypatch):
     monkeypatch.setattr(service.proposals, "get_proposal", lambda *_: _detail())
     full = service.document(SimpleNamespace(), "p", "org", "full")
     assert full.validation.missingSections == []
-    summary = service.document(SimpleNamespace(), "p", "org", "summary")
-    assert summary.validation.charLimit == 1200 and summary.validation.exceedsLimit == (summary.validation.charCount > 1200)
-    report = service.document(SimpleNamespace(), "p", "org", "report")
-    assert report.validation.hierarchyOk is True
     sections = [service.DocumentSection(heading="상품 개요", bullets=[])]
     assert service._validate("full", sections, custom=False).missingSections
-    assert service._validate("report", sections, custom=False).hierarchyOk is False

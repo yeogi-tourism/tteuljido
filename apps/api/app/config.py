@@ -128,14 +128,10 @@ class Settings(BaseSettings):
     # ---- 홍보물 채널 (F-G2-a) ----
     # JSON 배열 [{key,label,charLimit}]. 채널 추가는 이 값만 바꾼다(코드 변경 없음).
     PROMO_CHANNELS: str = (
-        '[{"key":"instagram","label":"인스타그램","charLimit":150},'
-        '{"key":"blog","label":"블로그","charLimit":800},'
-        '{"key":"press","label":"보도자료","charLimit":1000},'
+        '[{"key":"instagram","label":"인스타그램","charLimit":1200},'
+        '{"key":"blog","label":"블로그","charLimit":3000},'
         '{"key":"message","label":"문자·알림톡","charLimit":45}]'
     )
-    # F-G1 summary 문서 글자수 상한
-    SUMMARY_MAX_CHARS: int = 1200
-
     @property
     def promo_channel_list(self) -> list[dict]:
         import json
