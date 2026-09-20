@@ -36,7 +36,17 @@ export function EvidenceModal({
     >
       {evidence && (
         <dl className="flex flex-col gap-3 text-sm">
-          {evidence.reason && <Row label="추천 이유">{evidence.reason}</Row>}
+          {evidence.reason && (
+            <Row label="추천 이유">
+              <ul className="list-disc space-y-1 pl-5 leading-relaxed">
+                {evidence.reason
+                  .split(";")
+                  .map((reason) => reason.trim())
+                  .filter(Boolean)
+                  .map((reason) => <li key={reason}>{reason}</li>)}
+              </ul>
+            </Row>
+          )}
           {evidence.role && <Row label="장소 역할">{evidence.role}</Row>}
           <Row label="사용 API">{evidence.sourceApi}</Row>
           <Row label="기준일">

@@ -21,7 +21,7 @@ export function QualityCard({ proposalId }: { proposalId: string }) {
     ["장소 존재", q.placeExistenceRate],
     ["출처 연결", q.sourceAttributionRate],
     ["필수 항목", q.requiredFieldRate],
-    ["일정 충돌", 1 - q.scheduleConflictRate],
+    ["일정 충돌 없음", 1 - q.scheduleConflictRate],
   ] as const;
   return (
     <section
@@ -50,7 +50,7 @@ export function QualityCard({ proposalId }: { proposalId: string }) {
       <dl className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         {metrics.map(([label, value]) => (
           <div key={label}>
-            <dt className="text-xs text-fg-subtle">{label}</dt>
+            <dt className="text-xs text-fg-subtle" title={label === "일정 충돌 없음" ? "날짜·시간대·장소 중복이 없을수록 높아집니다." : undefined}>{label}</dt>
             <dd className="mt-1 text-lg font-bold tabular-nums text-fg">
               {Math.round(value * 100)}%
             </dd>
