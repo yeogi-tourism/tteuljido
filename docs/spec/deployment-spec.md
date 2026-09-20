@@ -583,7 +583,7 @@ docker compose logs -f api    # 기동 확인 후 Ctrl+C
 | 항목 | 값 |
 |---|---|
 | 실행 방식 | EC2 crontab → `docker compose exec api python -m app.jobs.collect` |
-| 주기 | 매일 03:00 KST (트래픽 없는 시간) |
+| 주기 | 매일 **04:00 KST** (트래픽 없는 시간). **EC2 서버 시간대가 UTC라 crontab 은 `0 19 * * *`** 로 적는다 — `0 4 * * *`로 적으면 한국 시간 낮 13:00 에 돈다(2026-09-20 실제로 그렇게 등록돼 있어 고침) |
 | 대상 | `COLLECT_TARGET_REGIONS` 지역만 |
 | 한도 | **API별로** `DAILY_API_CALL_BUDGET` 80% 도달 시 해당 API 수집만 중단 (전역 중단 아님) |
 | 실패 | 재시도 3회(2s→4s→8s) 후 다음 대상 진행. **배치 전체 중단 금지** (F-D1) |
