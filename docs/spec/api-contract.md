@@ -611,20 +611,20 @@ TTJ067~071. 회사는 운영자가 DB에 시드하므로 **회사 생성 엔드�
 > 서명 키(`SESSION_SECRET`)를 쓰지 않는다 (`app/auth/security.py`).
 
 ### POST `/api/auth/login`
-회사코드 + 아이디 + 비밀번호. TTJ068.
+회사코드 + 아이디 + 비밀번호. TTJ068. **화면에는 회사코드 칸이 없다** — 프론트가 상수(`DEMO`)를 채워 보내고, 서버는 여전히 필수로 받는다(`orgCode` `min_length=1`).
 
-요청: `{ "orgCode": "KTO", "loginId": "kto_ops", "password": "..." }`
+요청: `{ "orgCode": "DEMO", "loginId": "openapi", "password": "..." }`
 
 응답 `200` — 세션 쿠키를 `Set-Cookie`로 내려준다. 본문에 토큰을 담지 않는다.
 ```json
 {
   "user": {
-    "id": "usr-001", "loginId": "kto_ops", "name": "이○○",
-    "department": "지역균형관광팀", "title": "부장", "role": "admin",
+    "id": "usr-001", "loginId": "openapi", "name": "김○○",
+    "department": "관광기획팀", "title": "팀장", "role": "admin",
     "mustChangePassword": false
   },
   "org": {
-    "code": "KTO", "name": "한국관광공사", "orgType": "dmo",
+    "code": "DEMO", "name": "관광기획센터", "orgType": "dmo",
     "ldongCode": "26500"
   }
 }
