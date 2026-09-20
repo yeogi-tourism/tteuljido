@@ -299,9 +299,7 @@ def promo(db, proposal_id, org_id):
     # 후보 순서는 관련성 판정/자동 선택 후보를 우선하고, 장소별 1장만 반영한다.
     photo_by_content = {}
     for photo in photos:
-        # 일부 관광사진 API는 원본 URL 대신 썸네일 URL만 내려준다.
-        # 출처 목록에 노출되는 유효한 mediaId가 있으면 썸네일이라도 카드에 연결한다.
-        if not photo.get('mediaId') or not photo.get('sourceApi') or not (photo.get('url') or photo.get('thumbUrl')):
+        if not photo.get('url') or not photo.get('sourceApi'):
             continue
         content_id = photo['contentId']
         current = photo_by_content.get(content_id)
@@ -397,7 +395,7 @@ def promo_image_url(db, proposal_id, org_id, media_id: str) -> str | None:
     media = db.scalar(select(PlaceMedia).where(PlaceMedia.id == media_id))
     if media is None or media.media_type not in ("photo", "award_photo"):
         return None
-    return media.url or media.thumb_url
+    return media.url
 
 
 def _languages(db, course) -> list[dict]:
