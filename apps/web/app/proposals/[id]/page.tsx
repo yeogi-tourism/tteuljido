@@ -156,6 +156,7 @@ function Workspace({ proposal: initialProposal }: { proposal: ProposalDetail }) 
         <CandidateCompare
           candidates={candidates}
           selectedId={selectedId}
+          proposalStatus={proposal.status}
           onSelect={(candId) => {
             if (savePending) return;
             if (candId === selectedId) { setTab("course"); return; }

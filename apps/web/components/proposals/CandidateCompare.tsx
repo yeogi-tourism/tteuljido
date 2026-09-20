@@ -4,17 +4,19 @@ import { CheckCircleIcon, CaretRightIcon } from "@phosphor-icons/react/dist/ssr"
 import { Button } from "@/components/ui/Button";
 import { EvidenceBadge, UnverifiedTag } from "@/components/ui/EvidenceBadge";
 import type { Evidence } from "@/types/evidence";
-import type { Candidate } from "@/types/proposalDetail";
+import type { Candidate, ProposalDetail } from "@/types/proposalDetail";
 
 /** S5 후보 비교 — 표보다 빠르게 선택할 수 있는 카드형 비교 화면. */
 export function CandidateCompare({
   candidates,
   selectedId,
+  proposalStatus,
   onSelect,
   onOpenEvidence,
 }: {
   candidates: Candidate[];
   selectedId: string | null;
+  proposalStatus: ProposalDetail["status"];
   onSelect: (id: string) => void;
   onOpenEvidence: (evidence: Evidence, subject: string) => void;
 }) {
@@ -86,15 +88,21 @@ export function CandidateCompare({
                     <dd className="mt-0.5 text-sm font-semibold text-fg">{candidate.dataCoverage}%</dd>
                   </div>
                 </dl>
-                <Button
-                  size="sm"
-                  variant={active ? "primary" : "secondary"}
-                  className="mt-auto w-full"
-                  onClick={() => onSelect(candidate.id)}
-                >
-                  {active ? "선택됨" : "이 안으로 편집하기"}
-                  {!active && <CaretRightIcon size={14} aria-hidden />}
-                </Button>
+                {proposalStatus === "confirmed" ? (
+                  <p className="mt-auto w-full rounded-md bg-success-bg px-3 py-2 text-center text-xs font-medium text-success">
+                    {active ? "확정된 코스" : "확정 후 변경 불가"}
+                  </p>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant={active ? "primary" : "secondary"}
+                    className="mt-auto w-full"
+                    onClick={() => onSelect(candidate.id)}
+                  >
+                    {active ? "선택됨" : "이 안으로 편집하기"}
+                    {!active && <CaretRightIcon size={14} aria-hidden />}
+                  </Button>
+                )}
               </article>
             );
           })}
