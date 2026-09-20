@@ -218,9 +218,19 @@ export function PromoPanel({ proposalId }: { proposalId: string }) {
   const body = channel ? edits[channel.key] ?? channel.body : "";
   const tags = channel?.hashtags?.join(" ") ?? "";
   const copy = [body, tags].filter(Boolean).join("\n\n");
-  const card = data.cardNews[slide]
+  const rawCard = data.cardNews[slide]
     ? { ...data.cardNews[slide], ...cardEdits[slide] }
     : null;
+  // API가 카드의 이미지 필드를 누락해도 사진 출처 목록의 장소 사진을 연결한다.
+  const card = rawCard && !rawCard.imageMediaId
+    ? (() => {
+        const placeName = rawCard.title.replace(/\n/g, "").trim();
+        const photo = data.photos.find((item) => item.placeName === placeName && item.mediaId);
+        return photo
+          ? { ...rawCard, imageMediaId: photo.mediaId, imageUrl: `/api/proposals/${proposalId}/promo-image/${photo.mediaId}`, imageAlt: `${photo.placeName} 관광 사진` }
+          : rawCard;
+      })()
+    : rawCard;
   const cardNews = data.cardNews;
   const cardCount = data.cardNews.length;
   async function copyText(text: string) {
