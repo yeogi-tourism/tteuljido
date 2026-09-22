@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { computeCoverage, summarizeSources } from "@/lib/evidenceCoverage";
 import { formatDate } from "@/lib/format";
 import type { CourseItem } from "@/types/proposalDetail";
+import { DATA_ATTRIBUTION } from "@/components/ui/DataAttribution";
 
 /**
  * 데이터 출처 신뢰 마크 (3층).
@@ -44,6 +45,7 @@ export function SourceTrustChip({ course }: { course: CourseItem[] }) {
           <Row label="사용한 데이터">
             {summary.names.length ? summary.names.join(" · ") : "확인된 출처 없음"}
           </Row>
+          <Row label="기관 출처">{DATA_ATTRIBUTION}</Row>
           <Row label="마지막 조회일">
             {summary.latestFetchedAt ? (
               <span className="tabular" data-numeric>
@@ -81,7 +83,7 @@ export function SourceTrustChip({ course }: { course: CourseItem[] }) {
                 <tr className="border-b border-line text-fg-muted">
                   <th className="py-1.5 pr-2 font-medium">장소</th>
                   <th className="py-1.5 pr-2 font-medium">유형</th>
-                  <th className="py-1.5 pr-2 font-medium">출처</th>
+                  <th className="py-1.5 pr-2 font-medium">사용 데이터</th>
                   <th className="py-1.5 pr-2 font-medium">조회일</th>
                   <th className="py-1.5 font-medium">근거 ID</th>
                 </tr>

@@ -239,7 +239,7 @@ function Intro() {
           방문자 추이, 수요 강도, 집중 위험도로 유망 지역과 테마를 먼저 찾습니다.
         </Point>
         <Point Icon={SealCheckIcon} title="모든 장소에 출처">
-          공공API 근거가 없는 장소는 결과에 넣지 않습니다.
+          공공데이터 근거가 없는 장소는 결과에 넣지 않습니다.
         </Point>
         <Point Icon={FileTextIcon} title="기획서·일정표·홍보 콘텐츠">
           근거가 붙은 운영 기획서와 일정표, 인스타그램·블로그·문자 홍보 카피를
