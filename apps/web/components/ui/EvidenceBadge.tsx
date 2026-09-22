@@ -3,6 +3,7 @@
 import { SealCheckIcon, WarningIcon } from "@phosphor-icons/react/dist/ssr";
 import type { Evidence } from "@/types/evidence";
 import { formatDate, formatFetchedAt } from "@/lib/format";
+import { DATA_ATTRIBUTION } from "@/components/ui/DataAttribution";
 
 /**
  * 모든 추천 장소·지표 옆 필수 (TTJ033, TTJ058).
@@ -25,8 +26,8 @@ export function EvidenceBadge({
     <button
       type="button"
       onClick={() => onOpen?.(evidence)}
-      aria-label={`${label} — 출처 ${evidence.sourceApi}, 기준 ${fetched}`}
-      title={`${evidence.sourceApi} · ${fetched}`}
+      aria-label={`${label} — 사용 데이터 ${evidence.sourceApi}, ${DATA_ATTRIBUTION}, 기준 ${fetched}`}
+      title={`${evidence.sourceApi} · ${DATA_ATTRIBUTION} · ${fetched}`}
       className="relative inline-flex cursor-pointer items-center gap-1 rounded-full bg-evidence-bg px-2 py-1 text-xs font-medium text-evidence transition-colors duration-200 ease-out hover:brightness-95 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-['']"
     >
       <SealCheckIcon size={14} weight="fill" aria-hidden />

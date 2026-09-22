@@ -13,6 +13,7 @@ import {
   LoadingRegion,
   Skeleton,
 } from "@/components/ui/States";
+import { DataAttribution } from "@/components/ui/DataAttribution";
 
 const KIND_ICON = {
   관광지: MapPinIcon,
@@ -96,7 +97,7 @@ export function ItineraryPanel({ proposalId }: { proposalId: string }) {
       <p className="border-t border-line pt-4 text-xs text-fg-subtle">
         세부 운영 정보는 공식 관광 데이터의 근거 보기에서 확인할 수 있습니다.
       </p>
+      <DataAttribution />
     </article>
   );
 }
-

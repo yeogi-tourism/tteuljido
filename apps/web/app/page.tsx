@@ -168,7 +168,7 @@ function EvidenceSection() {
         <ul className="flex flex-col gap-3">
           <ProofRow
             title="근거 뱃지"
-            body="추천 옆의 근거 스탬프를 누르면 사용 API와 조회 시각이 나옵니다."
+            body="추천 옆의 근거 스탬프를 누르면 사용 데이터와 조회 시각이 나옵니다."
           />
           <ProofRow
             title="기준일 병기"
@@ -361,4 +361,3 @@ function ClosingCta() {
     </section>
   );
 }
-

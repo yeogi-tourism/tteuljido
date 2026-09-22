@@ -8,6 +8,7 @@ import { useAsync } from "@/lib/useAsync";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import type { DocumentType } from "@/types/proposalDetail";
 import { Button } from "@/components/ui/Button";
+import { DataAttribution } from "@/components/ui/DataAttribution";
 
 /**
  * 공식 근거를 포함한 기획서.
@@ -86,6 +87,7 @@ function SourceAppendix({ proposalId }: { proposalId: string }) {
         {summary.names.join(" · ")}
         {summary.latestFetchedAt && ` (조회일 ${formatDate(summary.latestFetchedAt)})`}
       </p>
+      <DataAttribution />
     </section>
   );
 }

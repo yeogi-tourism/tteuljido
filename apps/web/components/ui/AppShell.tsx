@@ -6,6 +6,7 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { AppBottomNav, AppSidebar } from "./AppNav";
 import { HealthBadge } from "./HealthBadge";
+import { DataAttribution } from "./DataAttribution";
 import { useSession } from "@/lib/sessionContext";
 
 /** 세션 없이 볼 수 있는 화면 — 사이드바·지역 셀렉터도 붙지 않는다 */
@@ -72,13 +73,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {isPublic || isBare ? (
-        <main id="main">{children}</main>
+        <>
+          <main id="main">{children}</main>
+          <footer className="border-t border-line bg-surface px-4 py-4 text-center">
+            <DataAttribution />
+          </footer>
+        </>
       ) : (
         <>
           <div className="flex min-h-[calc(100dvh-3.5rem)]">
             <AppSidebar />
-            <main id="main" className="min-w-0 flex-1">
-              {children}
+            <main id="main" className="flex min-w-0 flex-1 flex-col">
+              <div className="flex-1">{children}</div>
+              <footer className="border-t border-line bg-surface px-4 py-4 text-center">
+                <DataAttribution />
+              </footer>
             </main>
           </div>
           <AppBottomNav />

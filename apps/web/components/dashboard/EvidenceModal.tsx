@@ -4,6 +4,7 @@ import { Modal } from "@/components/ui/Modal";
 import { WarningIcon } from "@phosphor-icons/react/dist/ssr";
 import { formatFetchedAt } from "@/components/ui/EvidenceBadge";
 import type { Evidence } from "@/types/evidence";
+import { DATA_ATTRIBUTION } from "@/components/ui/DataAttribution";
 
 /**
  * M1. 근거 상세 — 전 화면의 근거 뱃지 클릭 시 공통 호출 (TTJ033).
@@ -48,7 +49,8 @@ export function EvidenceModal({
             </Row>
           )}
           {evidence.role && <Row label="장소 역할">{evidence.role}</Row>}
-          <Row label="사용 API">{evidence.sourceApi}</Row>
+          <Row label="사용 데이터">{evidence.sourceApi}</Row>
+          <Row label="기관 출처">{DATA_ATTRIBUTION}</Row>
           <Row label="기준일">
             <span className="tabular" data-numeric>
               {formatFetchedAt(evidence.fetchedAt)}

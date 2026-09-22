@@ -8,6 +8,7 @@ import { useAsync } from "@/lib/useAsync";
 import { ErrorState, ProcessingNotice, Skeleton } from "@/components/ui/States";
 import type { PromoResponse } from "@/types/proposalDetail";
 import { useToast } from "@/components/ui/Toast";
+import { DataAttribution, DATA_ATTRIBUTION } from "@/components/ui/DataAttribution";
 
 const PALETTES = ["lagoon", "paper", "night"] as const;
 type CardNewsItem = PromoResponse["cardNews"][number];
@@ -283,7 +284,8 @@ export function PromoPanel({ proposalId }: { proposalId: string }) {
     const titleSize = cardTextSize(cardToRender.title, 78, 30, 3);
     const bodySize = 40;
     wrap(cardToRender.title, cardImage ? 740 : 390, titleSize, 5); wrap(cardToRender.body, cardImage ? 1010 : 850, bodySize, 10, cardImage ? 200 : 360);
-    ctx.font = "500 24px Pretendard, sans-serif"; ctx.fillText("마음에 드는 여행, 저장해 두세요.   ↗", 80, 1260);
+    ctx.font = "500 24px Pretendard, sans-serif"; ctx.fillText("마음에 드는 여행, 저장해 두세요.   ↗", 80, 1245);
+    ctx.font = "400 18px Pretendard, sans-serif"; ctx.fillText(DATA_ATTRIBUTION, 80, 1290);
     return new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("PNG를 만들지 못했습니다.")), "image/png");
     });
@@ -361,7 +363,8 @@ export function PromoPanel({ proposalId }: { proposalId: string }) {
     {data.photos.length > 0 && <details className="studio-details">
       <summary>사진 출처와 사용 후보 <span>{data.photos.length}장</span></summary>
       <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4">{data.photos.map((p,i)=><PhotoCandidate key={`${p.contentId}-${i}`} photo={p} proposalId={proposalId} />)}</div>
-      <p className="mt-3 text-xs leading-relaxed text-fg-subtle">공공API 가 제공한 사진입니다. 저작권 조건은 원본 출처에서 확인해 주세요.</p>
+      <p className="mt-3 text-xs leading-relaxed text-fg-subtle">공공데이터로 제공된 사진입니다. 사진별 저작권 조건은 원본 출처에서 확인해 주세요.</p>
     </details>}
+    <DataAttribution className="border-t border-line pt-4" />
   </div>;
 }

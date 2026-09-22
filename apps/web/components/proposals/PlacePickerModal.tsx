@@ -7,6 +7,7 @@ import { ApiError, API_ERROR_MESSAGE } from "@/lib/fetchJson";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState, Skeleton } from "@/components/ui/States";
 import { formatDate } from "@/lib/format";
+import { DATA_ATTRIBUTION } from "@/components/ui/DataAttribution";
 
 /**
  * 장소 교체·추가 공용 피커.
@@ -174,7 +175,7 @@ export function PlacePickerModal({
                     </span>
                   </span>
                   <span className="text-xs text-fg-subtle">
-                    출처 {p.evidence.sourceApi} · 조회{" "}
+                    사용 데이터 {p.evidence.sourceApi} · {DATA_ATTRIBUTION} · 조회{" "}
                     {formatDate(p.evidence.fetchedAt)}
                   </span>
                 </button>

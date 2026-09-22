@@ -88,7 +88,7 @@ function Hero() {
             <TrustPoint
               icon={<SealCheckIcon size={16} weight="fill" aria-hidden />}
               title="근거 표시"
-              desc="추천마다 출처 API"
+              desc="추천마다 데이터 출처"
             />
             <TrustPoint
               icon={<CalendarBlankIcon size={16} weight="fill" aria-hidden />}
