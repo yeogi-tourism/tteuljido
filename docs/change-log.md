@@ -827,3 +827,19 @@
 - **대상:** `proposals/service.delete_proposal`·라우터 `DELETE /api/proposals/{proposal_id}`(204), 프론트 `deleteProposal`·«내 기획» 목록의 «삭제» 버튼(홈의 최근 기획 표에는 없음), 테스트 `test_delete_proposal.py`
 - **사유:** 사용자 요청 — 테스트로 만든 기획을 지우려고 **배포·DB 초기화를 반복하지 않아도 되게** 한다. 본인이 만든 기획이나 관리자만 지울 수 있다(다른 구성원은 403). 편집 이력·후보·코스 항목은 FK CASCADE 로 함께 지워지고, `evidence` 는 `owner_type`+`owner_id` 다형 소유라 CASCADE 가 없어 **주인을 잃은 근거 행을 SQL 로 함께 지운다**(안 지우면 고아로 쌓인다 — 09-21 에 1,156행을 손으로 정리했다). 실제 로컬 DB 에서 삭제 후 개수(기획 8→7·이력 13→11·후보 24→21·코스 258→235·근거 746→470)와 롤백 복구를 확인했다.
 - **한계:** 삭제는 되돌릴 수 없다(확인 창을 띄운다). 소프트 삭제가 아니다.
+
+### 공모전 공지 재확인 — 데이터 출처 텍스트 표기(`출처: ⓒ한국관광공사`)는 금지 대상이 아니라 필수임을 확정, `DataAttribution` 전 화면 반영 (팀원 PR #115)
+
+- **대상:** `CLAUDE.md`(공사 지칭 금지 규정에 예외 추가), `apps/web/components/ui/DataAttribution.tsx`(신규, 팀원 작업)
+- **사유:** 공모전 공지 Q&A를 사용자가 재확인 — "«한국관광공사»·«KTO» 지칭 금지"는 **"공사가 직접 만든 서비스처럼 보이는 것"을 막는 규정**이지 데이터 출처 명시를 막는 게 아니다. 오히려 **정해진 형식(`출처: ⓒ한국관광공사`, 텍스트만·로고 이미지 금지)의 출처 표기는 필수**다. 팀원이 같은 공지를 보고 `DataAttribution.tsx`(상수 `DATA_ATTRIBUTION` 하나로 통일)를 만들어 전역 푸터·근거 모달·기획서·PPTX 등 9곳에 반영했다(PR #115, 커밋 `1071d86`) — 기존 3차례 «공사 지칭 재발» 수정과는 반대 방향이라 배포 전 정책을 먼저 재확인했다.
+- **CLAUDE.md 갱신:** 금지 규정에 "`DATA_ATTRIBUTION` 상수를 통한 정해진 형식의 출처 표기는 예외" 조항 추가. **이 예외 밖의 문자열**(근거 `note`, 사진 촬영자, DB 조직명 등)은 여전히 금지 — 표기는 «공공 관광데이터» 그대로. 배포 전 `web-build` 전수 grep 기준도 "0건"에서 **"DATA_ATTRIBUTION 문구를 제외하고 0건"**으로 바뀐다 — `deployment-spec.md` 6-2의 grep 검사 방법은 아직 갱신 전이니 다음에 손볼 것.
+
+### `app/proposals/models.py` 문자열 `relationship("AppUser"/"Region")` 미해결 — `opportunity_cards`·`embed_chunks`·`cleanup_auth` 배치가 2026-09-20부터 매일 조용히 실패
+
+- **대상:** `apps/api/app/proposals/models.py`(AppUser·Region import 2줄 추가)
+- **발견 경위:** 사용자가 "청킹·임베딩 계속 되고 있냐"고 물어서 EC2 `job_run` 테이블을 조회하다 발견. `embed_chunks`(daily)는 **한 번도 실행 기록이 없었고**, `opportunity_cards`는 2026-09-20 19:00부터 매일 같은 에러로 실패 중이었다: `Mapper[Proposal(proposal)]` 설정 실패 — `expression 'AppUser' failed to locate a name`.
+- **원인:** `Proposal.owner`·`ProposalVersion.changed_by`가 `relationship("AppUser")`(문자열 참조)이고 `Proposal.region`이 `relationship("Region")`인데, `AppUser`·`Region` 클래스가 **이 프로세스에서 한 번도 import된 적이 없으면** SQLAlchemy가 매퍼 설정 시점에 그 이름을 못 찾는다. `python -m app.jobs.collect`(배치 진입점)는 두 모듈을 안 거치다가, `opportunity_cards` job이 LLM 호출 경로에서 `from app.proposals import prompt_service`를 처음 import하는 순간 `proposals.models`가 로드되며 터진다. `JOBS` 리스트에서 `opportunity_cards` 뒤에 오는 `cleanup_auth`·`embed_chunks`는 **매퍼 레지스트리가 이미 깨진 채로 시작**해 `JobRun` 행조차 못 만들고 조용히 같이 죽는다(`_run_job` 진입 전에 예외 발생 → 상위 `except`만 로그를 찍고 행이 안 남는다).
+- **영향(사용자 확인 필요했던 질문에 대한 답):** 사이트가 죽거나 500이 나지는 않는다. 다만 ① 홈 화면 기회 카드 점수가 09-20 이후 최신 지표를 반영 못 하고 멈춰 있었고, ② `place_chunk` 10,074개 중 5,817개(58%)가 임베딩 없이 쌓여 RAG 유사도 검색 후보에서 빠지고 있었다(에러는 아니고 근거 품질 저하). ③ `cleanup_auth` 미실행은 무해(테이블만 조금 커짐).
+- **수정:** `proposals/models.py` 상단에 `from app.auth.models import AppUser`·`from app.regions.models import Region`(둘 다 `# noqa: F401`, 순환 import 없음 확인)를 추가해 이 모듈이 어디서 먼저 import되든 두 클래스가 레지스트리에 있게 한다. 로컬 컨테이너에서 `from app.proposals import prompt_service; configure_mappers()`로 재현·수정 확인(AppUser만 고쳤을 때 Region 에러가 새로 드러나 둘 다 필요했다).
+- **판단 근거(대회 일정):** 사용자가 "9/21 대회 끝난 거 아니냐"고 물어 공고문(6p)을 다시 봤다 — 서비스 개발 기간은 **~9월**, 1차 심사·최종심사는 **10월 중**, 시상식 11월 중이라 심사가 아직 남아 있다. change-log의 "제출 마감(9/21)"은 팀이 잡은 자료 제출 시점으로 보이며 서비스 자체는 계속 살아 있어야 한다 — 그래서 이 버그를 고쳐 자동 배치를 정상화하는 쪽으로 판단했다(끄면 심사 시점에 9월 데이터로 멈춘 화면을 보여주게 된다).
+- **후속 필요:** 배포 후 `embed_chunks`가 실제로 하루 상한(`EMBEDDING_JOB_DAILY_CAP`) 안에서 밀린 5,817건을 며칠에 걸쳐 소화한다(무료 티어 일일 1,000건 한도 고려하면 6일 이상). 급하면 수동으로 `collect_embeddings.run()`을 여러 번 나눠 돌려 앞당길 수 있다.
