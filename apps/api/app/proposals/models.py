@@ -9,6 +9,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.shared.db import Base
 
+# relationship("AppUser"/"Region") 는 문자열 참조라, 이 모듈이 먼저 import되는 실행 경로(배치
+# 스크립트 등 두 모듈을 안 거치는 경로)에서는 레지스트리에 없어 매퍼 설정이 실패한다.
+from app.auth.models import AppUser  # noqa: F401
+from app.regions.models import Region  # noqa: F401
+
 
 class PromptTemplate(Base):
     """배포 없이 교체·롤백할 수 있는 버전별 LLM 프롬프트를 보관한다."""
