@@ -50,7 +50,7 @@ export function EvidenceModal({
           )}
           {evidence.role && <Row label="장소 역할">{evidence.role}</Row>}
           <Row label="사용 데이터">{evidence.sourceApi}</Row>
-          <Row label="기관 출처">{DATA_ATTRIBUTION}</Row>
+          <Row label="제공 기관">{DATA_ATTRIBUTION}</Row>
           <Row label="기준일">
             <span className="tabular" data-numeric>
               {formatFetchedAt(evidence.fetchedAt)}
