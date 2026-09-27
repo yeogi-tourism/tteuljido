@@ -45,7 +45,7 @@ export function SourceTrustChip({ course }: { course: CourseItem[] }) {
           <Row label="사용한 데이터">
             {summary.names.length ? summary.names.join(" · ") : "확인된 출처 없음"}
           </Row>
-          <Row label="기관 출처">{DATA_ATTRIBUTION}</Row>
+          <Row label="제공 기관">{DATA_ATTRIBUTION}</Row>
           <Row label="마지막 조회일">
             {summary.latestFetchedAt ? (
               <span className="tabular" data-numeric>
