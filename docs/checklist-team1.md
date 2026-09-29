@@ -63,6 +63,14 @@
 
 ## 0. 지금 상태
 
+### 2026-09-29 — Caddy 접속 로그 활성화(PR #119), 단일 파일 bind mount inode 고정 문제 발견·수정, 임베딩 백로그 재확인
+
+**최신 배포는 develop `63675ce`다.** 사용자가 "AWS에서 누가 접속했는지 알 수 있냐"고 물어 확인하다가 접속 로그 자체가 없던 걸 발견해 켰다. 상세·판단 근거는 `change-log.md` 2026-09-29 항목 2개.
+
+- `Caddyfile`에 `log { format json }` 추가 — IP·시각·요청 경로·상태코드만 남고 요청 본문(비밀번호)은 안 남는다. `docker compose -f docker-compose.demo.yml logs caddy`로 본다.
+- **⚠ 배포 함정 발견:** `caddy` 컨테이너가 12일간 재생성 안 된 상태였는데, `docker-compose.demo.yml`의 `Caddyfile` 단일 파일 bind mount는 **컨테이너 생성 시점 inode에 고정**돼 `git merge`로 파일이 바뀌어도 `caddy reload`로는 안 잡힌다("config is unchanged"만 뜸). 그 12일 사이의 `Caddyfile` 변경(PR #104 업로드 용량 제한 등)이 실제로는 미반영이었을 가능성 — 이번에 `up -d --force-recreate caddy`로 재생성해 해결. **앞으로 `Caddyfile` 고치는 배포는 `reload`가 아니라 `--force-recreate`를 써야 한다** — `deployment-spec.md` 배포 절차 문서는 아직 `reload`로 적혀 있어 다음 세션에 고칠 것.
+- 임베딩 백로그: 09-28 방치 결정대로 매일 300건씩 정상 소화 중(청크 10,079 중 완료 4,938, 전날보다 +382). 재확인만 했고 조치 없음.
+
 ### 2026-09-27 배포 완료 — 팀원 PR #114·#115(기획 삭제·출처 표기) + 배치 매퍼 버그 수정(PR #116)
 
 **최신 배포는 develop `f78ecfd`다.** 팀원 PR #114(기획 삭제)·#115(`DataAttribution` 출처 표기, 카페 스케줄 버그 2건)를 확인 후 배포했고, 그 과정에서 발견한 배치 버그(PR #116)도 같이 올렸다.
