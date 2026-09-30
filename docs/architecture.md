@@ -4,28 +4,7 @@
 
 ## 1. 배포 구조 (demo/EC2)
 
-```mermaid
-flowchart TB
-    subgraph Internet
-        Browser["브라우저"]
-        TourAPI["한국관광공사 TourAPI/데이터랩"]
-        Gemini["Google Gemini API"]
-    end
-
-    subgraph EC2["EC2 (docker-compose.demo.yml)"]
-        Caddy["caddy:2\n리버스 프록시 · TLS · 접속 로그(JSON)"]
-        Web["web (node:20-alpine)\nNext.js standalone, :3000"]
-        Api["api (apps/api build)\nFastAPI + Uvicorn, :8000\nCORS 없음(동일 오리진)"]
-        Db[("db\npgvector/pgvector:pg16, :5432")]
-    end
-
-    Browser -->|"HTTPS :443\ntteuljido.duckdns.org"| Caddy
-    Caddy -->|"/api/* → reverse_proxy"| Api
-    Caddy -->|"그 외 경로 → reverse_proxy"| Web
-    Api -->|"psycopg"| Db
-    Api -->|"공공데이터 수집 (jobs)"| TourAPI
-    Api -->|"기획서/홍보카피/임베딩"| Gemini
-```
+![뜰지도 배포 아키텍처](assets/architecture-deployment.svg)
 
 - 라우팅 분기는 `Caddyfile` 하나 — `/api/*`는 `api:8000`, 나머지는 `web:3000`. FastAPI 라우터가 이미 `/api` 프리픽스를 갖고 있어 `strip_prefix` 하지 않는다.
 - `api` 컨테이너는 외부에 포트를 열지 않는다(Caddy 뒤). 접속 IP는 `X-Forwarded-For`로 읽는다(로그인 IP별 잠금에 사용).
