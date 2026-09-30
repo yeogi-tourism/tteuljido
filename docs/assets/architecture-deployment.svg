@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 830" font-family="'Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif">
+  <defs>
+    <marker id="arrowBlue" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#2563eb"/></marker>
+    <marker id="arrowGray" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#475569"/></marker>
+    <marker id="arrowOrange" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#ea580c"/></marker>
+    <marker id="arrowPurple" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#7c3aed"/></marker>
+  </defs>
+
+  <rect x="0" y="0" width="1400" height="830" fill="#ffffff"/>
+  <text x="700" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">뜰지도 배포 아키텍처 (demo / EC2)</text>
+
+  <!-- Browser (external actor) -->
+  <rect x="20" y="380" width="140" height="100" rx="10" fill="#475569"/>
+  <g stroke="#ffffff" stroke-width="2.5" fill="none">
+    <rect x="55" y="400" width="70" height="46" rx="3"/>
+    <line x1="55" y1="411" x2="125" y2="411"/>
+    <circle cx="62" cy="406" r="1.6" fill="#ffffff"/>
+  </g>
+  <text x="90" y="465" text-anchor="middle" font-size="13" font-weight="600" fill="#ffffff">브라우저</text>
+  <text x="90" y="495" text-anchor="middle" font-size="12" fill="#0f172a">사용자</text>
+
+  <!-- Internet cloud -->
+  <path d="M215,440 a22,22 0 0,1 8,-42 a28,28 0 0,1 54,-8 a24,24 0 0,1 38,20 a20,20 0 0,1 -4,40 Z"
+        fill="#e2e8f0" stroke="#94a3b8" stroke-width="2"/>
+  <text x="280" y="500" text-anchor="middle" font-size="13" font-weight="600" fill="#334155">인터넷</text>
+
+  <!-- EC2 outer container -->
+  <rect x="440" y="55" width="740" height="590" rx="14" fill="#f8fafc" stroke="#1e293b" stroke-width="2.5"/>
+  <rect x="458" y="72" width="34" height="34" rx="7" fill="#1e293b"/>
+  <g stroke="#ffffff" stroke-width="2" fill="none">
+    <rect x="466" y="80" width="18" height="6"/>
+    <rect x="466" y="89" width="18" height="6"/>
+    <rect x="466" y="98" width="18" height="1.5" stroke-width="1"/>
+  </g>
+  <text x="504" y="95" font-size="15" font-weight="700" fill="#0f172a">EC2 — Ubuntu (t3.micro)</text>
+
+  <!-- Docker layer -->
+  <rect x="458" y="112" width="704" height="513" rx="12" fill="#eff6ff" stroke="#2496ed" stroke-width="2.5"/>
+  <rect x="472" y="122" width="30" height="30" rx="6" fill="#2496ed"/>
+  <g stroke="#1d4ed8" stroke-width="0.5">
+    <path d="M487,129 L496,134 L487,139 L478,134 Z" fill="#ffffff"/>
+    <path d="M478,134 L487,139 L487,148 L478,143 Z" fill="#ffffff" opacity="0.75"/>
+    <path d="M487,139 L496,134 L496,143 L487,148 Z" fill="#ffffff" opacity="0.55"/>
+  </g>
+  <text x="510" y="142" font-size="14" font-weight="700" fill="#1d4ed8">Docker — docker-compose.demo.yml</text>
+
+  <!-- Subnet 1: reverse proxy -->
+  <rect x="478" y="160" width="664" height="112" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="2" stroke-dasharray="6,4"/>
+  <text x="494" y="182" font-size="13" font-weight="700" fill="#0f766e">컨테이너: caddy</text>
+  <rect x="735" y="195" width="150" height="80" rx="8" fill="#0d9488"/>
+  <g stroke="#ffffff" stroke-width="2" fill="none">
+    <rect x="790" y="212" width="40" height="26" rx="3"/>
+    <line x1="790" y1="220" x2="830" y2="220"/>
+  </g>
+  <text x="810" y="287" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Caddy</text>
+  <text x="810" y="302" text-anchor="middle" font-size="11" fill="#334155">TLS · 접속 로그(JSON)</text>
+
+  <!-- Subnet 2: application -->
+  <rect x="478" y="290" width="664" height="190" rx="10" fill="#eef2ff" stroke="#4338ca" stroke-width="2" stroke-dasharray="6,4"/>
+  <text x="494" y="312" font-size="13" font-weight="700" fill="#3730a3">컨테이너: web · api</text>
+
+  <rect x="558" y="330" width="150" height="100" rx="8" fill="#111827"/>
+  <g stroke="#ffffff" stroke-width="2" fill="none">
+    <path d="M633,352 L618,377 L648,377 Z"/>
+  </g>
+  <text x="633" y="447" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">web</text>
+  <text x="633" y="462" text-anchor="middle" font-size="11" fill="#334155">Next.js standalone :3000</text>
+
+  <rect x="898" y="330" width="150" height="100" rx="8" fill="#059669"/>
+  <g stroke="#ffffff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M960,354 L948,367 L960,380"/>
+    <path d="M986,354 L998,367 L986,380"/>
+  </g>
+  <text x="973" y="447" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">api</text>
+  <text x="973" y="462" text-anchor="middle" font-size="11" fill="#334155">FastAPI + Uvicorn :8000</text>
+
+  <!-- Subnet 3: data -->
+  <rect x="478" y="500" width="664" height="112" rx="10" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2" stroke-dasharray="6,4"/>
+  <text x="494" y="522" font-size="13" font-weight="700" fill="#1e40af">컨테이너: db</text>
+
+  <rect x="648" y="535" width="150" height="70" rx="8" fill="#2563eb"/>
+  <g stroke="#ffffff" stroke-width="2.2" fill="none">
+    <ellipse cx="723" cy="555" rx="17" ry="7"/>
+    <path d="M706,555 L706,570 a17,7 0 0,0 34,0 L740,555"/>
+  </g>
+  <text x="723" y="622" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">db</text>
+  <text x="723" y="637" text-anchor="middle" font-size="11" fill="#334155">pgvector/pgvector:pg16</text>
+
+  <!-- External: TourAPI -->
+  <rect x="1210" y="180" width="160" height="110" rx="10" fill="#ea580c"/>
+  <path d="M1258,210 a16,16 0 0,1 6,-30 a20,20 0 0,1 40,-6 a17,17 0 0,1 26,15 a15,15 0 0,1 -3,29 Z"
+        fill="#ffffff"/>
+  <text x="1290" y="265" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">한국관광공사</text>
+  <text x="1290" y="280" text-anchor="middle" font-size="11" fill="#ffffff">TourAPI · 데이터랩</text>
+
+  <!-- External: Gemini -->
+  <rect x="1210" y="410" width="160" height="110" rx="10" fill="#7c3aed"/>
+  <path d="M1290,435 L1298,458 L1321,466 L1298,474 L1290,497 L1282,474 L1259,466 L1282,458 Z" fill="#ffffff"/>
+  <text x="1290" y="495" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Google Gemini</text>
+  <text x="1290" y="510" text-anchor="middle" font-size="11" fill="#ffffff">API</text>
+
+  <!-- Arrows -->
+  <path d="M160,430 L210,430" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="5,4"/>
+  <path d="M345,420 C420,320 520,175 733,232" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="5,4" marker-end="url(#arrowBlue)"/>
+  <text x="368" y="230" font-size="11.5" fill="#1d4ed8" font-weight="600">HTTPS :443</text>
+  <text x="368" y="245" font-size="11.5" fill="#1d4ed8" font-weight="600">tteuljido.duckdns.org</text>
+
+  <path d="M775,275 C735,297 685,310 638,329" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="5,4" marker-end="url(#arrowBlue)"/>
+  <text x="653" y="310" font-size="11.5" fill="#1d4ed8" font-weight="600">그 외 경로 → web</text>
+
+  <path d="M845,275 C895,297 935,310 970,329" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="5,4" marker-end="url(#arrowBlue)"/>
+  <text x="953" y="310" font-size="11.5" fill="#1d4ed8" font-weight="600">/api/* → api</text>
+
+  <path d="M953,430 C878,472 798,492 743,537" fill="none" stroke="#475569" stroke-width="2.5" marker-end="url(#arrowGray)"/>
+  <text x="760" y="482" font-size="11.5" fill="#334155" font-weight="600">psycopg</text>
+
+  <path d="M1048,352 C1103,322 1148,282 1206,247" fill="none" stroke="#ea580c" stroke-width="2.5" stroke-dasharray="5,4" marker-end="url(#arrowOrange)"/>
+  <text x="1156" y="218" font-size="11" fill="#c2410c" font-weight="600">공공데이터</text>
+  <text x="1156" y="232" font-size="11" fill="#c2410c" font-weight="600">수집(jobs)</text>
+
+  <path d="M1048,412 C1103,437 1148,447 1206,457" fill="none" stroke="#7c3aed" stroke-width="2.5" stroke-dasharray="5,4" marker-end="url(#arrowPurple)"/>
+  <text x="1156" y="388" font-size="11" fill="#6d28d9" font-weight="600">기획서·홍보카피</text>
+  <text x="1156" y="402" font-size="11" fill="#6d28d9" font-weight="600">·임베딩</text>
+
+  <!-- Legend -->
+  <g font-size="12.5" fill="#0f172a">
+    <line x1="470" y1="665" x2="510" y2="665" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="5,4"/>
+    <text x="518" y="669">HTTPS 사용자 트래픽</text>
+
+    <line x1="700" y1="665" x2="740" y2="665" stroke="#475569" stroke-width="2.5"/>
+    <text x="748" y="669">내부 DB 연결(psycopg)</text>
+
+    <line x1="470" y1="693" x2="510" y2="693" stroke="#ea580c" stroke-width="2.5" stroke-dasharray="5,4"/>
+    <text x="518" y="697">외부 공공데이터 API(TourAPI·데이터랩)</text>
+
+    <line x1="850" y1="693" x2="890" y2="693" stroke="#7c3aed" stroke-width="2.5" stroke-dasharray="5,4"/>
+    <text x="898" y="697">외부 LLM API(Gemini)</text>
+
+    <rect x="470" y="712" width="16" height="16" rx="3" fill="#2496ed"/>
+    <text x="494" y="725">Docker 컨테이너 경계 (docker-compose.demo.yml)</text>
+  </g>
+
+  <text x="470" y="758" font-size="11.5" fill="#64748b">api 컨테이너는 외부에 포트를 열지 않는다(Caddy 뒤) · 접속 IP는 X-Forwarded-For로 읽는다</text>
+  <text x="470" y="775" font-size="11.5" fill="#64748b">NAT 게이트웨이·ALB 미사용 — 기본 VPC 퍼블릭 서브넷 + Elastic IP 1개로 EC2가 직접 인터넷과 통신</text>
+</svg>
