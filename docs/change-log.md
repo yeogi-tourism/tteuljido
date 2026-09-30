@@ -863,3 +863,12 @@
 
 - **대상:** 없음(EC2 `job_run`·`place_chunk` 조회만, 코드 변경 없음)
 - **사유:** 사용자가 "청킹·임베딩 잘 되고 있냐" 재확인 요청. `embed_chunks`가 cron(매일 19:00 UTC = KST 04:00, `python -m app.jobs.collect`)으로 09-27·09-28 전부 성공, 하루 상한 300건씩 소화 중임을 `job_run.summary`로 확인. 총 청크 10,079건 중 임베딩 완료 **4,938건**(전날 기록 4,556건에서 증가) — `docs/checklist-team1.md` 09-28 항목에 적은 "급하지 않으니 방치" 결정대로 자동으로 잘 줄어드는 중, 남은 5,141건은 이 속도면 10월 중순 소진 예상(기존 예측과 일치, 악화 없음).
+
+---
+
+## 2026-09-30
+
+### `docs/architecture.md` 신규 — 배포·백엔드·프론트 구조도(Mermaid)
+
+- **대상:** `docs/architecture.md` (신규)
+- **사유:** 사용자가 프로젝트 아키텍처 구조도를 docs에 넣어달라고 요청. 배포 토폴로지(Caddy→web/api, api→db), 백엔드 라우터/도메인/shared(llm·rag) 관계, 프론트 app↔lib/api 경계를 기존 `docs/spec/{backend-structure,frontend-structure,deployment-spec}.md`·`docker-compose.demo.yml`·`Caddyfile`·`main.py` 실제 코드 기준으로 그렸다. 상세 규격 문서는 그대로 두고 이 파일은 전체 그림만 보여주는 진입점으로 분리했다.
