@@ -12,7 +12,7 @@ def test_proposal_storage_is_single_head_and_renders_postgresql_ddl() -> None:
     config = Config("alembic.ini")
     scripts = ScriptDirectory.from_config(config)
 
-    assert scripts.get_heads() == ["20260919_1200"]
+    assert len(scripts.get_heads()) == 1
     revision = scripts.get_revision("a16f0c93d120")
     normalized_revision = scripts.get_revision("c16e0b6a0900")
     assert revision is not None

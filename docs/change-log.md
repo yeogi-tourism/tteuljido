@@ -873,3 +873,11 @@
 - **검증:** 단위 테스트 5건 추가 통과, 전체 스위트는 develop과 같은 기존 실패 14건(`tests/proposals/*` — 이 변경과 무관) 외 신규 실패 0. 로컬 DB 복제본에 9월 3일치를 넣어 버그 재현(게이트 0곳·카드 0장) → 수정 후 기준월 2026-08, 게이트 83곳·카드 31장 복구, 재실행 시 정리 0건·카드 갱신만(멱등). **EC2:** 배포 후 `derive_metrics` 수동 실행(기준월 2026-08, ok 261·no_data 8, 9월 `no_data` 269건 정리) → `app.jobs.opportunity` 수동 실행 → **게이트 79곳·카드 27장(9개 시도)**, 라이브 홈 지도에 9곳 강조·트렌드 레이더 방문자 변화 -2.0% 표시 확인. 로컬 31장과 EC2 27장 차이는 지표 갱신 시점 차이다.
 - **함께 발견한 것:** ① 배포 직후 api 컨테이너 재시작 후 첫 동시 요청 2건(`/api/auth/me`·`/api/opportunities`)이 `cannot adapt type 'UUID'`로 500이 한 번 났다(11:48:47 UTC). 이후 요청은 전부 200이고 로컬에서 재시작 5회 반복으로는 재현되지 않았다 — **원인 미확정**, 재시작 직후 첫 요청에서만 나는 것으로 보인다. ② 같은 시각 `opportunity` 수동 실행 중 Gemini 무료 티어 분당 15건 429가 한 번 났지만 카드 생성은 영향이 없었다. ③ 전체 스위트의 기존 실패 14건은 이 PR과 별개로 남아 있다.
 
+### tests/proposals 기존 실패 14건 정리 — 13건은 낡은 테스트, 1건은 확정 차단이 꺼져 있다는 신호 (이슈 #124)
+
+- **대상:** `tests/proposals/test_storage_service.py`·`test_storage_migration.py`·`test_evidence_boundary.py` (코드 변경 없음)
+- **사유:** #122 작업 중 전체 스위트에서 develop에도 있던 14건 실패를 발견했다. 원인별로 정리했다 — ① 12건: `Proposal` 가짜 행에 `visibility`가 없어 `ProposalDetail` 검증이 실패(실제 DB는 기본값 `private`이 채운다) → 테스트 데이터에 `visibility="private"` 추가. ② 1건: 마이그레이션 head를 특정 리비전 문자열로 박아 새 마이그레이션마다 깨졌다 → 테스트 이름이 말하는 «head가 하나»만 검사. ③ 1건: `build_evidence_request`가 `barrierFree`·`petAllowed`를 의도적으로 `None`으로 보낸다(동반 조건은 검색 필터가 아니라 후보 정렬에 반영, 코드 주석) → 테스트 기대를 현행 계약에 맞춤.
+- **남긴 1건(`test_confirm_rejects_theme_failure_and_unacknowledged_warnings`):** 테스트가 맞고 코드가 규칙을 어기고 있다. `update_proposal`의 확정 차단(F-E3·TTJ047, `api-contract.md` 478행)이 팀원의 공개 범위 기능 커밋 `3b3feb7`에서 `if False and`로 꺼진 채 남아 있다. `xfail(strict=True)`로 표시해 근거를 남겼다 — 차단을 다시 켜면 이 테스트가 XPASS로 실패해 표시를 지우게 만든다.
+- **왜 차단을 복구하지 않았나:** 복구해 로컬 화면(실제 FastAPI+DB+브라우저)에서 확정 흐름을 눌러 보니, 확정 → 공개 여부 모달 → «비공개로 확정»이 400(확인하지 않은 경고)으로 막히고, `일정 검증` 창에서 경고 14개에 «확인했습니다»를 일일이 체크해야 확정됐다. 프론트도 `canConfirm = true`로 바뀌어 있어 «한 번에 확정»을 의도한 변경으로 보인다. EC2의 실제 기획 6건은 충돌·하드 경고가 0이고 `unverified-*` 경고만 있어 데이터 때문에 막히지는 않지만, 심사 중인 시연 흐름이 한 단계 늘어나는 변경이라 사용자·팀원 확인 없이 배포하지 않았다.
+- **결정 필요:** 확정에서 경고 확인을 요구할지(명세 복구) 아니면 명세를 «확인은 선택»으로 고칠지. 후자면 `if False` 죽은 코드와 `api-contract.md`·`functional-spec.md` F-E3을 같이 정리한다.
+

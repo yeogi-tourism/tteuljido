@@ -28,7 +28,8 @@ class EvidenceBoundaryTests(unittest.TestCase):
         request = build_evidence_request(conditions_fixture())
 
         self.assertEqual(request.regionCode, "12720")
-        self.assertTrue(request.barrierFree)
+        # 동반 조건은 검색 필터가 아니라 후보 정렬에 반영한다(service.py build_evidence_request).
+        self.assertIsNone(request.barrierFree)
         self.assertIsNone(request.petAllowed)
         self.assertEqual(request.themes, ["무장애", "걷기"])
         self.assertIn("섬진강 기차마을", request.query or "")
