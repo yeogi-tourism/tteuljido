@@ -50,6 +50,7 @@ from datetime import date, datetime
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.metrics import derive
 from app.metrics.derive import Derived
 from app.metrics.models import MetricSnapshot
@@ -134,6 +135,21 @@ class Writer:
 
 # ---------------------------------------------------------------- 1. 증감률
 
+def pick_visitor_base_month(
+    days_by_month: dict[tuple[int, int], set[int]], min_shared_days: int
+) -> tuple[int, int] | None:
+    """증감률 기준월 = 최신 월부터 내려가며 전년 동월과 겹치는 날이 `min_shared_days` 이상인 첫 달.
+
+    최신 월이 일부만 적재됐거나 전년 동월이 없으면 비교할 수 없어, 그 달을 기준으로 잡으면
+    전 지역이 `no_data`가 된다. 판단 근거는 docs/change-log.md 이슈 #122 항목.
+    """
+    for year, month in sorted(days_by_month, reverse=True):
+        shared = days_by_month[(year, month)] & days_by_month.get((year - 1, month), set())
+        if len(shared) >= min_shared_days:
+            return year, month
+    return None
+
+
 def derive_visitor_change_rate(db: Session, regions: dict, writer: Writer) -> str:
     """대상 지역 = **당월 `visitor_count` 가 하나라도 있는 지역.**
 
@@ -143,16 +159,26 @@ def derive_visitor_change_rate(db: Session, regions: dict, writer: Writer) -> st
     분구·인천 재획정처럼 경계 자체가 바뀌어 **영원히 채워지지 않는** 것은 사유를
     다르게 남긴다 — 프론트·LLM이 "곧 채워짐"으로 오독하면 안 된다.
     """
-    latest = db.scalar(
-        select(func.max(MetricSnapshot.target_date)).where(
-            MetricSnapshot.metric_type == "visitor_count",
-            MetricSnapshot.status == "ok",
-        )
-    )
-    if latest is None:
+    day_rows = db.execute(
+        select(MetricSnapshot.target_date)
+        .where(MetricSnapshot.metric_type == "visitor_count", MetricSnapshot.status == "ok")
+        .distinct()
+    ).all()
+    if not day_rows:
         return "visitor_change_rate — `visitor_count` 원본이 없다. 건너뜀"
 
-    curr_year, curr_month = latest.year, latest.month
+    days_by_month: dict[tuple[int, int], set[int]] = defaultdict(set)
+    for (target_date,) in day_rows:
+        days_by_month[(target_date.year, target_date.month)].add(target_date.day)
+
+    base = pick_visitor_base_month(days_by_month, settings.VISITOR_CHANGE_MIN_SHARED_DAYS)
+    if base is None:
+        return (
+            "visitor_change_rate — 전년 동월과 겹치는 날이 "
+            f"{settings.VISITOR_CHANGE_MIN_SHARED_DAYS}일 이상인 달이 없다. 건너뜀"
+        )
+
+    curr_year, curr_month = base
     prev_year = curr_year - 1
 
     rows = db.execute(
@@ -205,9 +231,20 @@ def derive_visitor_change_rate(db: Session, regions: dict, writer: Writer) -> st
             )
         writer.put(region, derive.MT_VISITOR_CHANGE_RATE, stamp, stamp, result)
 
+    # 기준월보다 새 달에 남은 no_data 행은 기준월의 정상값을 "최신"으로 가리므로 지운다.
+    stale_count = 0
+    if not writer.dry_run:
+        stale_count = db.execute(
+            delete(MetricSnapshot).where(
+                MetricSnapshot.metric_type == derive.MT_VISITOR_CHANGE_RATE,
+                MetricSnapshot.status == derive.STATUS_NO_DATA,
+                MetricSnapshot.base_date > stamp,
+            )
+        ).rowcount
+
     return (
         f"visitor_change_rate — {curr_label} vs {prev_label},"
-        f" 대상 {len(by_region)}개 지역"
+        f" 대상 {len(by_region)}개 지역, 기준월 이후 no_data 행 {stale_count}건 정리"
     )
 
 
