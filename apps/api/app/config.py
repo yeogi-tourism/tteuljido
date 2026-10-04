@@ -187,6 +187,8 @@ class Settings(BaseSettings):
     # 3곳뿐이라 사용자가 비교해 고를 폭이 없었다. 55는 전국 상위 약 3분의 1(83곳)이고 그 19곳 중
     # 10곳이 통과한다. 근거·분포는 docs/change-log.md 2026-09-20 참고.
     OPPORTUNITY_SCORE_THRESHOLD: float = 55.0
+    # 방문자 증감률 기준월 최소 겹침 일수 — metrics/derive_metrics.py::pick_visitor_base_month
+    VISITOR_CHANGE_MIN_SHARED_DAYS: int = 7
 
     @property
     def opportunity_weights(self) -> dict[str, float]:
