@@ -96,11 +96,12 @@ export class ApiError extends Error {
         conflicts: detail.conflicts ?? [],
         warnings: detail.warnings ?? [],
       };
-    } else if (detail && (detail.conflicts?.length || detail.blockingWarnings?.length)) {
+    } else if (detail && (detail.conflicts?.length || detail.blockingWarnings?.length || detail.unacknowledgedWarnings?.length)) {
+      // 확정 거부 응답 — 클라이언트가 모르던 경고(저장 시점 이후 재검증으로 생긴 것)도 같이 돌려준다
       this.validation = {
         themeOk: true,
         conflicts: detail.conflicts ?? [],
-        warnings: detail.blockingWarnings ?? [],
+        warnings: detail.warnings ?? detail.blockingWarnings ?? [],
       };
     }
   }
