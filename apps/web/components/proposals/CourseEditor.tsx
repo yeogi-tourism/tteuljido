@@ -104,13 +104,19 @@ export function CourseEditor({
   /** 서버가 확정을 거부한 이유. 버튼 옆에 그대로 띄운다 */
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [history, setHistory] = useState<(HistoryEntry & { versionNo: number })[]>([]);
-  const [acknowledgedWarningIds, setAcknowledgedWarningIds] = useState<string[]>([]);
+  const [confirmAcknowledged, setConfirmAcknowledged] = useState(false);
 
   const coverage = computeCoverage(course);
 
   const isHardWarning = (warning: ValidationWarning) =>
-    warning.id.startsWith("condition-") || warning.id === "missing-lodging";
+    warning.id.startsWith("condition-")
+    || warning.id.startsWith("missing-required-")
+    || warning.id === "missing-lodging";
   const open = validation.warnings;
+  // 운영시간·요금·예약 같은 안내성 경고는 확정 창의 체크 한 번으로 모두 확인 처리한다.
+  const softWarnings = open.filter((warning) => !isHardWarning(warning));
+  const confirmBlocked = validation.conflicts.length > 0 || !validation.themeOk || open.some(isHardWarning);
+  const confirmNeedsAck = softWarnings.length > 0;
   const canConfirm = true;
   const days = Array.from(new Set([
     ...Array.from({ length: totalDays }, (_, index) => index + 1),
@@ -130,13 +136,20 @@ export function CourseEditor({
     onBusyChange(true);
     setConfirmError(null);
     try {
-      const saved = await confirmProposal(proposalId, acknowledgedWarningIds, confirmVisibility);
+      const saved = await confirmProposal(proposalId, softWarnings.map((warning) => warning.id), confirmVisibility);
       onProposalResult(saved);
       if (saved.status !== "confirmed") throw new Error("서버에서 확정되지 않았습니다. 일정 검증 내용을 확인해 주세요.");
       setConfirmOpen(false);
       router.push(`/promo/${proposalId}?confirmed=1`);
     } catch (e) {
-      showValidation(e);
+      if (e instanceof ApiError && e.validation) {
+        onValidationResult(e.validation);
+        // 필수 조건 문제면 확정 창을 닫고 사유를 보여준다. 확인만 빠진 경우는 확정 창에서 바로 체크한다.
+        if (e.validation.conflicts.length > 0 || !e.validation.themeOk || e.validation.warnings.some(isHardWarning)) {
+          setConfirmOpen(false);
+          setValidationOpen(true);
+        }
+      }
       setConfirmError(
         e instanceof Error ? e.message : API_ERROR_MESSAGE.UPSTREAM_API_ERROR,
       );
@@ -373,12 +386,48 @@ export function CourseEditor({
         </p>
       )}
 
-      <Modal open={confirmOpen} title="기획 공개 여부" onClose={() => setConfirmOpen(false)}>
+      <Modal open={confirmOpen} title="기획 확정" onClose={() => setConfirmOpen(false)}>
         <div className="flex flex-col gap-4">
           <p className="text-sm text-fg-muted">확정 후 조직원에게 공개할지 선택해 주세요.</p>
           <label className="flex items-center gap-2 text-sm"><input type="radio" checked={confirmVisibility === "private"} onChange={() => setConfirmVisibility("private")} /> 비공개</label>
           <label className="flex items-center gap-2 text-sm"><input type="radio" checked={confirmVisibility === "public"} onChange={() => setConfirmVisibility("public")} /> 공개</label>
-          <Button variant="primary" disabled={confirming} onClick={() => void submitConfirmation()}>
+          {confirmBlocked ? (
+            <div role="alert" className="rounded-lg border border-danger/40 bg-danger-bg p-3 text-sm text-danger">
+              <p>필수 조건을 충족하지 못해 확정할 수 없습니다. 일정 검증에서 사유를 확인하고 일정을 수정해 주세요.</p>
+              <button
+                type="button"
+                onClick={() => { setConfirmOpen(false); setValidationOpen(true); }}
+                className="mt-2 cursor-pointer text-xs font-medium underline underline-offset-2"
+              >
+                일정 검증 보기
+              </button>
+            </div>
+          ) : confirmNeedsAck ? (
+            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-line bg-surface p-3 text-sm text-fg">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={confirmAcknowledged}
+                onChange={(event) => setConfirmAcknowledged(event.target.checked)}
+              />
+              <span>
+                운영시간·요금·예약 등 확인이 필요한 항목 {softWarnings.length}건은 방문 전에 직접 확인해야 함을 이해했습니다.
+                <button
+                  type="button"
+                  onClick={(event) => { event.preventDefault(); setConfirmOpen(false); setValidationOpen(true); }}
+                  className="ml-1 cursor-pointer text-xs font-medium text-primary underline underline-offset-2"
+                >
+                  항목 보기
+                </button>
+              </span>
+            </label>
+          ) : null}
+          {confirmError && <p role="alert" className="text-sm text-danger">{confirmError}</p>}
+          <Button
+            variant="primary"
+            disabled={confirming || confirmBlocked || (confirmNeedsAck && !confirmAcknowledged)}
+            onClick={() => void submitConfirmation()}
+          >
             {confirming ? "확정 중…" : confirmVisibility === "public" ? "공개하고 확정" : "비공개로 확정"}
           </Button>
         </div>
@@ -638,7 +687,7 @@ export function CourseEditor({
       <Modal open={validationOpen} title="일정 검증" onClose={() => setValidationOpen(false)}>
         <div className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto pr-1">
           {!validation.themeOk && <p role="alert" className="text-sm text-danger">필수 조건을 충족하지 못했습니다. 아래 사유를 확인하고 장소를 교체·추가하거나 일정을 수정해 주세요.</p>}
-          {canConfirm && open.length === 0 ? (
+          {canConfirm && open.length === 0 && validation.conflicts.length === 0 && validation.themeOk ? (
             <p className="rounded-lg bg-success-bg px-3 py-2.5 text-sm text-success">
               현재 코스에서 확인이 필요한 충돌이 없습니다.
             </p>
@@ -675,16 +724,7 @@ export function CourseEditor({
                       {isHardWarning(w) ? (
                         <span className="text-xs text-fg-muted">필수 조건 — 일정 수정 필요</span>
                       ) : (
-                        <label className="flex cursor-pointer items-center gap-1.5 text-xs text-fg-muted">
-                          <input
-                            type="checkbox"
-                            checked={acknowledgedWarningIds.includes(w.id)}
-                            onChange={(event) => setAcknowledgedWarningIds((current) => event.target.checked
-                              ? [...current, w.id]
-                              : current.filter((id) => id !== w.id))}
-                          />
-                          확인했습니다
-                        </label>
+                        <span className="text-xs text-fg-muted">확정할 때 한 번에 확인합니다</span>
                       )}
                     </div>
                   </li>

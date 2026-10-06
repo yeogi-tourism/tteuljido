@@ -1273,7 +1273,7 @@ def update_proposal(db: Session, proposal_id: str, org_id, user_id, payload: Pro
         conflicts = validation.get("conflicts", [])
         warning_ids = {warning.get("id") for warning in validation.get("warnings", [])}
         unacknowledged = sorted(warning_ids - set(payload.acknowledgedWarningIds))
-        if False and (not validation.get("themeOk", False) or conflicts or hard_warnings or unacknowledged):
+        if not validation.get("themeOk", False) or conflicts or hard_warnings or unacknowledged:
             raise ValidationFailed(
                 "확인하지 않은 경고가 있어 확정할 수 없습니다." if unacknowledged else "필수 조건을 충족하지 않아 확정할 수 없습니다.",
                 field="status",

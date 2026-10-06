@@ -267,10 +267,6 @@ def test_noop_patch_does_not_create_history() -> None:
     assert db.rollbacks == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="확정 차단(F-E3)이 service.py update_proposal 에서 `if False and`로 꺼져 있다 — 이슈 #124",
-)
 def test_confirm_rejects_theme_failure_and_unacknowledged_warnings() -> None:
     org_id = uuid.uuid4()
     row = _proposal(org_id, status="editing")
