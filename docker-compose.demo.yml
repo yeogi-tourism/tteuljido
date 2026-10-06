@@ -30,6 +30,10 @@ services:
       HOSTNAME: "0.0.0.0"
     volumes:
       - ./web-build:/app:ro
+    # next/image 최적화 캐시를 쓸 곳 — /app 이 읽기 전용이라 없으면 mkdir ENOENT 가 로그에 쌓인다.
+    # 마운트 지점(web-build/.next/cache)이 호스트에 미리 있어야 컨테이너가 뜬다(deploy-web.sh 가 만든다).
+    tmpfs:
+      - /app/.next/cache
     restart: unless-stopped
     logging: *logging
 

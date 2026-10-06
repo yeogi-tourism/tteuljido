@@ -5,6 +5,8 @@
 (`backend-structure.md` 라우터 등록 절).
 """
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -16,10 +18,18 @@ from app.observability.router import observability_router
 from app.places.router import places_router
 from app.proposals.router import proposals_router
 from app.regions.router import regions_router
+from app.shared.db import warm_up_db
 from app.shared.exceptions import register_error_handlers
 from app.trends.router import trends_router
 
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    warm_up_db()
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="뜰지도 API",
     description="2026 관광데이터 공모전 과제7 — 관광상품 기획 자동화",
     version="0.1.0",

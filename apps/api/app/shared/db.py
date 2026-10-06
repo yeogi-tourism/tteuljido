@@ -3,9 +3,11 @@
 모든 도메인이 여기서 세션을 받는다. 라우터가 직접 엔진을 만들지 않는다.
 """
 
+import logging
+import uuid
 from collections.abc import Generator
 
-from sqlalchemy import create_engine
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import settings
@@ -31,3 +33,18 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
+
+
+def warm_up_db(bind: Engine = engine) -> bool:
+    """기동 직후 UUID 파라미터 쿼리를 한 번 실행해 드라이버 어댑터를 미리 로드한다.
+
+    재시작 직후 첫 동시 요청이 `cannot adapt type 'UUID'`로 500이 난 적이 있어 둔 방어책이다
+    (원인 확정 전). DB 가 아직 안 떠 있어도 기동은 막지 않는다.
+    """
+    try:
+        with bind.connect() as conn:
+            conn.execute(text("SELECT CAST(:id AS uuid)"), {"id": uuid.uuid4()})
+        return True
+    except Exception:  # noqa: BLE001 — 워밍업 실패가 서비스 기동을 막으면 안 된다
+        logging.getLogger(__name__).warning("DB 워밍업 실패 — 첫 요청이 늦거나 실패할 수 있다", exc_info=True)
+        return False

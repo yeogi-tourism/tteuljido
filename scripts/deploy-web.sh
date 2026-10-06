@@ -22,7 +22,9 @@ rm -rf ../../web-build
 cp -r .next/standalone ../../web-build
 cp -r .next/static     ../../web-build/.next/static
 [ -d public ] && cp -r public ../../web-build/public
+# compose 의 tmpfs 마운트 지점 — 없으면 web 컨테이너가 시작되지 않는다
+mkdir -p ../../web-build/.next/cache
 
 cd ../..
 rsync -az --delete -e "ssh -i $KEY" web-build/ "$EC2_HOST:$REMOTE_DIR/web-build/"
-ssh -i "$KEY" "$EC2_HOST" "cd $REMOTE_DIR && docker compose -f docker-compose.demo.yml restart web"
+ssh -i "$KEY" "$EC2_HOST" "cd $REMOTE_DIR && mkdir -p web-build/.next/cache && docker compose -f docker-compose.demo.yml up -d web && docker compose -f docker-compose.demo.yml restart web"
