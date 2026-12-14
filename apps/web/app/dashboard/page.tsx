@@ -7,6 +7,7 @@ import { useRegion } from "@/lib/regionContext";
 import { useAsync } from "@/lib/useAsync";
 import { AsOf } from "@/components/ui/EvidenceBadge";
 import { Button } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Select";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import { EvidenceModal } from "@/components/dashboard/EvidenceModal";
 import { OpportunityList } from "@/components/dashboard/OpportunityList";
@@ -66,55 +67,45 @@ function DashboardRegionPicker() {
     <section id="dashboard-region-picker" className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-4" aria-label="트렌드 지역 선택">
       <p className="text-xs font-semibold text-fg-subtle">트렌드 조회 지역</p>
       <div className="flex flex-wrap items-center gap-2">
-        <select
-          aria-label="광역 지역 선택"
+        <Select
+          ariaLabel="광역 지역 선택"
           value={currentArea}
           disabled={query.status === "loading"}
-          onChange={(e) => {
+          onChange={(value) => {
             // 안내 항목을 고르면 "지역 미선택"으로 돌아간다
-            if (!e.target.value) {
+            if (!value) {
               setRegion("");
               return;
             }
-            const areaRegions = options.filter((r) => areaCodeOf(r.ldongCode) === e.target.value);
+            const areaRegions = options.filter((r) => areaCodeOf(r.ldongCode) === value);
             const preferredName = areaRegions[0]?.areaName
               ? DEFAULT_SIGUNGU_BY_AREA[areaRegions[0].areaName]
               : undefined;
             const first = areaRegions.find((r) => r.sigunguName === preferredName) ?? areaRegions[0];
             if (first) setRegion(first.ldongCode);
           }}
-          className="h-11 min-w-36 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg focus-visible:outline-ring disabled:opacity-50"
-        >
-          <option value="">
-            {query.status === "loading" ? "불러오는 중…" : "광역 선택"}
-          </option>
-          {areaCodes.map((code) => {
-            const r = options.find((item) => areaCodeOf(item.ldongCode) === code);
-            return (
-              <option key={code} value={code}>
-                {r?.areaName}
-              </option>
-            );
-          })}
-        </select>
-        <select
+          options={[
+            { value: "", label: query.status === "loading" ? "불러오는 중…" : "광역 선택" },
+            ...areaCodes.map((code) => ({
+              value: code,
+              label: options.find((item) => areaCodeOf(item.ldongCode) === code)?.areaName ?? code,
+            })),
+          ]}
+        />
+        <Select
           id="dashboard-region"
-          aria-label="기초 지역 선택"
-          aria-describedby="dashboard-region-help"
+          ariaLabel="기초 지역 선택"
+          ariaDescribedBy="dashboard-region-help"
           value={ldongCode}
           disabled={!currentArea || query.status !== "ready"}
-          onChange={(e) => setRegion(e.target.value)}
-          className="h-11 min-w-36 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg focus-visible:outline-ring disabled:opacity-50"
-        >
-          <option value="">기초 지역 선택</option>
-          {options
-            .filter((r) => areaCodeOf(r.ldongCode) === currentArea)
-            .map((r) => (
-              <option key={r.ldongCode} value={r.ldongCode}>
-                {r.sigunguName}
-              </option>
-            ))}
-        </select>
+          onChange={setRegion}
+          options={[
+            { value: "", label: "기초 지역 선택" },
+            ...options
+              .filter((r) => areaCodeOf(r.ldongCode) === currentArea)
+              .map((r) => ({ value: r.ldongCode, label: r.sigunguName })),
+          ]}
+        />
         {query.status === "error" && <Button variant="ghost" size="sm" onClick={query.retry}>지역 목록 다시 불러오기</Button>}
       </div>
       <p id="dashboard-region-help" role="status" className="text-xs text-fg-subtle">
